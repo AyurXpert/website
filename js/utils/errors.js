@@ -99,6 +99,39 @@ export function safeErrorMessage(error, fallback = 'Something went wrong. Please
       && (T1A_MSGS.some(m => error?.message?.startsWith(m)) || T1A_PARTS.some(m => error?.message?.includes(m)))) {
     return error.message;
   }
+  // Session 392 T1b: every treatment-money refusal (prices fixed at the order, the deposit, the Start gate, Urgent / waiver, the settlement,
+  // the refund and its approval, the one 🩹 Procedures box), word for word (sql/session392t1b_treatment_money.sql)
+  const T1B_MSGS = ['A refund request for this account is already waiting', 'A sitting of this course is in progress', 'A treatment refund is decided in Finance',
+    'Admission-setting plans are activated when the patient is admitted', 'Approve or reject.', 'Bill a wellness item on its own bill.',
+    'Bill one patient', 'Choose 1 to 20 sittings to bill.', 'Choose a procedure from the list (an active, approved procedure fee offered in OPD).',
+    'Choose an amount between ₹0 and ₹10,00,000.', 'Choose how it was paid (cash, UPI, card, cheque or NEFT).',
+    'Choose the thread-change fee: a Kshara sutra course with more than one sitting needs it.', 'Enter the amount received (more than ₹0',
+    'Enter the deposit actually collected.', 'Enter the reference of the ', 'Give the reason for rejecting it', 'Item not found in your organisation.',
+    'No price set for: ', 'No refund is due on this account.', 'Not found in your organisation.', 'Not paid: ', 'Nothing has been done on this account',
+    'Nothing on this account is paid by a deposit', 'OPD procedures are ordered on today', 'Only a doctor can order an OPD procedure.',
+    'Only a doctor, a nurse or a therapist can mark a procedure done.', 'Only a priced item not yet billed can be waived.',
+    'Only an active accountant, finance manager or the Super Admin decides a treatment refund.',
+    'Only an active receptionist, cashier or the Super Admin can let an unpaid treatment start as urgent.', 'Only an open, unpaid item can start as urgent.',
+    'Only the Finance Manager, the Medical Superintendent or the Super Admin can waive a treatment charge.',
+    "Only the organisation's active Super Admin can change the treatment refund approval limit.", 'Request not found in your organisation.',
+    'Sitting not found in your organisation.', 'The account no longer holds this refund.', 'The first deposit must cover at least the first day: ₹',
+    'The note is at most 300 characters', 'The reference is at most 100 characters', 'The thread-change fee is fixed by the doctor',
+    'The thread-change fee must be an active, approved fee of the Kshara Sutra group.', 'The treatment item is no longer waiting for a price.',
+    'This account has no refund waiting for an approval', 'This is now ordered under 🩹 Procedures.', 'This item is already marked Urgent or waived.',
+    'This item is already waived.', 'This plan has no consultation, so it has no treatment account.', 'This plan has no priced treatment days yet',
+    'This plan is not awaiting activation', 'This refund (₹', 'This request is already ', 'This sitting is due on ', 'This sitting is ',
+    'This treatment account is ', 'Treatment account not found in your organisation.', 'Unknown item.',
+    'You asked for this refund -- another decider approves or rejects it.', 'You let this item start as urgent -- another decider waives it.',
+    'Your designation does not collect money.', 'Your designation does not settle accounts.', 'A department procedure is recorded from Today',
+    "Only clinical or reception staff see the day's procedures."];
+  const T1B_PARTS = [' is a department procedure -- choose it as a booked procedure', ' is a wellness item: the deposit does not cover it.',
+    ' is already billed or not due.', ' -- it is billed on or after that day.', ' is waived -- nothing to bill.', ' is part of a course: it is paid by the deposit',
+    ': 1 to 30 sittings, 1 to 30 days apart.', ' is already ordered for this patient -- stop that order first', ' is still due after the deposit: collect it now',
+    ') cannot collect a treatment deposit.', ') cannot settle a treatment account.', ') cannot see treatment accounts.', ') cannot see treatment deposits.'];
+  if (['P0001', 'P0002', '42501', '22023', '0A000'].includes(error?.code)
+      && (T1B_MSGS.some(m => error?.message?.startsWith(m)) || T1B_PARTS.some(m => error?.message?.includes(m)))) {
+    return error.message;
+  }
   // Session 391 T1a-2: every department-procedure order / sitting / slot / record refusal, word for word (sql/session391t1a2_*)
   const T1A2_MSGS = ['A Panchakarma order is changed in its care plan.', 'A place is active, under maintenance or inactive.',
     "A procedure is recorded from its scheduled sitting (Today's sittings → Start).", 'A sitting of this order is in progress',

@@ -59,7 +59,9 @@ function _buildGroups(role, type, secondaryRole, hasMonitoringAccess, isDeptScop
         // 378b: + doctor at a clinic, PK centre or dispensary, who works the front desk there (deskClosed = the same rule as reception.html, isReceptionClosedForDoctor)
         { href:'reception.html',     label:'Reception',     roles:FRONT_DESK.concat(['doctor']), types:null, module:'opd', deskClosed:true },
         // Session 363 (owner B3): the cashier collects lab bills on reception.html (Lab Bills only -- reception.js _labBillsOnly)
-        { href:'reception.html',     label:'Lab Bills',     roles:['cashier'],                   types:null, module:'lab'        },
+        // Session 392 T1b F24 (owner, 29 Nov 2026): ... and settles OPD treatment courses there (🩹 Procedures) -- named for both, shown
+        // whatever the lab module says (the 🩹 Procedures tab is not a lab item)
+        { href:'reception.html',     label:'Lab & Procedure Bills', roles:['cashier'],           types:null                      },
         // Session 205 real bug fix, live-confirmed on SDM: CLINICAL includes 'nurse', but
         // doctor.js's own requireAuth() only ever allowed
         // ['doctor','trainee_doctor','super_admin','dept_admin'] -- a nurse clicking this got

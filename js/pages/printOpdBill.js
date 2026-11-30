@@ -156,15 +156,19 @@ function buildModel(d, copy) {
       sections.push({ title: 'Consultation', rows: fee.map(([label, amt]) => ({ no: ++n, description: label, qty: '1', rate: money(amt), amount: money(amt) })),
                       subtotal: money(fee.reduce((s, [, a]) => s + num(a), 0)) })
     }
-    if (d.items.length) {
+    // F7 (owner rehearsal 29 Nov 2026): a procedure line (bill_items.item_type 'procedure') prints under "Procedures", the rest under
+    // "Investigations / Tests" as before -- the stored line is unchanged, only the print groups it by its own type
+    for (const [title, pick] of [['Procedures', it => it.item_type === 'procedure'], ['Investigations / Tests', it => it.item_type !== 'procedure']]) {
+      const group = d.items.filter(pick)
+      if (!group.length) continue
       let sub = 0
-      const rows = d.items.map(it => {
+      const rows = group.map(it => {
         const gst = num(it.gst_amount)
         const amount = (it.total != null ? num(it.total) : num(it.quantity) * num(it.price)) + gst
         sub += amount
         return { no: ++n, description: it.description, sub: gst > 0 ? `incl. GST ${money(gst)}` : null, qty: String(num(it.quantity) || 1), rate: money(it.price), amount: money(amount) }
       })
-      sections.push({ title: 'Investigations / Tests', rows, subtotal: money(sub) })
+      sections.push({ title, rows, subtotal: money(sub) })
     }
   }
 
@@ -266,7 +270,7 @@ async function load() {
 
   const [items, patient, visit, pays, taxS, isDemo] = await Promise.all([
     supabase.from('bill_items')
-      .select('description, quantity, price, total, gst_percent, gst_amount, line_total, line_no, tax_category, gst_rate, taxable_value, cgst_rate, cgst_amount, sgst_rate, sgst_amount, line_discount, bill_discount_alloc, sac_code, hsn_code, bill_section')
+      .select('description, quantity, price, total, gst_percent, gst_amount, line_total, line_no, tax_category, gst_rate, taxable_value, cgst_rate, cgst_amount, sgst_rate, sgst_amount, line_discount, bill_discount_alloc, sac_code, hsn_code, bill_section, item_type')
       .eq('bill_id', billId).order('line_no', { nullsFirst: false }).order('id'),
     bill.patient_id ? supabase.from('patients').select('id, uhid, name, age, gender, phone, address').eq('id', bill.patient_id).maybeSingle() : { data: null },
     bill.visit_id ? supabase.from('visits').select('token_number, doctor_id, opd_id, created_at').eq('id', bill.visit_id).maybeSingle() : { data: null },

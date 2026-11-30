@@ -147,7 +147,7 @@ export async function loadOpdUnpricedPanel(container, { supabase, tenantId, prof
   const reload = () => loadOpdUnpricedPanel(container, { supabase, tenantId, profile })
   const { data: items, error } = await supabase.from('ipd_unpriced_items')
     .select('id, source, source_table, item_name, item_date, detail, raised_at, visit_id, visits(created_at, patients(name, uhid))')
-    .eq('tenant_id', tenantId).in('source', ['opd_procedure', 'opd_imaging']).is('resolved_at', null).order('raised_at')   // Session 387-J1: + OPD imaging
+    .eq('tenant_id', tenantId).in('source', ['opd_procedure', 'opd_imaging', 'treatment']).is('resolved_at', null).order('raised_at')   // Session 387-J1: + OPD imaging; 392 T1b: + treatment items
   container.replaceChildren()
   if (error) {
     container.hidden = false

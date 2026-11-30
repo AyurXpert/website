@@ -78,13 +78,37 @@ async function load() {
     copy = rec.data;
   }
 
-  const [{ data: visit }, { data: org }, { data: notesRows }, { data: items }] = await Promise.all([
+  const [{ data: visit }, { data: org }, { data: notesRows }, { data: items }, { data: ordersRaw, error: ordersErr }] = await Promise.all([
     supabase.from('visits').select('id, token_number, created_at, patients(id, uhid, name, phone, abha_number)').eq('id', presc.visit_id).maybeSingle(),
     supabase.from('tenants').select('name, tagline, type, full_address, address, city, state, gstin, logo_url, is_demo').eq('id', presc.tenant_id).maybeSingle(),
     supabase.from('consultation_notes').select('modern_diagnosis, ayurveda_diagnosis, pathya, apathya, followup_date, followup_notes, rx_instructions')
       .eq('visit_id', presc.visit_id).order('created_at', { ascending: false }).limit(1),
     supabase.from('prescription_items').select('medicine_name, dosage, frequency, duration, anupana, quantity').eq('prescription_id', presc.id),
+    // F6(a) (owner rehearsal 29 Nov 2026): the procedures ordered on this visit (the patient's copy names them; the dated sittings at reception)
+    // (re-rehearsal 29 Nov: the table has ordered_at, not created_at -- the old read was refused and the section silently left out)
+    supabase.from('treatment_orders').select('id, procedure_name, kind, sittings_planned, first_date, status, ordered_at, pk_care_plan_id')
+      .eq('visit_id', presc.visit_id).not('status', 'in', '(cancelled,expired)').order('ordered_at').order('id'),
   ]);
+  // F6(a)+ (owner, 29 Nov 2026): EVERY live sitting of each order, so the nurse can write the real date and a remark by hand
+  let orders = ordersRaw || [];
+  let ordersFailed = !!ordersErr;
+  if (orders.length) {
+    const { data: sits, error: sitErr } = await supabase.from('procedure_sittings')
+      .select('treatment_order_id, sitting_no, scheduled_date, scheduled_time, status')
+      .in('treatment_order_id', orders.map(o => o.id)).not('status', 'in', '(cancelled,skipped,missed)')
+      .order('sitting_no');
+    if (sitErr) ordersFailed = true;
+    const byOrder = new Map();
+    for (const s of sits || []) { if (!byOrder.has(s.treatment_order_id)) byOrder.set(s.treatment_order_id, []); byOrder.get(s.treatment_order_id).push(s); }
+    orders = orders.map(o => ({ ...o, sittings: byOrder.get(o.id) || [] }));
+    // F18 (owner, 29 Nov 2026): a Panchakarma course has days, not sittings -- one row per course day (date; the time once booked)
+    const plans = [...new Set(orders.map(o => o.pk_care_plan_id).filter(Boolean))];
+    if (plans.length) {
+      const days = await pkCourseDays(supabase, plans);
+      if (!days) ordersFailed = true;
+      else orders = orders.map(o => (o.pk_care_plan_id ? { ...o, pkDays: days.get(o.pk_care_plan_id) || [] } : o));
+    }
+  }
 
   // The responsible prescriber: the stamp; else the 308c snapshot + current verified values (legacy)
   let signer = presc.prescriber_identity || null;
@@ -100,7 +124,7 @@ async function load() {
   const preparedName = presc.prepared_by_name && signer?.name && presc.prepared_by_name !== signer.name ? presc.prepared_by_name : '';
 
   const draw = () => {
-    render({ presc, visit, org: org || {}, notes: notesRows?.[0] || {}, items: items || [], signer, preparedName, isDraft, copy });
+    render({ presc, visit, org: org || {}, notes: notesRows?.[0] || {}, items: items || [], orders, ordersFailed, signer, preparedName, isDraft, copy });
   };
   draw();
   mountPaperSizeSelect(document.getElementById('paper-slot'), draw, { sizes: SIZES });
@@ -108,7 +132,59 @@ async function load() {
   if (printBtn) printBtn.disabled = false;
 }
 
-function render({ presc, visit, org, notes, items, signer, preparedName, isDraft, copy }) {
+// the course days of each plan: Map(plan id -> [{ day, date, time }]), skipped days left out; null when a read was refused
+async function pkCourseDays(supabase, planIds) {
+  const { data: prot, error: e1 } = await supabase.from('pk_care_plan_protocols').select('id, care_plan_id').in('care_plan_id', planIds);
+  if (e1) return null;
+  const planOf = new Map((prot || []).map(p => [p.id, p.care_plan_id]));
+  if (!planOf.size) return new Map();
+  const { data: days, error: e2 } = await supabase.from('pk_care_plan_days')
+    .select('protocol_instance_id, day_number, planned_date, status, session_id, sequence_order')
+    .in('protocol_instance_id', [...planOf.keys()]).neq('status', 'skipped').order('day_number').order('sequence_order');
+  if (e2) return null;
+  const sessIds = [...new Set((days || []).map(d => d.session_id).filter(Boolean))];
+  const timeOf = new Map();
+  if (sessIds.length) {
+    const { data: ses, error: e3 } = await supabase.from('pk_therapy_sessions').select('id, scheduled_date, scheduled_time').in('id', sessIds);
+    if (e3) return null;
+    for (const x of ses || []) timeOf.set(x.id, x);
+  }
+  const out = new Map();
+  for (const d of days || []) {
+    const plan = planOf.get(d.protocol_instance_id);
+    if (!out.has(plan)) out.set(plan, new Map());
+    const byDay = out.get(plan);
+    if (byDay.has(d.day_number)) continue;   // one row per day (its first activity)
+    const ses = d.session_id ? timeOf.get(d.session_id) : null;
+    byDay.set(d.day_number, { day: d.day_number, date: ses?.scheduled_date || d.planned_date, time: ses?.scheduled_time || null });
+  }
+  return new Map([...out].map(([k, v]) => [k, [...v.values()]]));
+}
+
+// one row per sitting: its booked date (+ time); an order with no sitting row yet shows the date asked for;
+// a Panchakarma course: one row per course day ("Day n of m")
+function sittingRows(orders) {
+  const rows = [];
+  for (const o of orders) {
+    if (o.pkDays && o.pkDays.length) {
+      const m = o.pkDays.length;
+      for (const d of o.pkDays) {
+        const t = d.time ? ' ' + String(d.time).slice(0, 5) : '';
+        rows.push({ name: o.procedure_name, label: `Day ${d.day} of ${m}`, when: d.date ? fmtDate(d.date + 'T12:00:00+05:30') + t : '—' });
+      }
+      continue;
+    }
+    const total = o.sittings_planned || o.sittings.length || null;
+    if (!o.sittings.length) { rows.push({ name: o.procedure_name, n: null, total, when: o.first_date ? fmtDate(o.first_date + 'T12:00:00+05:30') : '—' }); continue; }
+    for (const s of o.sittings) {
+      const t = s.scheduled_time ? ' ' + String(s.scheduled_time).slice(0, 5) : '';
+      rows.push({ name: o.procedure_name, n: s.sitting_no, total, when: s.scheduled_date ? fmtDate(s.scheduled_date + 'T12:00:00+05:30') + t : '—' });
+    }
+  }
+  return rows;
+}
+
+function render({ presc, visit, org, notes, items, orders = [], ordersFailed = false, signer, preparedName, isDraft, copy }) {
   const patient = visit?.patients || {};
   const isDup  = copy && copy.copy !== 'ORIGINAL';
   const copyNo = copy ? (Number(copy.print_no) || 1) + (copy.legacy ? 1 : 0) : null;
@@ -176,6 +252,25 @@ function render({ presc, visit, org, notes, items, signer, preparedName, isDraft
     body.append(el('div', { class: 'rx-empty' }, 'No medicines prescribed.'));
   }
   nodes.push(body);
+
+  // ── Procedures ordered (F6 a) ──
+  if (orders.length) {
+    nodes.push(el('div', { class: 'rx-body' },
+      el('div', { class: 'med-name', style: 'margin-bottom:4px' }, 'Procedures ordered'),
+      el('table', { class: 'med-table proc-sched' },
+        el('thead', null, el('tr', null, ...['#', 'Procedure', 'Sitting', 'Scheduled date', 'Actual date done', 'Nurse sign / remark'].map(t => el('th', { scope: 'col' }, t)))),
+        el('tbody', null, sittingRows(orders).map((r, i) => el('tr', null,
+          el('td', { class: 'med-num' }, `${i + 1}.`),
+          el('td', null, el('div', { class: 'med-name' }, r.name || '—')),
+          el('td', { class: 'med-dose' }, r.label || (r.n ? `${r.n} of ${r.total || '—'}` : '—')),
+          el('td', { class: 'med-dose' }, r.when),
+          el('td', { class: 'write-in' }, ''),
+          el('td', { class: 'write-in' }, ''))))),
+      el('div', { class: 'rx-instr' }, 'Your sitting schedule is given at reception.')));
+  } else if (ordersFailed) {
+    nodes.push(el('div', { class: 'rx-body' },
+      el('div', { class: 'rx-instr' }, 'Procedures ordered on this visit could not be loaded — please ask at reception.')));
+  }
 
   // ── Advice ──
   if (notes.pathya || notes.apathya) {

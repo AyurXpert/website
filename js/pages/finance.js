@@ -21,6 +21,7 @@ import { loadDepositWaivers, canSeeWaiverReport } from '../modules/ipd/admission
 import { loadLabOutstanding, loadLabWaivers } from '../modules/billing/labPayments.js';           // Session 359 (§295)
 import { canSeeLabOutstanding, canWaiveLabBill } from '../utils/staffPowers.js';                  // Session 359 (§293)
 import { loadOpdUnpricedPanel } from '../modules/billing/opdProcedureBilling.js';                 // Session 386d-1 (L9)
+import { loadTreatmentFinance } from '../modules/billing/treatmentAccounts.js';                   // Session 392 T1b (B7, D10 c)
 
 wireDelegatedEvents();
 
@@ -40,6 +41,8 @@ async function _showOpdUnpriced() {
   if (location.hash === '#opd-unpriced' && box && !box.hidden) box.scrollIntoView({ block: 'start' });
 }
 _showOpdUnpriced();
+// Session 392 T1b (B7): the OPD treatment deposits held and the refunds due (+ the approvals above the limit, for the deciders)
+loadTreatmentFinance(document.getElementById('treatment-money'), { supabase, profile: getCurrentProfile() });
 window.addEventListener('hashchange', () => { if (location.hash === '#opd-unpriced') _showOpdUnpriced(); });
 const _ctx     = { tenantId, userId: _profile?.id, userName: _profile?.full_name };
 

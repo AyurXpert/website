@@ -7,6 +7,7 @@
 import { todayISTStr } from '../../utils/dateUtils.js';
 import { notify } from '../../components/notify.js';
 import { givePkClearance } from './pkClearance.js';
+import { courseDayTags } from './courseDayTags.js';   // Session 392 T1b F30
 
 let _ctx = null;
 let _range = 'today';
@@ -66,7 +67,7 @@ function _filterBar() {
   return bar;
 }
 
-function _card(s) {
+function _card(s, tag) {
   const p = s.patients || {};
   const card = _el('div', 'q-card pk-tab-card');
   const top = _el('div', 'q-card-top');
@@ -77,6 +78,7 @@ function _card(s) {
   const ageGender = [p.age ? `${p.age}y` : null, p.gender ? String(p.gender)[0].toUpperCase() : null].filter(Boolean).join('/');
   card.appendChild(_el('div', 'q-meta pk-tab-meta', [p.uhid, ageGender].filter(Boolean).join(' · ') || '—'));
   card.appendChild(_el('div', 'q-complaint', [s.therapy_name || 'PK session', PHASE[s.therapy_phase] || s.therapy_phase].filter(Boolean).join(' — ')));
+  if (tag) card.appendChild(_el('div', 'pk-tab-line course-day', tag));   // F30: "Day n of m[ · IPD · IP/…]"
   const extra = (s.pk_therapy_session_therapists || []).length;
   const who = [s.therapist?.full_name ? 'Therapist: ' + s.therapist.full_name + (extra ? ` +${extra}` : '') : 'Therapist: not assigned',
     s.pk_treatment_rooms?.room_name ? 'Room: ' + s.pk_treatment_rooms.room_name : (s.therapy_room_number ? 'Room: ' + s.therapy_room_number : null)].filter(Boolean).join(' · ');
@@ -130,13 +132,15 @@ async function _render() {
   const planAdms = new Set((plansR.data || []).map(r => r.ipd_admission_id).filter(Boolean));
   const mine = (sessR.data || []).filter(s => s.ordering_doctor_id === userId || s.visits?.doctor_id === userId
     || s.ipd_admissions?.admitting_doctor_id === userId || (s.visit_id && planVisits.has(s.visit_id)) || (s.ipd_admission_id && planAdms.has(s.ipd_admission_id)));
+  const tags = await courseDayTags(supabase, mine);
+  if (token !== _token) return;
   const nodes = [_filterBar()];
   if (!mine.length) {
     nodes.push(Object.assign(_el('div', 'q-empty'), { textContent: _range === 'week' ? 'No PK sessions for your patients in the next 7 days.' : 'No PK sessions for your patients today.' }));
   } else {
     const pending = mine.filter(s => !s.doctor_clearance && !['completed', 'skipped', 'cancelled', 'missed'].includes(s.status)).length;
     nodes.push(_el('div', 'pk-tab-summary', `${mine.length} session${mine.length === 1 ? '' : 's'}` + (pending ? ` · ${pending} awaiting clearance` : '')));
-    mine.forEach(s => nodes.push(_card(s)));
+    mine.forEach(s => nodes.push(_card(s, tags.get(s.id))));
   }
   list.replaceChildren(...nodes);
 }

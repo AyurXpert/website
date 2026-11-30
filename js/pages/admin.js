@@ -7261,6 +7261,7 @@ window.loadModules = async function() {
   const saved    = t.modules || {};
   const effective = { ...defaults, ...saved };
   _renderCounterSaleSetting(saved.counter_sale !== false);
+  _renderTreatmentRefundLimit(saved.treatment_refund_approval_limit);   // Session 392 T1b (D10 c)
   _renderReturnSettings();                                   // Session 344a
   renderOpdWorkflowSettings(document.getElementById('opd-workflow-setting'), { supabase, role, toast: m => _toast(m) });   // Session 347
   renderSelfSignupSetting(document.getElementById('self-signup-setting'), { supabase, role, tenantId, toast: m => _toast(m) });   // Session 366
@@ -7372,6 +7373,43 @@ function _renderCounterSaleSetting(on) {
   }
   card.append(row);
   if (!canChange) card.append(mk('div', 'font-size:12px;color:var(--text-muted);margin-top:6px', "Only this organisation's Super Admin can change this."));
+  box.replaceChildren(card);
+}
+
+// Session 392 T1b (D10 c, owner 24 Nov 2026): the treatment refund approval limit -- a refund of an unused OPD treatment deposit above it
+// needs a second person (an active accountant / finance manager / Super Admin). Not set = Rs 5,000. Changed only by this organisation's
+// ACTIVE Super Admin with a reason (set_treatment_refund_limit, audited); the server re-checks. Built from DOM nodes + textContent only.
+function _renderTreatmentRefundLimit(value) {
+  const box = document.getElementById('treatment-refund-setting');
+  if (!box) return;
+  box.hidden = false;
+  const limit = value == null || value === '' ? 5000 : Number(value);
+  const mk = (tag, style, text) => { const e = document.createElement(tag); if (style) e.style.cssText = style; if (text != null) e.textContent = text; return e; };
+  const card = mk('div', 'border-radius:8px;padding:14px 16px;margin-bottom:18px;border:1.5px solid #e0e0e0;background:#fafafa');
+  card.append(mk('div', 'font-weight:600;font-size:14px;color:var(--green-deep)', '💸 Treatment refund approval limit'),
+    mk('div', 'font-size:12.5px;color:var(--text-mid);margin-top:2px',
+      `₹${limit.toLocaleString('en-IN')}${value == null ? ' (the default)' : ''} — a refund of an unused OPD treatment deposit above this needs a second person's approval (an accountant, the finance manager or the Super Admin; never the one who asks).`));
+  if (role === 'super_admin') {
+    const row = mk('div', 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px');
+    const amt = mk('input', 'min-height:44px;width:130px'); amt.type = 'number'; amt.min = '0'; amt.step = '1'; amt.value = String(limit);
+    amt.setAttribute('aria-label', 'New limit in rupees');
+    const why = mk('input', 'min-height:44px;width:260px'); why.type = 'text'; why.maxLength = 300; why.placeholder = 'Reason (5-300 characters)';
+    why.setAttribute('aria-label', 'Reason for the change');
+    const btn = mk('button', "min-height:44px;padding:0 16px;border-radius:8px;font:600 13px 'DM Sans',sans-serif;cursor:pointer;background:var(--green-deep);color:#fff;border:1.5px solid var(--green-deep)", 'Save the limit');
+    btn.type = 'button';
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      const { data, error } = await supabase.rpc('set_treatment_refund_limit', { p_limit: amt.value === '' ? null : Number(amt.value), p_reason: why.value });
+      btn.disabled = false;
+      if (error) { _toast(safeErrorMessage(error, 'Could not change the refund limit.'), true); return; }
+      _toast(`✓ Treatment refund approval limit: ₹${Number(data).toLocaleString('en-IN')}`);
+      _renderTreatmentRefundLimit(data);
+    });
+    row.append(amt, why, btn);
+    card.append(row);
+  } else {
+    card.append(mk('div', 'font-size:12px;color:var(--text-muted);margin-top:6px', "Only this organisation's Super Admin can change this."));
+  }
   box.replaceChildren(card);
 }
 

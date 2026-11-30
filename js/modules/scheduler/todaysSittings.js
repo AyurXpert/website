@@ -68,6 +68,14 @@ function consentFields(patientName, witnessRequiredForRelative) {
  *   fee_id, side, sitting_no, sittings_planned, without_order }
  */
 export function mountTodaysSittings({ supabase, container, register, onStart, toast, tenantId }) {
+  // F15 (owner, re-rehearsal 29 Nov 2026): ✎ Record (and a start whose answer has no fee) opened the form with an EMPTY procedure -- the
+  // list gives no fee id. The order's procedure is filled in and locked from the order itself (the server sets it on save anyway).
+  async function withOrderFee(info) {
+    if (info.fee_id || !info.order_id) return info;
+    const { data, error } = await supabase.from('treatment_orders').select('fee_structure_id').eq('id', info.order_id).maybeSingle();
+    if (error) toast?.(safeErrorMessage(error, "The order's procedure could not be loaded — reload the page."), 'error');
+    return { ...info, fee_id: data?.fee_structure_id || null };
+  }
   if (!container) return { reload: () => {} };
   const box = el('div', 'border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:#fff;margin-bottom:12px');
   const head = el('div', 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between');
@@ -116,8 +124,8 @@ export function mountTodaysSittings({ supabase, container, register, onStart, to
     if (r.intimate) line.append(el('span', 'padding:2px 8px;border-radius:10px;background:#f6e8f2;color:#8b1a6b', 'Female performer or chaperone'));
     if (r.without_order) line.append(el('span', 'padding:2px 8px;border-radius:10px;background:#fbeaea;color:#8b1a1a', 'Without an order'));
     if (r.performer) line.append(el('span', 'color:var(--text-muted)', `by ${r.performer}`));
-    const info = { sitting_id: r.sitting_id, patient_id: r.patient_id, patient_name: r.patient_name, uhid: r.uhid, procedure: r.procedure_name,
-                   side: r.side, sitting_no: r.sitting_no, sittings_planned: r.sittings_planned, without_order: r.without_order };
+    const info = { sitting_id: r.sitting_id, order_id: r.order_id, patient_id: r.patient_id, patient_name: r.patient_name, uhid: r.uhid,
+                   procedure: r.procedure_name, side: r.side, sitting_no: r.sitting_no, sittings_planned: r.sittings_planned, without_order: r.without_order };
     if (r.status === 'scheduled') {
       const go = btn('▶ Start', true);
       go.addEventListener('click', () => startPanel(r, info));
@@ -128,7 +136,7 @@ export function mountTodaysSittings({ supabase, container, register, onStart, to
       line.append(go, sk, mv);
     } else if (r.status === 'in_progress') {
       const rec = btn('✎ Record', true);
-      rec.addEventListener('click', () => onStart?.(info));
+      rec.addEventListener('click', async () => onStart?.(await withOrderFee(info)));
       line.append(rec);
     } else if (r.status === 'missed') {
       const sk = btn('⏭ Skip with a new date', false);
@@ -214,7 +222,8 @@ export function mountTodaysSittings({ supabase, container, register, onStart, to
       if (error) { say(safeErrorMessage(error, 'The sitting could not be started.'), 'error'); return; }
       panel.replaceChildren();
       await reload();
-      onStart?.({ ...info, fee_id: data?.fee_id, sitting_no: data?.sitting_no, sittings_planned: data?.sittings_planned });
+      onStart?.(await withOrderFee({ ...info, fee_id: data?.fee_id, sitting_no: data?.sitting_no ?? info.sitting_no,
+                                      sittings_planned: data?.sittings_planned ?? info.sittings_planned }));
     });
     panel.append(p);
   }

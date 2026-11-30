@@ -34,7 +34,7 @@ import { loadAwaitingDeposit, loadDepositWaivers } from '../modules/ipd/admissio
 import { findingsLines, vitalsPrefill, queueOrder, payState, triageLabel } from '../modules/screening/findings.js';   // Session 374B
 import { abhaText, loadLinkProblems, renderLinkProblems } from '../modules/abdm/linkStatus.js';   // Session 375 (§410 / §411)
 import { abdmOn, soonBox, closeAbdmPanel } from '../modules/abdm/comingSoon.js';   // Session 379a
-import { renderOpdProcedures } from '../modules/opd/opdProcedureOrders.js';   // Session 386d-1 (§602)
+// (Session 392 T1b, D19: renderOpdProcedures -- the 386d-1 quick box -- is retired; the one box is the planner below)
 import { mountDeptProcedurePlanner } from '../modules/scheduler/deptProcedures.js';   // Session 391 T1a-2
 import { teleconsultOn } from '../utils/teleSwitch.js';   // Session 386e (owner Q7)
 
@@ -1989,8 +1989,8 @@ window.startConsultation = async function(visitId) {
   const imgBtn = document.getElementById('order-img-btn');
   if (imgBtn) imgBtn.disabled = false;
   loadLabResults();
-  // Session 386d-1 (§602): the OPD procedure orders of this visit (the server takes only today's OPD visit)
-  renderOpdProcedures(document.getElementById('opd-proc-orders'), { supabase, visitId, isTrainee: _isTrainee });
+  // Session 392 T1b (D19): the 386d-1 quick box is retired -- the one 🩹 Procedures box below takes every procedure
+  { const old = document.getElementById('opd-proc-orders'); if (old) { old.replaceChildren(); old.hidden = true; } }
   // Session 391 T1a-2: the department procedures of this visit's OPD (Shalya / Shalakya / Prasuti) as treatment orders
   _deptPlanner = await mountDeptProcedurePlanner({ supabase, container: document.getElementById('dept-proc-planner'), visitId,
     isTrainee: _isTrainee, toast: _toast,
@@ -6285,7 +6285,7 @@ async function completeConsultation() {
     };
     if (disposition === 'referral' && !payload.referral.type) return _stop('Choose the referral type.', 'disp');
     // Session 391 T1a-2: a planned department procedure is never dropped silently -- order it or remove it first
-    if (_deptPlanner?.pending()) return _stop('Order the planned department procedures first (🗓 Department procedures → Order these procedures), or remove them.', 'assess');
+    if (_deptPlanner?.pending()) return _stop('Order the planned procedures first (🩹 Procedures → Order these procedures), or remove them.', 'assess');
     if (payload.referral?.type === 'internal' && !payload.referral.target_opd_id) return _stop('Choose the OPD the patient is referred to.', 'disp');
     const { data: done, error: ccErr } = await supabase.rpc('complete_consultation', { p_visit_id: _activeVisitId, p_payload: payload });
     if (ccErr) {

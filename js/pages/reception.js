@@ -11,7 +11,8 @@ import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { getEffectivePrice } from '../modules/billing/effectivePrice.js';
 import { computeLabBillingLines, labItemsToSelection, labCollectGate } from '../modules/billing/labBilling.js';
 import { getOpdBillingRegime, previewOpdBill, createOpdBill, createInvestigationBill, DOCUMENT_TYPE_LABEL } from '../modules/billing/opdGstBilling.js';
-import { loadOpdProcedureBills, watchOpdProcedureCount } from '../modules/billing/opdProcedureBilling.js';   // Session 386d-1 (§602, L6)
+// Session 392 T1b (D19): the 386d-1 procedure list is replaced by the one "🩹 Procedures to pay" desk (the treatment accounts)
+import { loadTreatmentDesk, watchTreatmentCount } from '../modules/billing/treatmentAccounts.js';
 import { loadOpdImagingBills } from '../modules/billing/opdImagingBilling.js';   // Session 387-J1 (§4)
 import { canCollectOpd, canReprintDocs, canPrintOwnDocs, isCollectableOpdBill, opdCollectControlsHtml, collectOpdBill, openReceipt, openBill, billReprintHtml } from '../modules/billing/opdPayments.js';
 import { mountVisitsBillsSearch } from '../modules/billing/visitsBillsSearch.js';
@@ -5387,16 +5388,11 @@ function loadImagingBills() {
     },
   });
 }
-// Session 386d-1 (§602): OPD procedure orders -> the server-priced procedure bill
+// Session 392 T1b (D19 item 5): ONE list -- the sittings to pay first, the course deposits, Urgent, and (cashier / accounts) the settlement
 function loadProcedureBills() {
-  return loadOpdProcedureBills(document.getElementById('proc-bills-items'), {
+  return loadTreatmentDesk(document.getElementById('proc-bills-items'), {
     supabase, tenantId, profile,
     onCount: n => { document.getElementById('procbills-count').textContent = n ? `(${n})` : ''; },
-    onBilled: res => {
-      const doc = res.document_number ? `${DOCUMENT_TYPE_LABEL[res.document_type] || 'Bill'} ${res.document_number}` : 'bill';
-      _alert('success', `Payment collected (${doc} — ₹${Number(res.amount || 0).toFixed(2)}).${res.receipt_no ? ' Receipt ' + res.receipt_no + '.' : ''}`);
-      if (_canPrintOwn && res.bill_id && res.payment_id) openBill(res.bill_id);
-    },
   });
 }
 document.getElementById('tab-procbills').addEventListener('click', () => {
@@ -5404,7 +5400,7 @@ document.getElementById('tab-procbills').addEventListener('click', () => {
   loadProcedureBills();
 });
 // Session 386d-1 (L6): the number waiting to be billed, on open and every 30 s (the module); red when > 0
-watchOpdProcedureCount(document.getElementById('procbills-count'), { supabase, tenantId });
+watchTreatmentCount(document.getElementById('procbills-count'), { supabase });   // Session 392 T1b
 document.getElementById('tab-regqueue').addEventListener('click', () => {
   _activateTab('tab-regqueue', 'reg-queue-list');
   loadRegQueue();
@@ -6055,7 +6051,14 @@ setInterval(() => { if (_admReqSubscription) loadAdmissionRequests(); }, 30_000)
 // to 'active'.
 let _pkPlansSubscription = null;
 
+// F21 (owner re-rehearsal, 29 Nov 2026): the 30 s reload and the realtime refresh rebuilt the list and put the pre-filled amount back
+// over what reception had typed (₹1,500 typed -> ₹1,800 collected). The list is not rebuilt while reception is working on a card
+// (a field focused, or a "Yes, collect and activate?" strip open); otherwise what was typed is kept per plan.
+function _pkPlansBusy(list) {
+  return !!list && (!!list.querySelector('.pk-confirm') || list.contains(document.activeElement));
+}
 async function loadPkCarePlanRequests() {
+  if (_pkPlansBusy(document.getElementById('pk-plans-list'))) return;
   const { data, error } = await supabase
     .from('pk_care_plans')
     .select('id, setting, estimated_total, advance_amount_suggested, created_at, patients(name, phone), profiles!doctor_id(full_name), pk_care_plan_protocols(protocol_label, niruha_formula_name, custom_formulation_name), sched_holds(status, expires_at, created_at)')
@@ -6074,7 +6077,25 @@ async function loadPkCarePlanRequests() {
   }
 
   const SETTING_LABELS = { day_care: 'Day Care', opd: 'OPD-based' };
+  // Session 392 T1b (D1 / D3): the course at the prices FIXED on the order (the server's quote) -- the doctor's page estimate is no longer used
+  const quotes = Object.fromEntries(await Promise.all(rows.map(async r => {
+    const { data: q } = await supabase.rpc('treatment_plan_quote', { p_plan: r.id });
+    return [r.id, q || null];
+  })));
+  // F21: what the consultation's account already holds counts at activation (the server adds it) -- show it, pre-fill only the rest
+  const held = {};
+  const { data: accs, error: accErr } = await supabase.rpc('treatment_accounts_list', { p_patient: null });
+  for (const a of accErr ? [] : (accs || [])) held[a.account_id] = Math.max(0, Number(a.balance || 0));
+  // keep what reception typed on each card (amount, mode, reference) across the rebuild
+  const typed = {};
+  for (const it of list.querySelectorAll('.q-item[data-plan]')) {
+    const amt = it.querySelector('.pk-advance-amount');
+    typed[it.dataset.plan] = { amount: amt?.dataset.edited === '1' ? amt.value : null,
+      mode: it.querySelector('.pk-advance-mode')?.value, ref: it.querySelector('.pk-advance-ref')?.value || '' };
+  }
+  if (_busyAgain(list)) return;
   list.innerHTML = rows.map(r => {
+    const q = quotes[r.id] || {};
     const waitedFor = _waitTime(r.created_at);
     // Session 279 -- carry the doctor's named Niruha Basti formula through to
     // reception, so it's identifiable here, not just a generic "Basti" line. Session 281
@@ -6085,19 +6106,26 @@ async function loadPkCarePlanRequests() {
         return named ? `${p.protocol_label} (${named})` : p.protocol_label;
       })
       .join(', ') || '—';
-    const suggested = Number(r.advance_amount_suggested || 0);
+    const have = accErr ? null : Number(held[q.account_id] || 0);
+    const suggested = Math.max(0, Number(q.deposit_funded_total ?? 0) - (have || 0));
+    const firstDay = Math.max(0, Number(q.first_day_amount ?? 0) - (have || 0));
+    const heldLine = have === null ? '<div class="q-row3" style="color:var(--text-mid)">Could not read what the account already holds — the server counts it when you activate.</div>'
+      : have > 0 ? `<div class="q-row3">Already held on the account: <strong>₹${have.toLocaleString('en-IN')}</strong> (counts toward the deposit)</div>` : '';
+    const unpriced = (q.unpriced || []).length ? `<div class="q-row3" style="color:var(--red, #b03a2e)">No price set for: ${_esc(q.unpriced.join(', '))} — not covered by the deposit (Finance prices it).</div>` : '';
     // Session 388s1 (S1): the doctor's held slots -- until when, or released (the sessions are then searched again at activation)
     const hold = (r.sched_holds || []).sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))[0];
     const holdLine = !hold ? 'No slots held — the sessions are searched when you activate.'
       : hold.status === 'held' ? `📌 Slots held until ${new Date(hold.expires_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`
       : 'Held slots released (not activated in time) — the sessions are searched again when you activate.';
-    return `<div class="q-item">
+    return `<div class="q-item" data-plan="${_esc(r.id)}">
       <div class="q-token waiting">🌸</div>
       <div class="q-info">
         <div class="q-name">${_esc(r.patients?.name || '—')}</div>
         <div class="q-row2"><span style="color:var(--text-mid)">${_esc(SETTING_LABELS[r.setting] || r.setting)} · ${_esc(protocolNames)}</span></div>
         <div class="q-row2"><span style="color:var(--text-mid)">Advised by ${_esc(r.profiles?.full_name || '—')} · waiting ${waitedFor}</span></div>
-        <div class="q-row3">Estimated total: <strong>₹${Number(r.estimated_total || 0).toLocaleString('en-IN')}</strong> · Suggested advance: <strong>₹${suggested.toLocaleString('en-IN')}</strong></div>
+        <div class="q-row3">Course (fixed prices): <strong>₹${Number(q.total || 0).toLocaleString('en-IN')}</strong> · ${have ? 'Still to collect' : 'Suggested deposit'}: <strong>₹${suggested.toLocaleString('en-IN')}</strong> · First day (minimum${have ? ', still needed' : ''}): <strong>₹${firstDay.toLocaleString('en-IN')}</strong></div>
+        ${heldLine}
+        ${unpriced}
         <div class="q-row3" style="color:var(--text-mid)">${_esc(holdLine)}</div>
         <div class="q-row3" style="display:flex;gap:6px;align-items:center;margin-top:4px">
           <input type="number" class="pk-advance-amount" value="${suggested}" min="0" style="width:100px;height:30px;border:1px solid var(--border);border-radius:6px;padding:0 8px;font-size:12px"/>
@@ -6105,8 +6133,10 @@ async function loadPkCarePlanRequests() {
             <option value="cash">Cash</option>
             <option value="card">Card</option>
             <option value="upi">UPI</option>
-            <option value="online">Online</option>
+            <option value="cheque">Cheque</option>
+            <option value="neft">NEFT</option>
           </select>
+          <input type="text" class="pk-advance-ref" maxlength="100" aria-label="Payment reference (not for cash)" placeholder="Reference (not for cash)" style="width:150px;height:30px;border:1px solid var(--border);border-radius:6px;padding:0 8px;font-size:12px"/>
         </div>
       </div>
       <div class="q-right" style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
@@ -6114,19 +6144,30 @@ async function loadPkCarePlanRequests() {
       </div>
     </div>`;
   }).join('');
+  for (const it of list.querySelectorAll('.q-item[data-plan]')) {
+    const t = typed[it.dataset.plan]
+    const amt = it.querySelector('.pk-advance-amount')
+    amt?.addEventListener('input', () => { amt.dataset.edited = '1' })
+    if (!t) continue
+    if (t.amount !== null && amt) { amt.value = t.amount; amt.dataset.edited = '1' }
+    if (t.mode) it.querySelector('.pk-advance-mode').value = t.mode
+    if (t.ref) it.querySelector('.pk-advance-ref').value = t.ref
+  }
 }
+// the quote reads take a moment: reception may have started typing meanwhile
+function _busyAgain(list) { return _pkPlansBusy(list); }
 
 window.activatePkCarePlan = async function(planId, btnEl) {
   const row = btnEl.closest('.q-item');
   const amount = parseFloat(row.querySelector('.pk-advance-amount').value) || 0;
   const mode = row.querySelector('.pk-advance-mode').value;
-  if (amount <= 0) { _alert('error', 'Enter the advance amount actually collected.'); return; }
+  if (amount < 0) { _alert('error', 'Enter the deposit actually collected.'); return; }   // Session 392 T1b: the server checks the first-day minimum
   // Session 388s1: an in-page confirmation (no native confirm() in a money flow)
   row.querySelector('.pk-confirm')?.remove();
   const strip = document.createElement('div');
   strip.className = 'pk-confirm';
   strip.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px';
-  const q = document.createElement('span'); q.textContent = `Collect ₹${amount.toLocaleString('en-IN')} (${mode}) and activate?`;
+  const q = document.createElement('span'); q.textContent = `Collect a refundable deposit of ₹${amount.toLocaleString('en-IN')} (${mode}) and activate?`;
   const yes = document.createElement('button'); yes.type = 'button'; yes.className = 'q-edit-btn'; yes.style.cssText = 'width:auto;min-height:32px;padding:0 10px;background:var(--green-deep);color:#fff';
   yes.textContent = 'Yes, collect and activate'; yes.addEventListener('click', () => _activatePkCarePlanConfirm(planId, yes));
   const no = document.createElement('button'); no.type = 'button'; no.className = 'q-edit-btn'; no.style.cssText = 'width:auto;min-height:32px;padding:0 10px';
@@ -6144,19 +6185,34 @@ async function _activatePkCarePlanConfirm(planId, btnEl) {
   // replaces the previous 2-step client sequence, which could leave an orphaned bill
   // if the plan update failed after the bill insert succeeded. Same "one RPC for a
   // money-touching, cross-table action" pattern create_ipd_admission() already uses.
-  const { error } = await supabase.rpc('activate_pk_care_plan', {
-    p_plan_id: planId, p_advance_amount: amount, p_payment_mode: mode,
+  const reference = row.querySelector('.pk-advance-ref')?.value || null;
+  const { data: act, error } = await supabase.rpc('activate_pk_care_plan', {
+    p_plan_id: planId, p_advance_amount: amount, p_payment_mode: mode, p_reference: reference,
   });
   if (error) { btnEl.disabled = false; _alert('error', safeErrorMessage(error, 'Could not activate this care plan.')); return; }
+  row.querySelector('.pk-confirm')?.remove();   // F21: the card is done -- the list may be rebuilt again
+  if (document.activeElement && row.contains(document.activeElement)) document.activeElement.blur();
 
-  await logAudit('pk_care_plan_activated', 'pk_care_plans', planId, { amount, mode }, _ctx);
+  // Session 392 T1b: the server writes the audit row (pk_care_plan_activated, with the account and the receipt) -- no browser copy
   // Session 388s1: what the scheduler did (scheduled / not scheduled yet -- the PK in-charge is alerted for those)
   const { data: st } = await supabase.rpc('pk_plan_schedule_status', { p_plan_id: planId });
   const ss = st?.sessions || [];
   const notYet = ss.filter(x => x.state === 'unassigned').length;
-  _alert('success', `Advance collected — Panchakarma Care Plan is active: ${ss.length - notYet} session(s) scheduled`
+  _alert('success', `Deposit collected${act?.receipt?.receipt_no ? ' (receipt ' + act.receipt.receipt_no + ')' : ''} — Panchakarma Care Plan is active: ${ss.length - notYet} session(s) scheduled`
     + (notYet ? `, ${notYet} not scheduled yet (the PK in-charge has been told).` : '.'));
-  loadPkCarePlanRequests();
+  // Session 392 T1b: the deposit receipt is printed from a click (a window.open after an await is blocked as a pop-up)
+  if (act?.receipt?.id) {
+    const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'q-edit-btn'; pb.style.cssText = 'width:auto;min-height:44px;padding:0 12px';
+    pb.textContent = '🖨 Print the deposit receipt';
+    pb.addEventListener('click', () => window.open(`printReceipt.html?payment=${encodeURIComponent(act.receipt.id)}`, '_blank'));
+    // F21: outside the list (the list is rebuilt after the activation); a reprint later = 🩹 Procedures → the account → 🧾 Receipts
+    const list = document.getElementById('pk-plans-list');
+    document.getElementById('pk-receipt-slot')?.remove();
+    const slot = document.createElement('div'); slot.id = 'pk-receipt-slot'; slot.style.cssText = 'margin:6px 0';
+    slot.append(pb, Object.assign(document.createElement('span'), { textContent: ` Receipt ${act.receipt.receipt_no || ''} — a reprint later: 🩹 Procedures → the account → 🧾 Receipts.`, style: 'font-size:12px;color:var(--text-mid)' }));
+    list?.parentElement?.insertBefore(slot, list);
+  }
+  setTimeout(loadPkCarePlanRequests, 8000);
 };
 
 function _initPkPlanRequests() {

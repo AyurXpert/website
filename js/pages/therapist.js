@@ -10,9 +10,9 @@ import { localDateStr, todayLocalStr, istDateStr, todayISTStr } from '../utils/d
 import { therapistsForKind, isShalakyaTherapist } from '../modules/scheduler/therapistFilter.js';   // 390 T1a-1 (T1a-F5, D-15)
 import { notify } from '../components/notify.js';
 import { givePkClearance } from '../modules/panchakarma/pkClearance.js';
-import { mountOpdProceduresToday } from '../modules/opd/opdProcedureOrders.js';   // Session 386d-1 (L12)
+import { mountQuickSittingsToday } from '../modules/billing/treatmentAccounts.js';   // Session 392 T1b (D19-c; replaces the 386d-1 list)
 import { renderCapacityView, renderScheduleSettings, renderCouches } from '../modules/scheduler/capacityView.js';   // Session 388s1
-import { canMarkDone } from '../modules/billing/opdProcedureBilling.js';               // Session 386d-1 (L12)
+import { courseDayTags } from '../modules/panchakarma/courseDayTags.js';   // Session 392 T1b F30: "Day n of m" (+ "IPD · IP/…") on each row
 
 /*
   SQL to run once in Supabase:
@@ -44,7 +44,7 @@ const tenantId   = getCurrentTenantId();
 const role       = getCurrentRole();
 const myProfile  = getCurrentProfile();
 // Session 386d-1 (L12): today's OPD procedures + Mark done (the server decides who)
-setTimeout(() => mountOpdProceduresToday(document.getElementById('opd-proc-today'), { supabase, tenantId, profile: myProfile, canDone: canMarkDone }), 0);
+setTimeout(() => mountQuickSittingsToday(document.getElementById('opd-proc-today'), { supabase }), 0);
 // Session 388s1: the PK in-charge's capacity view (also the MS / MD, view), schedule settings (Super Admin / PK in-charge) and couches
 // (the room admins) -- each loaded when opened; the server refuses anyone else whatever the page shows
 setTimeout(() => {
@@ -63,6 +63,7 @@ setTimeout(() => {
 }, 0);
 
 let _sessions    = [];
+let _dayTags     = new Map();   // F30: session id -> "Day n of m[ · IPD · IP/…]"
 let _admissions  = [];
 let _therapists  = [];
 let _depts       = [];
@@ -276,6 +277,7 @@ async function loadAll() {
   }
 
   _sessions   = sessRes.data || [];
+  _dayTags = await courseDayTags(supabase, _sessions);
   _admissions = admRes.data  || [];
   _therapists = thRes.data   || [];
   // §262: M / F everywhere on this page (patients, the session's therapists, the therapist list)
@@ -2116,6 +2118,7 @@ window.onRangeChange = async function() {
   rows.forEach(s => { _normGenderOf(s.patients); _normGenderOf(s.profiles); });
   if (role === 'therapist' && !_isPkRosterAdmin() && !_isRoomAdmin()) rows = rows.filter(s => s.profiles?.id === myProfile?.id);
   _rangeSessions = rows;
+  (await courseDayTags(supabase, rows)).forEach((v, k) => _dayTags.set(k, v));
   applyFilters();
 };
 
@@ -2235,6 +2238,7 @@ function renderTable(rows) {
       </td>
       <td>
         <div class="therapy-name">${_esc(s.therapy_name||'—')}</div>
+        ${_dayTags.get(s.id) ? `<div class="pt-meta course-day" style="font-weight:600">${_esc(_dayTags.get(s.id))}</div>` : ''}
         <span class="phase-badge phase-${s.therapy_phase}">${_phaseLabel(s.therapy_phase)}</span>
         ${roomLabel}
         ${samLabel}

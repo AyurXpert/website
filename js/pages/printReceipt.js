@@ -23,7 +23,7 @@ function _n(v){ return Number(v||0).toLocaleString('en-IN', { minimumFractionDig
 document.getElementById('clinic-logo').addEventListener('error', function() { this.style.display = 'none' })
 
 const KIND_LABEL = { advance: 'Advance', deposit: 'Deposit', payment: 'Payment', refund: 'Refund' };
-const MODE_LABEL = { cash: 'Cash', upi: 'UPI', card: 'Card', cheque: 'Cheque', neft: 'NEFT' };
+const MODE_LABEL = { cash: 'Cash', upi: 'UPI', card: 'Card', cheque: 'Cheque', neft: 'NEFT', deposit: 'From the deposit' };   // Session 392 T1b: + deposit
 
 const params    = new URLSearchParams(window.location.search);
 const paymentId = params.get('payment');
@@ -67,7 +67,7 @@ async function loadReceipt() {
   }
   const { data: pp, error } = await supabase
     .from('patient_payments')
-    .select(`id, kind, amount, mode, reference, notes, receipt_no, received_at, received_by, voided_at, void_reason, patient_id, bill_id,
+    .select(`id, kind, amount, mode, reference, notes, receipt_no, received_at, received_by, voided_at, void_reason, patient_id, bill_id, treatment_account_id,
       ipd_admissions(id, admission_date, patients(name, phone, age, gender), beds(bed_number, ward_name), departments(name))`)
     .eq('id', paymentId).single();
 
@@ -90,7 +90,10 @@ async function loadReceipt() {
   const copyNo = (Number(copy.print_no) || 1) + (copy.legacy ? 1 : 0);
 
   const isRefund = pp.kind === 'refund';
-  document.getElementById('docTitle').textContent = `${isRefund ? 'REFUND VOUCHER' : 'RECEIPT'} — ${isDup ? 'DUPLICATE COPY · No. ' + copyNo : 'ORIGINAL'}`;
+  // F29 (owner re-rehearsal, 29 Nov 2026): the unused OPD treatment deposit MOVED to an admission is a ledger refund row of the account
+  // (+ a deposit row of the admission) -- no cash is paid out, so it is never printed as a refund (the server writes this note: _t1b_move_to_admission)
+  const isTransfer = isRefund && /^Moved to the admission\b/.test(pp.notes || '');
+  document.getElementById('docTitle').textContent = `${isTransfer ? 'TRANSFER TO ADMISSION' : isRefund ? 'REFUND VOUCHER' : 'RECEIPT'} — ${isDup ? 'DUPLICATE COPY · No. ' + copyNo : 'ORIGINAL'}`;
   if (isDup) {
     const note = document.createElement('div');
     note.className = 'text-xs text-gray-600 italic mb-2';
@@ -131,16 +134,21 @@ async function loadReceipt() {
       d.append(b, ' ' + text);
       return d;
     };
+    // Session 392 T1b: a deposit / refund of an OPD treatment account has no bill -- it says what it is (a refundable deposit, not a bill)
+    const against = pp.treatment_account_id && !pp.bill_id
+      ? (isTransfer ? 'OPD treatment account — unused deposit moved to the admission' : pp.kind === 'refund' ? 'OPD treatment account — refund of the unused deposit' : 'OPD treatment account — refundable deposit (not a bill)')
+      : `${billLabel}${opdBill?.document_number ? ' ' + opdBill.document_number : ''} · ${_fmtDateTime(opdBill?.created_at)}`;
     document.getElementById('patientInfo').replaceChildren(
       pp.patient_id
         ? line('Patient:', `${opdPt?.name || '—'}${opdPt?.uhid ? ' · UHID ' + opdPt.uhid : ''}`)
         : line('Customer:', opdBill?.recipient_name || 'Walk-in customer'),
-      line('Against:', `${billLabel}${opdBill?.document_number ? ' ' + opdBill.document_number : ''} · ${_fmtDateTime(opdBill?.created_at)}`));
+      line('Against:', against));
   }
 
   // pp.notes is free text a billing user typed (a refund/void reason) -- escape it, same
   // class of stored-XSS bug found elsewhere in this codebase (nursing.html free-text fields).
-  const desc = `${KIND_LABEL[pp.kind] || pp.kind}${pp.notes ? ' — ' + pp.notes : ''}`;  // escaped once, in the line below
+  const desc = isTransfer ? `Unused deposit transferred — ${pp.notes} (no cash paid out)`
+    : `${KIND_LABEL[pp.kind] || pp.kind}${pp.notes ? ' — ' + pp.notes : ''}`;  // escaped once, in the line below
   document.getElementById('lineTable').innerHTML = `
     <tr>
       <td class="py-1">${_esc(desc)}</td>
@@ -148,12 +156,12 @@ async function loadReceipt() {
     </tr>
   `;
 
-  document.getElementById('totalAmount').textContent = `${isRefund ? 'Refunded' : 'Received'}: ₹${_n(pp.amount)}`;
+  document.getElementById('totalAmount').textContent = `${isTransfer ? 'Transferred' : isRefund ? 'Refunded' : 'Received'}: ₹${_n(pp.amount)}`;
   document.getElementById('amountWords').textContent = amountInWords(pp.amount);
 
   if (pp.received_by) {
     const { data: staff } = await supabase.from('profiles').select('full_name').eq('id', pp.received_by).maybeSingle();
-    document.getElementById('receivedByLine').textContent = `Received by: ${staff?.full_name || '—'}`;
+    document.getElementById('receivedByLine').textContent = `${isTransfer ? 'Recorded by' : isRefund ? 'Paid by' : 'Received by'}: ${staff?.full_name || '—'}`;
   }
 
   if (pp.voided_at) {

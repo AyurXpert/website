@@ -31,7 +31,7 @@ export async function renderTreatmentOrders({ supabase, container, visitId }) {
   const box = el('div', 'border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:#fff');
   box.append(el('div', 'font-weight:600;font-size:13.5px;color:var(--green-deep);margin-bottom:6px', '🩺 Treatment orders of this consultation'));
   if (!rows.length) {
-    box.append(el('div', 'font-size:12.5px;color:var(--text-muted)', 'No procedure is ordered yet. Department procedures are ordered under 🗓 Department procedures (🔬 Investigations); Panchakarma procedures by saving a care plan.'));
+    box.append(el('div', 'font-size:12.5px;color:var(--text-muted)', 'No procedure is ordered yet. Procedures are ordered under 🩹 Procedures (🔬 Investigations); Panchakarma procedures by saving a care plan.'));
     container.append(box);
     return;
   }
@@ -55,7 +55,8 @@ export async function renderTreatmentOrders({ supabase, container, visitId }) {
       const live = sl.filter(x => ['held', 'scheduled', 'in_progress', 'completed'].includes(x.status));
       parts.push(`${sl.filter(x => x.status === 'completed').length} of ${o.sittings_planned || live.length} sitting(s) done`);
       const noSlot = live.filter(x => ['held', 'scheduled'].includes(x.status) && !x.time).length;
-      if (noSlot) parts.push(`${noSlot} without a slot yet`);
+      // F5 (owner rehearsal 29 Nov 2026): a quick procedure (today, no booking) never has a slot -- say so, not "without a slot yet"
+      if (noSlot) parts.push(o.kind === 'opd_procedure' ? 'no booking needed' : `${noSlot} without a slot yet`);
       const held = sl.filter(x => x.status === 'held').length;
       if (held) parts.push(`${held} held until the consultation is completed`);
       const missed = sl.filter(x => x.status === 'missed').length;

@@ -178,6 +178,8 @@ window.openRegisterModal = function() {
   const rfLabel = document.querySelector('label[for="reg-fee"]'), rfNote = document.getElementById('reg-fee-note');
   if (rfLabel) rfLabel.textContent = 'Application fee (optional)';
   if (rfNote) rfNote.hidden = true;
+  { const tf = document.getElementById('reg-thread-fee'), tn = document.getElementById('reg-thread-note');   // Session 392 T1b (D20)
+    if (tf) tf.disabled = false; if (tn) tn.hidden = true; }
   loadFees(supabase, tenantId, ['procedure'], { register: 'kshara_sutra' }).then(({ fees, error }) => {
     fillFeeSelect(rf, error ? [] : fees, { keep: false });
     fillFeeSelect(document.getElementById('reg-thread-fee'), error ? [] : fees, { keep: false });
@@ -187,6 +189,20 @@ window.openRegisterModal = function() {
       rf.value = _sitting.fee_id; rf.disabled = true; rf.title = "The procedure comes from the doctor's order";
       if (rfLabel) rfLabel.textContent = "Application fee (from the doctor's order)";   // visible on a tablet too (no hover there)
       if (rfNote) rfNote.hidden = false;
+      // Session 392 T1b (D20 rule 3): the thread-change fee is the ORDER's too -- shown filled in and locked (the server stores the order's
+      // whatever is sent; a change only through the accountant's Fee change, with a reason)
+      const tf = document.getElementById('reg-thread-fee'), tn = document.getElementById('reg-thread-note');
+      supabase.from('procedure_sittings').select('treatment_orders(thread_fee_structure_id)').eq('id', _sitting.sitting_id).maybeSingle()
+        .then(({ data: so }) => {
+          const tid = so?.treatment_orders?.thread_fee_structure_id;
+          if (!tf) return;
+          if (tid) {
+            if (![...tf.options].some(o => o.value === tid)) tf.appendChild(new Option('Thread change (from the order)', tid));
+            tf.value = tid;
+          }
+          tf.disabled = true;
+          if (tn) tn.hidden = false;
+        });
     }
   });
   document.getElementById('reg-overlay').style.display = 'flex';
