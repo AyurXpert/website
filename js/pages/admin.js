@@ -32,6 +32,7 @@ import { mountBulkInvite } from '../modules/staff/bulkInvite.js';
 import { renderSelfSignupSetting } from '../modules/staff/selfSignupSetting.js';
 import { renderAskToAddSetting } from '../modules/billing/askToAddSetting.js';   // Session 386b-2b M2b (F24) / M2c: "Ask to add a procedure"
 import { renderAbdmShareSetting } from '../modules/abdm/abdmShareSetting.js';
+import { renderBayFlowSetting } from '../modules/scheduler/bayFlowSetting.js';   // Session 396 T1b-2 (D1)
 import { abdmOn, closeAbdmPanel } from '../modules/abdm/comingSoon.js';   // Session 379a
 import { renderDeptTargetsSetting } from '../modules/screening/deptTargetsSetting.js';   // Session 374B
 import { renderOverflowSetting } from '../modules/screening/overflowSetting.js';   // Session 375 (§407)
@@ -7267,6 +7268,7 @@ window.loadModules = async function() {
   renderSelfSignupSetting(document.getElementById('self-signup-setting'), { supabase, role, tenantId, toast: m => _toast(m) });   // Session 366
   renderAskToAddSetting(document.getElementById('not-in-list-setting'), { supabase, role, tenantId, toast: m => _toast(m) });   // Session 386b-2b M2b (F24)
   renderAbdmShareSetting(document.getElementById('abdm-share-setting'), { supabase, role, tenantId, toast: m => _toast(m) });   // Session 367
+  renderBayFlowSetting(document.getElementById('bay-flow-setting'), { supabase, toast: m => _toast(m) });   // Session 396 T1b-2 (D1)
   renderDeptTargetsSetting(document.getElementById('opd-dept-targets'), { supabase, role, toast: m => _toast(m) });   // Session 374B
   renderOverflowSetting(document.getElementById('screening-overflow-setting'), { supabase, toast: m => _toast(m) });   // Session 375 (§407)
 

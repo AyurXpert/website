@@ -92,7 +92,7 @@ async function loadReceipt() {
   const isRefund = pp.kind === 'refund';
   // F29 (owner re-rehearsal, 29 Nov 2026): the unused OPD treatment deposit MOVED to an admission is a ledger refund row of the account
   // (+ a deposit row of the admission) -- no cash is paid out, so it is never printed as a refund (the server writes this note: _t1b_move_to_admission)
-  const isTransfer = isRefund && /^Moved to the admission\b/.test(pp.notes || '');
+  const isTransfer = isRefund && /^(?:Moved|Transfer) to the admission\b/.test(pp.notes || '');   // + Session 396 T1b-2 (F29) wording
   document.getElementById('docTitle').textContent = `${isTransfer ? 'TRANSFER TO ADMISSION' : isRefund ? 'REFUND VOUCHER' : 'RECEIPT'} — ${isDup ? 'DUPLICATE COPY · No. ' + copyNo : 'ORIGINAL'}`;
   if (isDup) {
     const note = document.createElement('div');

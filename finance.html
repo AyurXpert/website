@@ -237,6 +237,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--green-mi
         <div class="rev-item"><div class="rev-item-label">Consultation Fees</div><div class="rev-item-val" id="r-con">₹0</div><div class="rev-item-count" id="r-con-c"></div></div>
         <div class="rev-item"><div class="rev-item-label">Pharmacy / Dispensary</div><div class="rev-item-val" id="r-phm">₹0</div><div class="rev-item-count" id="r-phm-c"></div></div>
         <div class="rev-item"><div class="rev-item-label">Lab / Investigations</div><div class="rev-item-val" id="r-lab">₹0</div><div class="rev-item-count" id="r-lab-c"></div></div>
+        <div class="rev-item"><div class="rev-item-label">Procedures</div><div class="rev-item-val" id="r-prc">₹0</div><div class="rev-item-count" id="r-prc-c"></div></div>
         <div class="rev-item"><div class="rev-item-label">IPD / Package / Other</div><div class="rev-item-val" id="r-oth">₹0</div><div class="rev-item-count" id="r-oth-c"></div></div>
         <div class="rev-item"><div class="rev-item-label">Returns / cancellations</div><div class="rev-item-val" id="r-ret" style="color:var(--red)">₹0</div><div class="rev-item-count" id="r-ret-c"></div></div>
         <div class="rev-item"><div class="rev-item-label">Net sales</div><div class="rev-item-val" id="r-net">₹0</div><div class="rev-item-count" id="r-net-c"></div></div>
@@ -328,6 +329,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--green-mi
     <!-- Credit notes sub-panel (Session 345h, GST Stage 6c) -->
     <div class="sub-panel" id="sub-creditnotes">
       <div id="cn-list-root"></div>
+      <!-- Session 396 T1b-2: the non-GST financial credit notes (js/modules/billing/fcnList.js) -->
+      <div id="fcn-list-root"></div>
     </div>
 
     <!-- Daily Cash sub-panel -->

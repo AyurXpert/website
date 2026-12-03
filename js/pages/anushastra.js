@@ -227,7 +227,7 @@ window.resetForm = function() {
    'pm-drug','pm-dose','pm-pain-pre','pm-pain-post'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
-  document.getElementById('consent-check').checked = true;
+  document.getElementById('consent-check').checked = false;   // R4-F3 (owner, 2 Dec 2026): consent is never pre-ticked -- a person ticks it
 };
 
 // ─── Past sessions for patient ────────────────────────────

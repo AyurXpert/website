@@ -11,6 +11,7 @@ import { notify } from '../components/notify.js';
 import { canCollectOpd, isCollectableOpdBill, opdCollectControlsHtml, collectOpdBill, openReceipt } from '../modules/billing/opdPayments.js';
 import { mountVisitsBillsSearch } from '../modules/billing/visitsBillsSearch.js';
 import { mountCreditNoteList } from '../modules/billing/creditNoteList.js';   // Session 345h
+import { mountFcnList } from '../modules/billing/fcnList.js';   // Session 396 T1b-2
 import { mountReturnsQueue } from '../modules/pharmacy/returnsQueue.js';
 import { mountItemTaxApprovals, mountBulkItemTax, isTaxMaker } from '../modules/pharmacy/itemTax.js';
 import { mountTaxSettings } from '../modules/tax/taxSettings.js';
@@ -78,6 +79,8 @@ window.switchSub = function(grp, sub, el) {
   if (sub === 'creditnotes') {   // Session 345h: mounted once, refreshed on every open (a cashier lands on the refunds due)
     if (!_cnList) _cnList = mountCreditNoteList(document.getElementById('cn-list-root'), { supabase, role: _role });
     else _cnList.refresh();
+    if (!_fcnList) _fcnList = mountFcnList(document.getElementById('fcn-list-root'), { supabase, role: _role });   // Session 396 T1b-2
+    else _fcnList.refresh();
   }
   if (sub === 'itemtax') {   // Session 345b
     mountItemTaxApprovals(document.getElementById('itemtax-approvals-root'), { supabase, onCount: n => _setBadgeEl('itemtax-badge', n) });
@@ -114,6 +117,7 @@ window.switchSub = function(grp, sub, el) {
 let _taxCard = null;   // Session 345c2a: the Tax settings card (reloaded after a decision)
 let _vbMounted = false;   // Visits & Bills search mounts once, on first open (Session 328)
 let _cnList = null;      // Session 345h: the credit-note list
+let _fcnList = null;   // Session 396 T1b-2: the financial credit notes panel
 let _gstReturns = null;  // Session 345m: the GST returns screen
 // Session 345h: what a returns row is (finance_activity().returns kind): a pharmacy return / cancellation, or a credit note
 // Session 345r (TODO §194): a cancelled bill, reversed for its full amount on its cancel day
@@ -428,6 +432,7 @@ function renderRevenue(from, to) {
   _setText('r-con', '₹' + _n(k.con));
   _setText('r-phm', '₹' + _n(k.phm));
   _setText('r-lab', '₹' + _n(k.lab));
+  _setText('r-prc', '₹' + _n(k.prc));   // Session 396 T1b-2 (F26a)
   _setText('r-oth', '₹' + _n(k.oth));
   _setText('r-ret', '− ₹' + _n(s.returns));
   _setText('r-net', '₹' + _n(s.net));
@@ -435,6 +440,7 @@ function renderRevenue(from, to) {
   _setText('r-con-c', k.opdCnt + ' OPD bills');
   _setText('r-phm-c', k.phmCnt + ' pharmacy bills');
   _setText('r-lab-c', k.labCnt + ' bills with lab charges');
+  _setText('r-prc-c', k.prcCnt + ' bills with procedures');
   _setText('r-oth-c', k.othCnt + ' IPD / package / other bills');
   _setText('r-ret-c', s.returnsCount + ' completed in this period');
   _setText('r-net-c', `gross ₹${_n(s.gross)} − returns ₹${_n(s.returns)}`);
@@ -447,7 +453,7 @@ function renderRevenue(from, to) {
 // LINES are read here too. A line's amount is what it adds to the bill: line_total (after the line + bill discount,
 // plus tax) on a GST line; a legacy line has no line_total and keeps total + gst_amount.
 let _lineByBill = {};
-const _LINE_BUCKET = { lab: 'lab', registration: 'reg', consultation: 'con', on_request_surcharge: 'con' };
+const _LINE_BUCKET = { lab: 'lab', registration: 'reg', consultation: 'con', on_request_surcharge: 'con', procedure: 'prc' };   // Session 396 T1b-2 (F26a): + procedures
 async function _loadLineTotals() {
   _lineByBill = {};
   const ids = _bills.map(b => b.id);
@@ -457,7 +463,7 @@ async function _loadLineTotals() {
     (data || []).forEach(r => {
       const amt = r.line_total !== null && r.line_total !== undefined ? Number(r.line_total) || 0
         : (Number(r.total) || 0) + (Number(r.gst_amount) || 0);
-      const t = _lineByBill[r.bill_id] || (_lineByBill[r.bill_id] = { lab: 0, reg: 0, con: 0 });
+      const t = _lineByBill[r.bill_id] || (_lineByBill[r.bill_id] = { lab: 0, reg: 0, con: 0, prc: 0 });
       t[_LINE_BUCKET[r.item_type]] += amt;
     });
   }
@@ -482,20 +488,22 @@ async function _loadReturnNames() {
 // OPD bill = registration + consultation (incl. on-request surcharge) + lab items + the
 // rest (e.g. a Panchakarma plan estimate) under Other; investigation bills -> Lab.
 function _revenueBuckets(bills) {
-  const k = { reg: 0, con: 0, phm: 0, lab: 0, oth: 0, opdCnt: 0, phmCnt: 0, labCnt: 0, othCnt: 0 };
+  const k = { reg: 0, con: 0, phm: 0, lab: 0, prc: 0, oth: 0, opdCnt: 0, phmCnt: 0, labCnt: 0, prcCnt: 0, othCnt: 0 };
   bills.forEach(b => {
     if (!isSale(b)) return;                          // Session 344a / 345r: a GST draft is not a sale (a cancelled bill is -- reversed on its cancel day)
     const f = Number(b.final_amount) || 0;           // Session 344a: the ORIGINAL amount (returns are their own line, by return date)
     const cat = billCategory(b.bill_type);
     if (cat === 'opd') {
-      const L = _lineByBill[b.id] || { lab: 0, reg: 0, con: 0 };
+      const L = _lineByBill[b.id] || { lab: 0, reg: 0, con: 0, prc: 0 };
       // TODO §205: the bill's fee columns (old-style bills); 0 on a GST bill -> its registration / consultation lines
       const reg = Number(b.registration_fee) || L.reg;
       const con = ((Number(b.consultation_fee) || 0) + (Number(b.on_request_surcharge) || 0)) || L.con;
       const lab = L.lab;
-      const rest = Math.max(0, f - reg - con - lab);
-      k.reg += reg; k.con += con; k.lab += lab; k.oth += rest; k.opdCnt++;
+      const prc = L.prc || 0;   // Session 396 T1b-2 (F26a): OPD procedure / treatment lines
+      const rest = Math.max(0, f - reg - con - lab - prc);
+      k.reg += reg; k.con += con; k.lab += lab; k.prc += prc; k.oth += rest; k.opdCnt++;
       if (lab) k.labCnt++;
+      if (prc) k.prcCnt++;
       if (rest) k.othCnt++;
     } else if (cat === 'pharmacy') { k.phm += f; k.phmCnt++; }
     else if (cat === 'investigation') { k.lab += f; k.labCnt++; }

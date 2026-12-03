@@ -9,6 +9,7 @@ import { safeErrorMessage } from '../utils/errors.js';
 import { notify } from '../components/notify.js';
 import { mountTodaysSittings } from '../modules/scheduler/todaysSittings.js';
 import { mountDeptProcedureSlots } from '../modules/scheduler/deptProcedureSlots.js';
+import { mountProcedureRegister } from '../modules/scheduler/procedureRegister.js';   // Session 396 T1b-2: the Procedure Register
 
 await requireAuth(['super_admin', 'dept_admin', 'doctor', 'nurse', 'therapist']);
 initNavbar();
@@ -171,6 +172,7 @@ initSlots();
   });
 }
 
+mountProcedureRegister({ supabase, container: $('register-wrap') });   // Session 396 T1b-2 (D16): the server limits what each person sees
 $('tab-shalakya').addEventListener('click', () => setTab('shalakya'));
 $('tab-psr').addEventListener('click', () => setTab('psr'));
 // F8 (owner, 24 Nov 2026): only the departments the server says this account reads (my_dept_procedure_registers); the server's row rules

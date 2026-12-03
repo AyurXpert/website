@@ -179,8 +179,8 @@ window.openNewCase = function() {
   _picker = mountProcedurePicker({ supabase, tenantId, register: 'major_ot', select: document.getElementById('n-fee'),
     hide: [document.getElementById('n-proc-row')] });
   if (profile?.role==='doctor') document.getElementById('n-surgeon').value = userId;
-  ['chk-consent','chk-npo','chk-iv','chk-site'].forEach(id=>document.getElementById(id).checked=true);
-  ['chk-blood','chk-allergy','chk-implant','chk-xray'].forEach(id=>document.getElementById(id).checked=false);
+  // R4-F3 (owner, 2 Dec 2026): consent and every pre-op safety checklist item open UNticked -- a person ticks each one
+  ['chk-consent','chk-npo','chk-iv','chk-site','chk-blood','chk-allergy','chk-implant','chk-xray'].forEach(id=>document.getElementById(id).checked=false);
   document.getElementById('new-overlay').style.display = 'flex';
 };
 window.closeNew = () => { document.getElementById('new-overlay').style.display='none'; };
@@ -323,8 +323,8 @@ window.openIntra = function(id) {
   document.getElementById('i-destination').value = 'ward';
   document.getElementById('i-complications').value = '';
   document.getElementById('i-post-instr').value = '';
-  document.getElementById('i-swab').checked = true;
-  document.getElementById('i-inst').checked = true;
+  document.getElementById('i-swab').checked = false;   // R4-F3 (owner, 2 Dec 2026): the swab / instrument counts are confirmed by a person, never pre-ticked
+  document.getElementById('i-inst').checked = false;
   document.getElementById('i-specimen').checked = false;
   document.getElementById('i-specimen-det').value = '';
 

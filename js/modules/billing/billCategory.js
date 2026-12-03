@@ -104,6 +104,9 @@ export function summarisePeriod(bills, activity, day) {
     payer[(r.payer_type || 'self_pay') === 'self_pay' ? 'self_pay' : 'insured'].returns += v;
   }
   for (const p of rcpts) {
+    // F29 (LIVE day 3 Dec 2026): a transfer (the OPD deposit moved to an admission) is no money in or out -- its refund row and the
+    // admission's deposit row (both mode 'transfer', same amount, same moment) are never counted as receipts or refunds
+    if (p.mode === 'transfer') continue;
     const v = Number(p.amount) || 0, sign = p.kind === 'refund' ? -1 : 1;
     if (sign > 0) receiptsIn += v; else refundsOut += v;
     if (p.mode === 'cash') byMode.cash += sign * v; else if (p.mode === 'upi' || p.mode === 'card') byMode.upi_card += sign * v; else byMode.other += sign * v;

@@ -10,6 +10,7 @@
 // print pages are opened straight from the click (a window.open after an await is blocked as a pop-up).
 import { safeErrorMessage } from '../../utils/errors.js'
 import { el } from './invoiceLayout.js'
+import { mountPaidNotDone } from './paidNotDone.js'   // Session 396 T1b-2: prepaid sittings not done -> credit note
 
 const rupee = n => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
@@ -18,7 +19,8 @@ const CARD = 'margin:8px 12px;padding:10px 12px;border:1px solid var(--border);b
 const NOTE = 'font-size:12px;color:var(--text-muted);margin-top:4px'
 const BTN = 'min-height:44px;padding:0 14px;border-radius:6px;font-family:inherit;font-size:12.5px;cursor:pointer'
 const MODES = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['cheque', 'Cheque'], ['neft', 'NEFT']]
-const STATUS = { planned: 'Planned', unpriced: 'No price yet', charged: 'Done — owed', billed: 'Billed', waived: 'Waived', missed: 'Not done', cancelled: 'Cancelled' }
+const STATUS = { planned: 'Planned', unpriced: 'No price yet', charged: 'Done — owed', billed: 'Billed', waived: 'Waived', missed: 'Not done', cancelled: 'Cancelled',
+  credited: 'Refunded (credit note)' }   // Session 396 T1b-2: a credited line
 // page copy of the server's role lists (D12) -- display only; the server re-checks every action
 export const COLLECT_ROLES = ['receptionist', 'cashier', 'nurse', 'dept_admin', 'super_admin']
 export const SETTLE_ROLES = ['cashier', 'accountant', 'finance_manager', 'super_admin']
@@ -37,7 +39,8 @@ export function accountLine(st) {
 
 /** the rows that can be billed pay-first today (D11 / D19-a): pay first, planned or done-unbilled, due on or before today */
 export function payFirstDue(st, today = todayIst()) {
-  return (st.rows || []).filter(r => r.pay_first === true && ['planned', 'charged'].includes(r.status) && !r.bill_id && String(r.date || '') <= today)
+  // Session 396 T1b-2 (D4): a bay-flow row only once the bay has sent it (the server's `sendable`; an emergency visit needs no send)
+  return (st.rows || []).filter(r => r.pay_first === true && r.sendable !== false && ['planned', 'charged'].includes(r.status) && !r.bill_id && String(r.date || '') <= today)
 }
 
 /** how many need the counter: pay-first rows due + accounts whose course still asks for a deposit */
@@ -85,6 +88,8 @@ function rowsTable(st, { canUrgent, onUrgent, pick }) {
     const tags = []
     if (r.pay_first) tags.push('pay first')
     if (r.pay_first && !r.bill_id && ['planned', 'charged'].includes(r.status) && String(r.date || '') < todayIst()) tags.push('overdue since ' + fmtD(r.date))   // F12
+    if (r.bill_id && r.status === 'billed' && !r.done && String(r.date || '') < todayIst()) tags.push('paid — not done yet, overdue since ' + fmtD(r.date))   // F17
+    if (r.pay_first && r.sendable === false && !r.bill_id && ['planned', 'charged', 'unpriced'].includes(r.status)) tags.push('waiting for the bay to send it')   // Session 396 T1b-2 (D4)
     if (r.urgent) tags.push('🚨 Urgent — owed')
     if (r.nature === 'wellness') tags.push('wellness')
     const cb = due.has(r.id) ? el('input', { type: 'checkbox', checked: true, 'aria-label': 'Bill ' + name, style: 'width:20px;height:20px' }) : ''
@@ -192,6 +197,7 @@ export async function loadTreatmentDesk(container, opts) {
     apply()
   }
   for (const c of cards) container.appendChild(c)
+  await mountPaidNotDone(container, { supabase, profile, reload })   // Session 396 T1b-2
   if (canSettle) await refundsSection(container, { ...opts, reload })
 }
 
@@ -231,7 +237,7 @@ function accountCard(st, o) {
     const KIND = { deposit: 'deposit', refund: 'refund', payment: 'payment' }
     // F29: the unused deposit moved to an admission is no refund to the patient (the server's note names the admission)
     const receiptKind = p => {
-      const m = p.kind === 'refund' && /^Moved to the admission\s*(.*)$/.exec(p.notes || '')
+      const m = p.kind === 'refund' && /^(?:Moved|Transfer) to the admission\s*(.*)$/.exec(p.notes || '')   // + Session 396 T1b-2 (F29) wording
       return m ? `transferred to admission${m[1] ? ' ' + m[1] : ''}` : (KIND[p.kind] || p.kind)
     }
     card.appendChild(el('div', { style: 'font-size:12px;margin-top:4px;display:flex;flex-wrap:wrap;gap:6px;align-items:center' },
@@ -277,6 +283,32 @@ function accountCard(st, o) {
     })
     tools.append(mode, ref, b)
   }
+  // Session 396 T1b-2 (D5): "pay the entire course" -- every remaining sitting of a course the bay has sent (future dates too, one bill)
+  if (canCollect) {
+    const byOrder = new Map()
+    for (const r of st.rows || []) {
+      if (!r.order_id || r.bill_id || !['planned', 'charged'].includes(r.status) || !r.pay_first) continue
+      const g = byOrder.get(r.order_id) || { item: r.item, n: 0, sent: false }
+      g.n++; if (r.sendable === true) g.sent = true
+      byOrder.set(r.order_id, g)
+    }
+    for (const [orderId, g] of byOrder) {
+      if (!g.sent || g.n < 2) continue
+      const { mode, ref } = modePicker('Entire course')
+      const b = el('button', { type: 'button', class: 'btn btn-secondary', style: BTN }, `Pay the entire course — ${g.item} (${g.n} sittings)`)
+      b.addEventListener('click', () => {
+        confirmStrip(card, `Bill all ${g.n} remaining sittings of ${g.item} now, on one bill, at the order's fixed prices?`, 'Yes, bill the course', async () => {
+          const { data, error } = await supabase.rpc('bill_treatment_course', { p_order: orderId, p_payment_mode: mode.value, p_reference: ref.value || null })
+          if (error) { msg.textContent = safeErrorMessage(error, 'Could not bill the course.'); return }
+          msg.replaceChildren(`Collected ${rupee(data.amount)} for ${data.sittings} sittings${data.receipt_no ? ' — receipt ' + data.receipt_no : ''}. `,
+            data.bill_id ? printButton('🖨 Bill', `printOpdBill.html?billId=${encodeURIComponent(data.bill_id)}`) : '',
+            data.payment_id ? printButton('🖨 Receipt', `printReceipt.html?payment=${encodeURIComponent(data.payment_id)}`) : '')
+          setTimeout(reload, 4000)
+        })
+      })
+      tools.append(el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;width:100%' }, mode, ref, b))
+    }
+  }
   // the course deposit (D2 / D3)
   if (st._pk === null) {
     card.appendChild(el('div', { role: 'note', style: NOTE }, 'Could not read the course type — reload the page before collecting a deposit.'))
@@ -285,7 +317,8 @@ function accountCard(st, o) {
   if (st._pk === true && st._pkAwaiting === true) {
     card.appendChild(el('div', { role: 'note', style: NOTE }, 'Activate the plan in 🌸 PK Care Plans — the first deposit is taken there.'))
   }
-  if (canCollect && st._pk === true && st._pkAwaiting === false && Number(st.planned || 0) + Number(st.charged || 0) > 0) {   // option (a): a Panchakarma course only
+  // Session 396 T1b-2 (§712 item 17): only while something is still planned, or money is owed (balance below 0) -- never when the deposit covers what was done
+  if (canCollect && st._pk === true && st._pkAwaiting === false && (Number(st.planned || 0) > 0 || Number(st.balance || 0) < 0)) {   // option (a): a Panchakarma course only
     const amt = el('input', { type: 'number', min: '0', step: '0.01', value: String(Number(st.suggested || 0) || ''), 'aria-label': 'Deposit amount', style: 'min-height:44px;width:120px' })
     const { mode, ref } = modePicker('Deposit')
     const b = el('button', { type: 'button', class: 'btn btn-secondary', style: BTN }, '💰 Collect deposit')

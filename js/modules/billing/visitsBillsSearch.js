@@ -178,6 +178,21 @@ function resultCard(row, onReturn, ctx = {}) {
   if (v) card.dataset.visitId = v.id
   if (!row.bills || !row.bills.length) card.appendChild(el('div', { style: 'font-size:12px;color:var(--text-muted);padding-top:4px' }, 'No OPD or lab bill on this visit.'))
   for (const b of row.bills || []) card.appendChild(billRow(b, onReturn, ctx))
+  // Session 396 T1b-2 (F11): the visit's treatment-account receipts (deposits, refunds), newest first -- for a reprint
+  if ((row.treatment_receipts || []).length) {
+    const KIND = { deposit: 'treatment deposit', refund: 'treatment refund', payment: 'payment' }
+    const box = el('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-top:4px;font-size:12px' },
+      el('span', { style: 'color:var(--text-mid)' }, 'Treatment account:'))
+    for (const p of row.treatment_receipts) {
+      const amt = '₹' + Number(p.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      // F29 (LIVE day 3 Dec 2026): the unused deposit moved to an admission (mode transfer) is no refund to the patient
+      const what = p.kind === 'refund' && p.mode === 'transfer' ? 'transferred to admission' : (KIND[p.kind] || p.kind)
+      const b = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', style: 'min-height:44px' }, `🧾 ${p.receipt_no} · ${what} ${amt}${p.voided ? ' (void)' : ''}`)
+      b.addEventListener('click', () => openReceipt(p.id))
+      box.appendChild(b)
+    }
+    card.appendChild(box)
+  }
   return card
 }
 

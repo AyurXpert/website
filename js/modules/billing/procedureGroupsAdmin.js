@@ -238,6 +238,33 @@ export function _renameForm(supabase, grp, say, reload, rows = []) {
         say('Procedure settings saved.'); await reload();
       }));
     fill();
+    // Session 396 T1b-2 (owner D11 / D11b / D12, 30 Nov 2026): the fee's rules -- the patient's (= the performer's) sex, consultant
+    // doctors only, an OT table only (aseptic), and "same day, no slot" for a special examination; the Fee committee, a reason, audited
+    // (set_fee_procedure_rules; the order and Start enforce them on the server)
+    const rSex = h('select', { 'aria-label': 'Patient and performer', style: 'min-height:44px' },
+      h('option', { value: '' }, 'Any patient'), h('option', { value: 'F' }, 'Female patients, female performer'), h('option', { value: 'M' }, 'Male patients, male performer'));
+    const rDoc = h('input', { type: 'checkbox', 'aria-label': 'Only a consultant doctor of the department performs it', style: 'width:22px;height:22px' });
+    const rOt = h('input', { type: 'checkbox', 'aria-label': 'Only on an OT table (aseptic)', style: 'width:22px;height:22px' });
+    const rDay = h('input', { type: 'checkbox', 'aria-label': 'Same day, no slot (a special examination)', style: 'width:22px;height:22px' });
+    const rWhy = h('input', { type: 'text', maxlength: '300', placeholder: 'Reason (rules)', 'aria-label': 'Reason to change the rules', style: 'min-height:44px;min-width:200px' });
+    const rFill = async () => {
+      rSex.value = ''; rDoc.checked = rOt.checked = rDay.checked = false;
+      const { data } = await supabase.from('fee_procedure_rules').select('patient_sex, doctor_only, ot_only, same_day').eq('fee_id', pfee.value).maybeSingle();
+      if (data) { rSex.value = data.patient_sex || ''; rDoc.checked = !!data.doctor_only; rOt.checked = !!data.ot_only; rDay.checked = !!data.same_day; }
+    };
+    pfee.addEventListener('change', rFill);
+    const lbl = (box, text) => h('label', { style: 'display:flex;gap:6px;align-items:center;font-size:12.5px;min-height:44px' }, box, text);
+    wrap.append(h('span', { style: NOTE + ';flex-basis:100%' },
+      'Rules for this procedure (e.g. Uttara Basti: female patients and a female consultant on an OT table; a special examination: same day, no slot). The server refuses an order or a start that breaks them.'),
+      rSex, lbl(rDoc, 'Consultant doctors only'), lbl(rOt, 'OT table only (aseptic)'), lbl(rDay, 'Same day, no slot'), rWhy,
+      button('Save the rules', async () => {
+        if (rWhy.value.trim().length < 5) { say('Give a reason (at least 5 characters).', true); return; }
+        const { error } = await supabase.rpc('set_fee_procedure_rules', { p_fee: pfee.value, p_patient_sex: rSex.value || null, p_doctor_only: rDoc.checked,
+          p_ot_only: rOt.checked, p_reason: rWhy.value.trim(), p_same_day: rDay.checked });
+        if (error) { say(safeErrorMessage(error, 'Could not save the rules.'), true); return; }
+        say('Rules saved.'); await reload();
+      }));
+    rFill();
   }
   if (!grp.is_standard) {
     const reason = h('input', { type: 'text', maxlength: '300', placeholder: 'Reason (to deactivate)', 'aria-label': 'Reason to deactivate', style: 'min-height:44px;min-width:200px' });

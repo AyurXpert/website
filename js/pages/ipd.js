@@ -812,8 +812,21 @@ window.goStep = function(n) {
     document.getElementById('spt2-name').textContent = _selectedPatient.name;
     const meta = [_selectedPatient.phone, _selectedPatient.gender, _selectedPatient.age ? _selectedPatient.age+'y' : ''].filter(Boolean).join(' · ');
     document.getElementById('spt2-meta').textContent = meta;
+    _showMovedDeposit(_selectedPatient.id);   // Session 396 T1b-2 (F28)
   }
 };
+
+// Session 396 T1b-2 (F28, owner D20): the free OPD treatment deposit that this admission moves across counts as its deposit (the server
+// decides at admission; this only tells the counter). Hidden when nothing moves or the role may not see it.
+async function _showMovedDeposit(patientId) {
+  const note = document.getElementById('adm-moved-deposit-note');
+  if (!note) return;
+  note.style.display = 'none'; note.textContent = '';
+  const { data, error } = await supabase.rpc('treatment_deposit_to_move', { p_patient: patientId });
+  if (error || !(Number(data) > 0)) return;
+  note.textContent = `₹${Number(data).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} will move from the OPD treatment deposit — it counts as the deposit (no new advance is needed for it).`;
+  note.style.display = '';
+}
 
 // ── Patient search ─────────────────────────────────────────────────────────────
 window.onPatientSearch = function(val) {

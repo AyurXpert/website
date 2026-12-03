@@ -5,14 +5,15 @@
 import { safeErrorMessage } from '../../utils/errors.js';
 import { el } from '../pharmacy/returnPanel.js';
 
-export const TAX_APPROVAL_TYPES = ['ip_medicine_tax', 'tax_defaults_change', 'room_tax_change', 'credit_note', 'gst_scheme_change', 'composition_tax_base'];   // Session 345f: + 2
+export const TAX_APPROVAL_TYPES = ['ip_medicine_tax', 'tax_defaults_change', 'room_tax_change', 'credit_note', 'gst_scheme_change', 'composition_tax_base',
+  'financial_credit_note'];   // Session 345f: + 2; Session 396 T1b-2: + the non-GST financial credit note
 const btn = (label, cls, onClick, attrs = {}) => { const b = el('button', { type: 'button', class: cls, ...attrs }, label); b.addEventListener('click', onClick); return b; };
 let _n = 0;
 const uid = p => `${p}-${++_n}`;
 const when = iso => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 const fmtD = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 const TITLE = { ip_medicine_tax: 'IP-medicines tax choice', tax_defaults_change: 'Default tax profiles', room_tax_change: 'Room tax profiles (IPD)',
-  credit_note: 'Credit note', gst_scheme_change: 'Registration type (regular / composition)', composition_tax_base: 'Composition tax base' };
+  credit_note: 'Credit note', financial_credit_note: 'Financial credit note (not a GST credit note)', gst_scheme_change: 'Registration type (regular / composition)', composition_tax_base: 'Composition tax base' };
 const inr = n => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const REASON = { own_request: 'You asked for this change — another authorised person decides it.', inactive: 'Your account is not active.',
   not_authorised: 'Waiting for the Super Admin or Finance Manager.' };
@@ -36,6 +37,14 @@ function rowsFor(a) {
               `${inr(l.line_total)}${Number(l.cgst_amount) || Number(l.sgst_amount) ? ` (CGST ${inr(l.cgst_amount)} + SGST ${inr(l.sgst_amount)})` : ''}`]),
             ['Refund', '—', `${inr(p.total)} by ${String(p.refund_mode || '—').toUpperCase()}${p.refund_reference ? ' · ' + p.refund_reference : ''}`],
             ['Credit allowed until', '—', fmtD(p.deadline)]];
+  }
+  if (a.action_type === 'financial_credit_note') {   // Session 396 T1b-2: no tax lines; the server re-checks at approval
+    const ls = Array.isArray(p.lines) ? p.lines : [];
+    const BASIS = { legacy: 'a bill before GST', gst_unregistered: 'a GST-period bill of an unregistered organisation', after_deadline: 'a GST bill past its GST credit-note deadline' };
+    return [['Against', `${p.original_document_number || '—'} (${fmtD(p.original_document_date)})`, `Financial credit note — ${BASIS[p.basis] || p.basis || '—'}`],
+            ...ls.map(l => [l.description || '—', '—', inr(l.line_total)]),
+            ['Reason type', '—', ({ not_done: 'Not done', billing_error: 'Billing error', other: 'Other' })[p.reason_type] || '—'],
+            ['Refund', '—', `${inr(p.total)} by ${String(p.refund_mode || '—').toUpperCase()}${p.refund_reference ? ' · ' + p.refund_reference : ''}`]];
   }
   if (a.action_type === 'gst_scheme_change') {   // Session 345f: regular <-> composition from a date (the server re-checks every date rule)
     const S = { regular: 'Regular', composition: 'Composition' };
@@ -130,6 +139,7 @@ export function mountTaxApprovals(root, { supabase, onCount, onDecided } = {}) {
       let done = approve ? '✓ Approved — the change is applied.' : '✕ Rejected — nothing was changed.';
       // Session 345h follow-up: a credit note says which note was issued and what happens to the money (D4)
       if (approve && a.action_type === 'credit_note') done = await creditNoteDone(a) || done;
+      if (approve && a.action_type === 'financial_credit_note') done = await fcnDone(a) || done;   // Session 396 T1b-2
       actions.replaceChildren(el('span', { class: approve ? 'rp-ok' : 'rp-muted', 'data-decided': approve ? 'approved' : 'rejected' }, done));
       msg.textContent = '';
       refreshCount();
@@ -151,6 +161,15 @@ export function mountTaxApprovals(root, { supabase, onCount, onDecided } = {}) {
     if (!data) return null;
     const amt = inr(data.total_amount);
     return `✓ Credit note ${data.document_number} issued — ` + (data.refund_mode === 'cash' && !data.refund_payment_id
+      ? `${amt} cash refund due (paid out at the counter)` : `${amt} refunded by ${String(data.refund_mode || '').toUpperCase()}`);
+  }
+  // Session 396 T1b-2: the issued financial credit note (FCN/…), the same words as the GST one
+  async function fcnDone(a) {
+    const { data } = await supabase.from('financial_credit_notes').select('document_number, total_amount, refund_mode, refund_payment_id')
+      .eq('approval_id', a.id).maybeSingle();
+    if (!data) return null;
+    const amt = inr(data.total_amount);
+    return `✓ Financial credit note ${data.document_number} issued (not a GST credit note) — ` + (data.refund_mode === 'cash' && !data.refund_payment_id
       ? `${amt} cash refund due (paid out at the counter)` : `${amt} refunded by ${String(data.refund_mode || '').toUpperCase()}`);
   }
   // after a decision: the waiting / you-can-decide line and the badge are counted again (the decided card stays on screen)

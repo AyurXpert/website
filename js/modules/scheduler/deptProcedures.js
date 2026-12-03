@@ -148,10 +148,35 @@ export async function mountDeptProcedurePlanner({ supabase, container, visitId, 
   const threadField = field('Thread-change fee (each change after the application)', thread);   // F4 (owner wording)
   threadField.append(threadNote);
   const fFirst = field('First sitting', first), fBasis = field('Basis', basis), fSide = field('Side', side);
+  // Session 396 T1b-2 (O5, plan 3.2): instead of "every N days" the doctor may choose the dates (e.g. Uttara Basti after menstruation)
+  const chosen = [];
+  const pickDate = input('date', '', { min: todayIst() });
+  pickDate.setAttribute('aria-label', 'A chosen date');
+  const addDate = button('+ Add date', false);
+  const chips = el('span', 'display:flex;flex-wrap:wrap;gap:4px;font-size:12px');
+  const fDates = field('Or chosen dates (instead of every N days)', pickDate);
+  fDates.append(addDate, chips);
+  const drawChips = () => {
+    chips.replaceChildren();
+    chosen.forEach((d, i) => {
+      const x = button(`${d} ✕`, false);
+      x.style.minHeight = '32px';
+      x.setAttribute('aria-label', 'Remove the date ' + d);
+      x.addEventListener('click', () => { chosen.splice(i, 1); drawChips(); });
+      chips.append(x);
+    });
+  };
+  addDate.addEventListener('click', () => {
+    const d = pickDate.value;
+    if (!d) return;
+    if (!chosen.includes(d)) { chosen.push(d); chosen.sort(); }
+    pickDate.value = '';
+    drawChips();
+  });
   const sync = () => {
     const c = choices.find(x => keyOf(x) === proc.value);
     const quick = c?.box_kind === 'today';
-    show(fFirst, !quick); show(fBasis, !quick); show(fSide, !quick);
+    show(fFirst, !quick); show(fBasis, !quick); show(fSide, !quick); show(fDates, !quick);
     const ks = c?.kind === 'kshara_sutra' && Number(sittings.value) > 1;
     show(threadField, ks);
     if (ks && !thread.value) {
@@ -174,7 +199,7 @@ export async function mountDeptProcedurePlanner({ supabase, container, visitId, 
   const form = el('div', 'display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end');
   const fSearch = field('Search', search);
   fSearch.append(count);
-  form.append(fSearch, field('Procedure', proc), field('Sittings', sittings), field('Every (days)', every), fFirst, fBasis, fSide, threadField,
+  form.append(fSearch, field('Procedure', proc), field('Sittings', sittings), field('Every (days)', every), fFirst, fDates, fBasis, fSide, threadField,
               field('Details', detail));
   sync();
   const add = button('➕ Add', false);
@@ -202,7 +227,8 @@ export async function mountDeptProcedurePlanner({ supabase, container, visitId, 
       row.append(el('span', 'font-weight:600', c ? c.label : 'Procedure no longer offered'));
       row.append(el('span', 'color:var(--text-mid)', it.kind === 'opd_procedure'
         ? `today, no booking · ${it.sittings} sitting(s)${it.sittings > 1 ? `, every ${it.interval_days} days` : ''} · each paid at reception before it is done`
-        : `${KIND[it.kind] || it.kind} · ${it.sittings} sitting(s)${it.sittings > 1 ? `, every ${it.interval_days} days` : ''} · from ${it.first_date}`
+        : (it.dates ? `${KIND[it.kind] || it.kind} · ${it.dates.length} sitting(s) on the chosen dates ${it.dates.join(', ')}`
+                    : `${KIND[it.kind] || it.kind} · ${it.sittings} sitting(s)${it.sittings > 1 ? `, every ${it.interval_days} days` : ''} · from ${it.first_date}`)
           + ` · ${(BASIS.find(b => b[0] === it.basis) || [, it.basis])[1]}${it.side ? ' · ' + (SIDE.find(s => s[0] === it.side) || [, it.side])[1] : ''}`));
       if (it.thread_fee_id) {
         const tf = ksFees.find(x => x.fee_id === it.thread_fee_id);
@@ -230,8 +256,10 @@ export async function mountDeptProcedurePlanner({ supabase, container, visitId, 
     items.push(c.box_kind === 'today'
       ? { fee_id: c.fee_id, kind: 'opd_procedure', sittings: n, interval_days: Number(every.value) || 1, detail: detail.value.trim() || null }
       : { fee_id: c.fee_id, kind: c.kind, sittings: n, interval_days: Number(every.value) || 7, first_date: first.value || todayIst(), basis: basis.value,
-          side: side.value || null, detail: detail.value.trim() || null, ...(c.kind === 'kshara_sutra' && n > 1 ? { thread_fee_id: thread.value } : {}) });
+          side: side.value || null, detail: detail.value.trim() || null, ...(c.kind === 'kshara_sutra' && n > 1 ? { thread_fee_id: thread.value } : {}),
+          ...(chosen.length ? { dates: [...chosen] } : {}) });   // Session 396 T1b-2: the server books each chosen day (no 'every N days')
     thread.value = '';
+    chosen.length = 0; drawChips();
     proc.value = ''; detail.value = '';
     result.replaceChildren();
     draw();

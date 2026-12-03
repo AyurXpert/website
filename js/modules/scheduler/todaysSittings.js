@@ -4,6 +4,7 @@
 // a reason, audited). The page records the register row from the started sitting (its own form); the server sets the patient, the fee,
 // the date and the doctor from the sitting. DOM nodes + textContent only; handlers on the nodes built here.
 import { safeErrorMessage } from '../../utils/errors.js';
+import { openAdviseAdmission } from '../opd/adviseAdmissionPanel.js';   // Session 396 T1b-2 (Q-F27 b)
 
 const el = (tag, style, text) => {
   const n = document.createElement(tag);
@@ -124,6 +125,20 @@ export function mountTodaysSittings({ supabase, container, register, onStart, to
     if (r.intimate) line.append(el('span', 'padding:2px 8px;border-radius:10px;background:#f6e8f2;color:#8b1a6b', 'Female performer or chaperone'));
     if (r.without_order) line.append(el('span', 'padding:2px 8px;border-radius:10px;background:#fbeaea;color:#8b1a1a', 'Without an order'));
     if (r.performer) line.append(el('span', 'color:var(--text-muted)', `by ${r.performer}`));
+    // Session 396 T1b-2 (bay flow): the money state in words (never an amount) and whether the bay has sent it to reception
+    if (r.bay_flow) {
+      const MONEY = { paid: ['Paid', '#e6f2ea', '#1a4a2e'], unpaid: ['Not paid', '#fdf3e4', '#8a5a00'], urgent: ['🚨 Urgent — owed', '#fbeaea', '#8b1a1a'],
+                      waived: ['Waived', '#eef2f7', '#1a4080'], unpriced: ['No price yet', '#fbeaea', '#8b1a1a'], credited: ['Refunded', '#eef2f7', '#1a4080'] };
+      const m = MONEY[r.money];
+      if (m) line.append(el('span', `padding:2px 8px;border-radius:10px;background:${m[1]};color:${m[2]};font-weight:600`, m[0]));
+      if (r.sent && r.money === 'unpaid') line.append(el('span', 'padding:2px 8px;border-radius:10px;background:#eef2f7;color:#1a4080', '📨 Sent for billing'));
+      if (r.sent && r.money === 'unpaid' && r.request_id) {   // owner 30 Nov 2026: sent by mistake -> withdraw it (until reception bills it)
+        const wd = btn('↩ Withdraw from billing', false);
+        wd.addEventListener('click', () => withdrawPanel(r));
+        line.append(wd);
+      }
+      if (r.status === 'missed' && r.money === 'paid') line.append(el('span', 'color:#8b1a1a', 'Paid, not done — move it, or reception asks for a credit note'));
+    }
     const info = { sitting_id: r.sitting_id, order_id: r.order_id, patient_id: r.patient_id, patient_name: r.patient_name, uhid: r.uhid,
                    procedure: r.procedure_name, side: r.side, sitting_no: r.sitting_no, sittings_planned: r.sittings_planned, without_order: r.without_order };
     if (r.status === 'scheduled') {
@@ -134,6 +149,18 @@ export function mountTodaysSittings({ supabase, container, register, onStart, to
       const mv = btn('↔ Move', false);
       mv.addEventListener('click', () => movePanel(r));
       line.append(go, sk, mv);
+      if (r.bay_flow) {   // Session 396 T1b-2 (D3, D7): the bay sends it to reception; a no-show is marked here
+        if (r.money === 'unpaid' && !r.sent) {
+          const send = btn('📨 Send for billing', false);
+          send.addEventListener('click', () => sendPanel(r));
+          line.append(send);
+        }
+        const ns = btn('🚫 Did not turn up', false);
+        ns.addEventListener('click', () => noShowPanel(r));
+        line.append(ns);
+      }
+    } else if (r.status === 'in_progress' && r.recorded) {
+      line.append(el('span', 'color:var(--green-deep);font-weight:600', '✓ Recorded'));   // F16: never a second ✎ Record
     } else if (r.status === 'in_progress') {
       const rec = btn('✎ Record', true);
       rec.addEventListener('click', async () => onStart?.(await withOrderFee(info)));
@@ -142,6 +169,22 @@ export function mountTodaysSittings({ supabase, container, register, onStart, to
       const sk = btn('⏭ Skip with a new date', false);
       sk.addEventListener('click', () => skipPanel(r));
       line.append(sk);
+    }
+    if (r.bay_flow && !r.without_order && ['scheduled', 'missed', 'in_progress', 'completed'].includes(r.status)) {
+      // Session 396 T1b-2 (plan 3.2 / D19): the next cycle's sittings, or stop the course -- the server decides who may (doctors of the department)
+      const more = btn('➕ Add a sitting', false);
+      more.addEventListener('click', () => addSittingPanel(r));
+      const stop = btn('⏹ Stop the course', false);
+      stop.addEventListener('click', () => stopPanel(r));
+      line.append(more, stop);
+      // Session 396 T1b-2 (Q-F27 b): advise admission on the course's own visit (no new OPD visit; the server decides who may)
+      const adv = btn('🏥 Advise admission', false);
+      adv.addEventListener('click', async () => {
+        const { data: o } = await supabase.from('treatment_orders').select('visit_id, department_id').eq('id', r.order_id).maybeSingle();
+        if (!o?.visit_id) { say('This course has no consultation visit.', 'error'); return; }
+        openAdviseAdmission(panel, { supabase, tenantId, patientId: r.patient_id, patientName: r.patient_name, visitId: o.visit_id, defaultDeptId: o.department_id });
+      });
+      line.append(adv);
     }
     if (r.consent_to_follow) {   // F7: the emergency entry's consent, recorded later (patient or relative + witness); the server clears the flag
       const rc = btn('Record the consent', false);
@@ -250,6 +293,50 @@ export function mountTodaysSittings({ supabase, container, register, onStart, to
     });
     panel.append(p);
   }
+  // Session 396 T1b-2 (D3 / D5): send this sitting -- or, on the patient's word, the whole course -- to reception (no amount here)
+  function sendPanel(r) {
+    panel.replaceChildren();
+    const p = el('div', 'border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--cream);display:flex;flex-wrap:wrap;gap:8px;align-items:center');
+    p.append(el('div', 'font-weight:600;font-size:13px;width:100%', `Send to reception: ${r.procedure_name} — ${r.patient_name}`));
+    const one = btn('This sitting', true); const all = btn('The entire course', false); const cancel = btn('Close', false);
+    const go = async whole => {
+      one.disabled = all.disabled = true;
+      const { error } = await supabase.rpc('send_sitting_for_billing', { p_sitting: r.sitting_id, p_whole_course: whole });
+      one.disabled = all.disabled = false;
+      if (error) { say(safeErrorMessage(error, 'Not sent.'), 'error'); return; }
+      say('Sent — reception has it.', 'success');
+      await reload();
+    };
+    one.addEventListener('click', () => go(false));
+    all.addEventListener('click', () => go(true));
+    cancel.addEventListener('click', () => panel.replaceChildren());
+    p.append(el('span', 'font-size:12px;color:var(--text-mid)', 'The patient pays this sitting, or the whole course at once:'), one, all, cancel);
+    panel.append(p);
+  }
+  const addSittingPanel = r => reasonPanel(`Add a sitting to ${r.procedure_name} — ${r.patient_name} (at the course's fixed price)`, true, false,
+    async v => (await supabase.rpc('add_procedure_sittings', { p_order: r.order_id, p_dates: v.date ? [v.date] : [], p_reason: v.reason })).error);
+  const stopPanel = r => reasonPanel(`Stop the course: ${r.procedure_name} — ${r.patient_name}. Sittings not yet done are cancelled; a paid one goes to "Paid, not done".`, false, false,
+    async v => (await supabase.rpc('stop_treatment_course', { p_order: r.order_id, p_reason: v.reason })).error);
+  // Session 396 T1b-2 (owner, 30 Nov 2026 evening): a sitting sent to reception by mistake is withdrawn here, until reception has billed it
+  function withdrawPanel(r) {
+    panel.replaceChildren();
+    const p = el('div', 'border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--cream);display:flex;flex-wrap:wrap;gap:8px;align-items:center');
+    p.append(el('div', 'font-weight:600;font-size:13px;width:100%', `Withdraw from billing: ${r.procedure_name} — ${r.patient_name}? Reception will no longer see it.`));
+    const ok = btn('Yes, withdraw', true); const cancel = btn('Close', false);
+    cancel.addEventListener('click', () => panel.replaceChildren());
+    ok.addEventListener('click', async () => {
+      ok.disabled = true;
+      const { error } = await supabase.rpc('withdraw_billing_request', { p_request: r.request_id });
+      ok.disabled = false;
+      if (error) { say(safeErrorMessage(error, 'Not withdrawn.'), 'error'); return; }
+      say('Withdrawn — reception no longer has it.', 'success');
+      await reload();
+    });
+    p.append(ok, cancel);
+    panel.append(p);
+  }
+  const noShowPanel = r => reasonPanel(`Did not turn up: sitting ${r.sitting_no} of ${r.procedure_name} — ${r.patient_name}`, false, false,
+    async v => (await supabase.rpc('mark_sitting_no_show', { p_sitting: r.sitting_id, p_reason: v.reason })).error);
   const skipPanel = r => reasonPanel(`Skip sitting ${r.sitting_no} of ${r.procedure_name} — a new date is optional`, true, false,
     async v => (await supabase.rpc('skip_procedure_sitting', { p_sitting: r.sitting_id, p_reason: v.reason, p_new_date: v.date })).error);
   const movePanel = r => reasonPanel(`Move sitting ${r.sitting_no} of ${r.procedure_name}`, true, true,

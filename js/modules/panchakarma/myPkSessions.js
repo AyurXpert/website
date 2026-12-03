@@ -8,6 +8,8 @@ import { todayISTStr } from '../../utils/dateUtils.js';
 import { notify } from '../../components/notify.js';
 import { givePkClearance } from './pkClearance.js';
 import { courseDayTags } from './courseDayTags.js';   // Session 392 T1b F30
+import { openAdviseAdmission } from '../opd/adviseAdmissionPanel.js';   // Session 396 T1b-2 (Q-F27 b)
+import { safeErrorMessage } from '../../utils/errors.js';   // Session 396 T1b-2
 
 let _ctx = null;
 let _range = 'today';
@@ -101,6 +103,35 @@ function _card(s, tag) {
     }
   }
   card.appendChild(cl);
+  // Session 396 T1b-2 (Q-F27 b): an OPD course session -- advise admission on the course's own visit (no new OPD visit; the server decides)
+  if (_ctx.canClear && s.visit_id && !s.ipd_admission_id && s.patients?.id) {
+    const host = _el('div', 'pk-tab-line');
+    const b = _el('button', 'pk-tab-clear-btn', '🏥 Advise admission');
+    b.type = 'button';
+    b.addEventListener('click', () => openAdviseAdmission(host, { supabase: _ctx.supabase, tenantId: _ctx.tenantId, patientId: s.patients.id,
+      patientName: s.patients.name, visitId: s.visit_id, defaultDeptId: null }));
+    // Session 396 T1b-2 (D19, F23-b): stop the OPD Panchakarma course (the remaining sessions skipped; the deposit then settles / refunds)
+    const stop = _el('button', 'pk-tab-clear-btn', '⏹ Stop the course');
+    stop.type = 'button';
+    stop.addEventListener('click', () => {
+      host.replaceChildren();
+      const why = _el('input', null); why.type = 'text'; why.maxLength = 300; why.placeholder = 'Reason (5-300 characters)';
+      why.style.cssText = 'min-height:44px;min-width:220px;padding:0 8px'; why.setAttribute('aria-label', 'Reason to stop the course');
+      const go = _el('button', 'pk-tab-clear-btn', 'Stop it'); go.type = 'button';
+      const msg = _el('span', null, ''); msg.setAttribute('role', 'status');
+      go.addEventListener('click', async () => {
+        go.disabled = true;
+        const { data: o } = await _ctx.supabase.from('treatment_orders').select('id').eq('visit_id', s.visit_id).eq('kind', 'panchakarma')
+          .in('status', ['planned', 'scheduled', 'in_progress']).limit(1).maybeSingle();
+        if (!o) { msg.textContent = 'No open Panchakarma course was found for this visit.'; go.disabled = false; return; }
+        const { error } = await _ctx.supabase.rpc('stop_treatment_course', { p_order: o.id, p_reason: why.value.trim() });
+        go.disabled = false;
+        msg.textContent = error ? safeErrorMessage(error, 'The course was not stopped.') : 'Course stopped — the remaining sessions are skipped; reception settles the deposit.';
+      });
+      host.append(why, go, msg);
+    });
+    card.append(b, stop, host);
+  }
   return card;
 }
 
