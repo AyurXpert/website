@@ -74,17 +74,22 @@ export async function mountFeeStructureList(container, ctx) {
   const committee = canDecideCharge(profile);   // page copy of _fee_committee_ok
   const superAdmin = profile?.role === 'super_admin';
   const seq = ++_mountSeq;
-  const [g, l, d, rq] = await Promise.all([
+  const [g, l, d, rq, fd] = await Promise.all([
     supabase.from('procedure_groups').select('id, code, display_name, is_standard, department_id, used_on, is_active, sort_order, offered_in_opd, scope').eq('tenant_id', tenantId),   // 386d-1: offered_in_opd; 390 T1a-1: scope
     supabase.from('fee_procedure_groups').select('fee_id, group_id').eq('tenant_id', tenantId).range(0, 9999),
     supabase.from('departments').select('id, name').eq('tenant_id', tenantId).order('name'),
     committee ? supabase.rpc('procedure_add_requests') : Promise.resolve({ data: [] }),
+    // Session 397 (R10-F1.1): which groups carry the procedure settings and their consent / intimate defaults -- the server's answer, no
+    // list of the page's own (only the Fee committee sees the settings panel)
+    committee ? supabase.rpc('procedure_group_flag_defaults') : Promise.resolve({ data: [] }),
   ]);
   if (seq !== _mountSeq) return;   // a newer load has started: it draws the list
   container.replaceChildren();
   const err = g.error || l.error || d.error;
   if (err) { container.style.minHeight = ''; container.appendChild(h('div', { role: 'alert', style: 'color:var(--red, #b03a2e)' }, safeErrorMessage(err, 'Could not load the fee list.'))); return; }
   const groups = g.data || [], links = l.data || [], depts = d.data || [], requests = rq.data || [];
+  const flagDefaults = new Map((fd?.error ? [] : fd?.data || []).map(x => [x.group_id, x]));   // no answer = no settings panel
+  for (const grp of groups) grp.flag_defaults = flagDefaults.get(grp.id) || null;
   const groupById = new Map(groups.map(x => [x.id, x]));
   const fees = ctx.fees || [];
   const { sections, noGroup } = buildSections(fees, groups, links);
