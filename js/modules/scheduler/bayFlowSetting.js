@@ -16,6 +16,13 @@ export async function renderBayFlowSetting(box, { supabase, toast }) {
   const { data, error } = await supabase.rpc('department_bay_flow_list');
   if (error) { box.hidden = true; return; }   // not the Super Admin / MS: the card is theirs only (the server refused)
   box.hidden = false;
+  // Session 399a (owner, R1 2 Dec 2026): a row highlights on hover (white on the card's pale green)
+  if (!document.getElementById('ax-bf-row-hover')) {
+    const st = document.createElement('style');
+    st.id = 'ax-bf-row-hover';
+    st.textContent = '.ax-bf-row:hover{background:#fff}';
+    document.head.append(st);
+  }
   const card = mk('div', 'border-radius:8px;padding:14px 16px;margin-bottom:18px;border:1.5px solid #a5d6b8;background:#f0fff4');
   card.append(mk('div', 'font-weight:600;font-size:14px;color:var(--green-deep);margin-bottom:4px', '🩹 Department procedures (bay flow)'),
     mk('div', 'font-size:12.5px;color:var(--text-mid);margin-bottom:8px',
@@ -23,7 +30,8 @@ export async function renderBayFlowSetting(box, { supabase, toast }) {
   const msg = mk('div', 'font-size:12.5px;margin-top:6px');
   msg.setAttribute('role', 'status');
   for (const d of data || []) {
-    const row = mk('div', 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #d6eadc;font-size:12.5px');
+    const row = mk('div', 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 4px;border-top:1px solid #d6eadc;font-size:12.5px');
+    row.className = 'ax-bf-row';   // Session 399a (owner, R1 2 Dec 2026): the row highlights on hover
     row.append(mk('span', 'font-weight:600;min-width:200px', d.department),
       mk('span', 'min-width:150px', (d.is_on ? 'ON' : 'OFF') + (d.is_default ? ' (default)' : '')),
       mk('span', 'color:var(--text-muted);flex:1;min-width:160px', d.reason || ''));

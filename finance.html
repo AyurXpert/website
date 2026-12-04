@@ -342,9 +342,9 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--green-mi
         </div>
         <div class="tbl-wrap">
           <table>
-            <thead><tr><th>Date</th><th>Bills</th><th>Sales (gross)</th><th>Returns</th><th>Net</th><th>Cash</th><th>UPI / Card</th><th>Total Collected</th><th>Outstanding Added</th></tr></thead>
+            <thead><tr><th>Date</th><th>Bills</th><th>Sales (gross)</th><th>Returns</th><th>Net</th><th>Cash</th><th>UPI</th><th>Card</th><th>Bank (NEFT / cheque)</th><th id="d-h-other" hidden title="Older bills whose payment mode was never recorded">Mode not recorded</th><th>Total Collected</th><th>Outstanding Added</th></tr></thead>
             <tbody id="daily-tbody"></tbody>
-            <tfoot><tr><td style="font-weight:600">Total</td><td id="d-t-bills">—</td><td id="d-t-sales">—</td><td id="d-t-returns">—</td><td id="d-t-net">—</td><td id="d-t-cash">—</td><td id="d-t-upi">—</td><td id="d-t-collected">—</td><td id="d-t-pending">—</td></tr></tfoot>
+            <tfoot><tr><td style="font-weight:600">Total</td><td id="d-t-bills">—</td><td id="d-t-sales">—</td><td id="d-t-returns">—</td><td id="d-t-net">—</td><td id="d-t-cash">—</td><td id="d-t-upi">—</td><td id="d-t-card">—</td><td id="d-t-bank">—</td><td id="d-t-other" hidden>—</td><td id="d-t-collected">—</td><td id="d-t-pending">—</td></tr></tfoot>
           </table>
         </div>
       </div>

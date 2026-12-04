@@ -6,13 +6,15 @@ import { safeErrorMessage } from '../utils/errors.js';
 import { renderPromoBanner } from '../components/promoBanner.js';
 import { isNCISMType, ncismUgTier, PK_THERAPY_ROOM_COUNT } from '../config/ncism.js';
 import { NCISM_XX_ROWS } from '../config/ncismStaffCompliance.js';
-import { localDateStr, todayLocalStr, istDateStr, todayISTStr } from '../utils/dateUtils.js';
+import { localDateStr, todayLocalStr, istDateStr, todayISTStr, istDateTimeLocalStr, istInputToISO } from '../utils/dateUtils.js';
 import { therapistsForKind, isShalakyaTherapist } from '../modules/scheduler/therapistFilter.js';   // 390 T1a-1 (T1a-F5, D-15)
 import { notify } from '../components/notify.js';
 import { givePkClearance } from '../modules/panchakarma/pkClearance.js';
 import { mountQuickSittingsToday } from '../modules/billing/treatmentAccounts.js';   // Session 392 T1b (D19-c; replaces the 386d-1 list)
 import { renderCapacityView, renderScheduleSettings, renderCouches } from '../modules/scheduler/capacityView.js';   // Session 388s1
 import { courseDayTags } from '../modules/panchakarma/courseDayTags.js';   // Session 392 T1b F30: "Day n of m" (+ "IPD · IP/…") on each row
+// §713 (Session 399a): a timestamptz shown as its IST wall-clock time 'HH:MM' ('' when empty) -- never slice the UTC text
+const _istHM = ts => (ts ? istDateTimeLocalStr(ts).slice(11, 16) : '');
 
 /*
   SQL to run once in Supabase:
@@ -2212,9 +2214,9 @@ function renderTable(rows) {
       : _canEditSlot
         ? `<div class="time-cell" data-onclick="startEditSessionCell" data-onclick-a0="${s.id}" data-onclick-a1="time"
              style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px" title="Click to edit">${timeStr}</div>
-           ${s.actual_start ? `<div class="time-end">Started ${s.actual_start.slice(11,16)}</div>` : ''}`
+           ${s.actual_start ? `<div class="time-end">Started ${_istHM(s.actual_start)}</div>` : ''}`
         : `<div class="time-cell">${timeStr}</div>
-           ${s.actual_start ? `<div class="time-end">Started ${s.actual_start.slice(11,16)}</div>` : ''}`;
+           ${s.actual_start ? `<div class="time-end">Started ${_istHM(s.actual_start)}</div>` : ''}`;
     // Session 386b-1 (§551): in a 7-day list every row shows its date
     const dateTag = _rangeMode() && s.scheduled_date ? `<div class="pt-meta" style="font-weight:600">${_esc(_shortDate(s.scheduled_date))}</div>` : '';
 
@@ -3205,8 +3207,8 @@ window.openCompleteDrawer = async function(id, isSkip, notesOnly) {
   const isFinalized = s.status === 'completed' || s.status === 'skipped';
 
   document.getElementById('comp-session-id').value   = id;
-  document.getElementById('comp-start').value         = s.actual_start ? s.actual_start.slice(11,16) : '';
-  document.getElementById('comp-end').value           = s.actual_end ? s.actual_end.slice(11,16) : '';
+  document.getElementById('comp-start').value         = _istHM(s.actual_start);   // §713: the IST wall-clock time, not the UTC text
+  document.getElementById('comp-end').value           = _istHM(s.actual_end);
   document.getElementById('comp-notes').value         = s.therapist_notes || '';
   document.getElementById('comp-clearance').checked   = s.doctor_clearance || false;
   document.getElementById('comp-skip-reason').value   = '';
@@ -3355,8 +3357,9 @@ window.saveCompletion = async function() {
   };
   if (isSkip) patch.skip_reason = skipReason || null;
   if (!isSkip) {
-    if (start) patch.actual_start = `${today}T${start}:00`;
-    if (end)   patch.actual_end   = `${today}T${end}:00`;
+    // §713 (owner, 29 Nov 2026): the boxes hold IST times -- saved with the +05:30 offset (was read by the database as UTC: 5 h 30 min off)
+    if (start) patch.actual_start = istInputToISO(`${today}T${start}`);
+    if (end)   patch.actual_end   = istInputToISO(`${today}T${end}`);
 
     // Save Samsarjana Krama stage for Paschatkarma
     if (isPaschatkarma) {

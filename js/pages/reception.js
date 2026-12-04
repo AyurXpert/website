@@ -828,6 +828,7 @@ let _gstPreviewSeq = 0;
 async function _refreshGstTotal() {
   const seq = ++_gstPreviewSeq;
   const el = document.getElementById('fee-total');
+  if (!_hasPatient()) { el.textContent = _noTotalText(); el.title = _noTotalHint(); return; }   // §628
   const feeIds = _opdFeeIds();
   if (!feeIds.length) { el.textContent = '₹0'; el.title = ''; return; }
   const res = await previewOpdBill({ supabase, billType: 'consultation', feeIds, packageCover: _pkgInUse() });
@@ -1062,7 +1063,17 @@ onRequestWrap.addEventListener('click', function(e) {
 });
 
 // ── Total ─────────────────────────────────────────
+// §628 (owner, 17 Nov 2026; Session 399a): no "Total payable" before there is a patient -- the walk-in rule pre-selects the Screening OPD,
+// so the server's new-patient fees (registration + consultation) showed as e.g. "₹700" on an empty form. A total appears once a patient
+// is chosen or a new patient's name is typed. R3-F1 (owner, rehearsal 4 Dec 2026, OK by name): the empty form shows "₹0.00", not "—".
+// (function declarations, not const: _updateTotal can run before this line is reached -- bug class 6, temporal dead zone)
+function _hasPatient() { return !!_patient || !!document.getElementById('name')?.value.trim(); }
+function _noTotalText() { return '₹0.00'; }   // R3-F1
+function _noTotalHint() { return 'Choose or register the patient first — the total appears then.'; }
 function _updateTotal() {
+  const totEl = document.getElementById('fee-total');
+  if (!_hasPatient()) { ++_gstPreviewSeq; totEl.textContent = _noTotalText(); totEl.title = _noTotalHint(); return; }
+  totEl.title = '';
   const reg   = parseFloat(document.getElementById('reg-fee').value)  || 0;
   const cons  = parseFloat(document.getElementById('fee').value)       || 0;
   const sur   = onRequestChk.checked ? (parseFloat(document.getElementById('surcharge').value) || 0) : 0;
@@ -1074,6 +1085,8 @@ function _updateTotal() {
 ['reg-fee', 'fee', 'surcharge'].forEach(id =>
   document.getElementById(id).addEventListener('input', () => { _updateTotal(); })
 );
+// §628: typing the first letter of a new patient's name (or clearing it) shows / hides the total
+document.getElementById('name').addEventListener('input', () => { _updateTotal(); });
 
 // ── Payer type toggle ──────────────────────────────
 window.onPayerTypeChange = function() {

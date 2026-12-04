@@ -11,7 +11,9 @@ let _picker = null;   // Session 386b-2b M2: set at boot (declared here: no use 
 let _sitting = null;  // Session 391 T1a-2: the started sitting this form records (the server sets patient, fee, date and doctor from it)
 let _sittings = null; // ... and the Today's sittings list
 
-await requireAuth(['super_admin','dept_admin','doctor','nurse','therapist','receptionist']);
+// Session 399a (owner, 4 Dec 2026): no therapist -- a therapist is never an Anushastra assistant since 391 F5 (24 Nov 2026); the server's
+// read rule for the register (staff posted in the department) follows in the pre-pilot security pass (R4-F2)
+await requireAuth(['super_admin','dept_admin','doctor','nurse','receptionist']);
 initNavbar();
 wireDelegatedEvents();
 
@@ -48,7 +50,14 @@ window.selectProc = function(btn) {
   const [icon, ...name] = labels[_curProc].split(' ');
   document.getElementById('form-title').textContent = `${icon} New ${name.join(' ')} Session`;
   if (_patientId) loadPastSessions();
+  // R7-F2 (owner rehearsal 2 Dec 2026; reproduced in Session 399a): on the Session Register the tabs changed only the hidden form, so a click
+  // "did nothing" -- the register now follows the chosen tab (its Type box can still be set back to all types)
+  if (document.getElementById('view-register').style.display !== 'none') { _syncRegType(); loadRegister(); }
 };
+function _syncRegType() {
+  const sel = document.getElementById('reg-type');
+  if (sel && [...sel.options].some(o => o.value === _curProc)) sel.value = _curProc;
+}
 
 // ─── View toggle ──────────────────────────────────────────
 window.switchView = function(view, btn) {

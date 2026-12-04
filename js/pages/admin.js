@@ -6014,7 +6014,7 @@ window.loadMonthlyReport = async function() {
   body.innerHTML = '<div class="empty"><div class="empty-ico">⏳</div><div class="empty-ttl">Generating report…</div></div>';
   document.getElementById('mr-csv-btn').style.display = 'none';
 
-  const [visRes, ipdRes, bedRes, deptRes, billRes, pkRes, labRes, imgRes, tRow, actRes] = await Promise.all([
+  const [visRes, ipdRes, bedRes, deptRes, billRes, pkRes, labRes, imgRes, tRow, actRes, opdRes] = await Promise.all([
     supabase.from('visits').select('id,status,opd_id,created_at').eq('tenant_id',tenantId).or('visit_category.is.null,visit_category.neq.lab_only').gte('created_at',start).lte('created_at',end),   /* Session 363 (owner Q8): a walk-in lab patient (visit_category 'lab_only') is not an OPD patient */
     supabase.from('ipd_admissions').select('id,department_id,status,admitted_at,discharged_at').eq('tenant_id',tenantId).gte('admitted_at',start).lte('admitted_at',end),
     supabase.from('beds').select('id,department_id,status').eq('tenant_id',tenantId),
@@ -6026,6 +6026,8 @@ window.loadMonthlyReport = async function() {
     supabase.from('tenants').select('ug_intake,opd_daily_target').eq('id',tenantId).single(),
     // Session 344a: returns by RETURN date and money by receipt date (a closed month never changes)
     supabase.rpc('finance_activity', { p_from: `${y}-${String(m).padStart(2, '0')}-01`, p_to: monthEndStr(`${y}-${String(m).padStart(2, '0')}`) }),
+    // Session 399a (V-1): every OPD of the organisation (a past month may name one switched off since) -- a visit carries its OPD, not a department
+    supabase.from('opds').select('id,ncism_code').eq('tenant_id',tenantId),
   ]);
 
   const visits  = visRes.data  || [];
@@ -6049,9 +6051,17 @@ window.loadMonthlyReport = async function() {
   }
 
   // OPD by department
+  // Session 399a (V-1, demo audit 4 Dec 2026): a visit names its OPD, so it was looked up among DEPARTMENT ids and every department showed 0.
+  // An OPD belongs to the department with the same NCISM code; a visit of an OPD with no such department (no code, or a code no department
+  // has) is counted in "Other OPDs" so the rows still add up to the total.
   const opdByDept = {};
   depts.forEach(d => { opdByDept[d.id] = 0; });
-  visits.forEach(v => { if (v.opd_id && opdByDept[v.opd_id] !== undefined) opdByDept[v.opd_id]++; });
+  const deptByCode = {};
+  depts.forEach(d => { if (d.ncism_code && !deptByCode[d.ncism_code]) deptByCode[d.ncism_code] = d.id; });
+  const deptOfOpd = {};
+  (opdRes.data || []).forEach(o => { if (o.ncism_code && deptByCode[o.ncism_code]) deptOfOpd[o.id] = deptByCode[o.ncism_code]; });
+  let opdOther = 0;
+  visits.forEach(v => { const dId = deptOfOpd[v.opd_id]; if (dId) opdByDept[dId]++; else opdOther++; });
 
   // IPD by department
   const ipdByDept = {};
@@ -6086,7 +6096,7 @@ window.loadMonthlyReport = async function() {
   const imgTotal = imgs.length;
 
   _mrData = { monthLabel, y, m, totalOPD, avgOPD, dailyTgt, workingDays, totalBeds, occPct,
-    ipds, depts, opdByDept, ipdByDept, bills, pkCompleted, labs, imgs, labUrgent, imgTotal,
+    ipds, depts, opdByDept, opdOther, ipdByDept, bills, pkCompleted, labs, imgs, labUrgent, imgTotal,
     totalBilled, totalReturns, totalNet, totalCollected };
 
   const oppctCls = totalOPD/(dailyTgt*workingDays||1)*100 >= 80 ? '#2d7a4f' : totalOPD/(dailyTgt*workingDays||1)*100 >= 50 ? '#c9902a' : '#c0392b';
@@ -6132,6 +6142,13 @@ window.loadMonthlyReport = async function() {
             <td style="${cls}">${pct !== null ? pct + '%' : '—'}</td>
           </tr>`;
         }).join('')}
+        ${opdOther > 0 ? `<tr>
+            <td><strong>Other OPDs</strong> <span style="font-size:11px;color:var(--text-muted)">(not linked to a department)</span></td>
+            <td><span class="chip grey">—</span></td>
+            <td>${opdOther}</td>
+            <td>${workingDays > 0 ? (opdOther/workingDays).toFixed(1) : '—'}</td>
+            <td>—</td>
+          </tr>` : ''}
         <tr style="background:#fafff8;font-weight:700">
           <td colspan="2">TOTAL</td>
           <td>${totalOPD}</td>
@@ -6211,7 +6228,7 @@ window.loadMonthlyReport = async function() {
 
 window.exportMonthlyCSV = function() {
   if (!_mrData) return;
-  const { monthLabel, totalOPD, avgOPD, dailyTgt, workingDays, ipds, depts, opdByDept, ipdByDept,
+  const { monthLabel, totalOPD, avgOPD, dailyTgt, workingDays, ipds, depts, opdByDept, opdOther, ipdByDept,
     occPct, pkCompleted, labs, imgs, labUrgent, totalBilled, totalReturns, totalNet, totalCollected } = _mrData;
 
   const rows = [
@@ -6237,6 +6254,7 @@ window.exportMonthlyCSV = function() {
     ['Department','NCISM Code','Total Visits','Avg/Day'],
     ...depts.map(d => [d.name, d.ncism_code||'—', opdByDept[d.id]||0,
       workingDays > 0 ? ((opdByDept[d.id]||0)/workingDays).toFixed(1) : '—']),
+    ...(opdOther > 0 ? [['Other OPDs (not linked to a department)', '—', opdOther, workingDays > 0 ? (opdOther/workingDays).toFixed(1) : '—']] : []),
     [''],
     ['IPD BY DEPARTMENT'],
     ['Department','Admissions','Discharges','Avg LOS'],

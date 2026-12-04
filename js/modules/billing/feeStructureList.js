@@ -99,9 +99,23 @@ export async function mountFeeStructureList(container, ctx) {
   const show = () => { if (!_flash) return; msg.textContent = _flash.text; msg.style.color = _flash.bad ? 'var(--red, #b03a2e)' : 'var(--green-deep, #1a4a2e)';
                        msg.setAttribute('role', _flash.bad ? 'alert' : 'status'); };
   // G12: every action's message is shown at the top AND as the page's toast AND inside the section where it was done (after the redraw)
+  // R397-F3 (owner, 397 rehearsal 3 Dec 2026; Session 399a): the message also shows right next to the button pressed, and the page keeps
+  // its place -- say() used to scroll the page up to the top message line, away from the form the user was in
+  const besideButton = (text, bad) => {
+    const b = document.activeElement;
+    if (!b || b.tagName !== 'BUTTON' || !container.contains(b)) return;
+    let m = b.nextElementSibling;
+    if (!m || !m.hasAttribute('data-btn-msg')) {
+      m = h('span', { 'data-btn-msg': '1', style: 'display:inline-block;margin-left:8px;font-size:12.5px;font-weight:600;vertical-align:middle' });
+      b.after(m);
+    }
+    m.textContent = text;
+    m.style.color = bad ? 'var(--red, #b03a2e)' : 'var(--green-deep, #1a4a2e)';
+    m.setAttribute('role', bad ? 'alert' : 'status');
+  };
   const say = (text, bad = false, sec = null) => {
     _flash = { text, bad, sec, fresh: true }; show(); ctx.notify?.(text, bad ? 'error' : 'success');
-    msg.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    besideButton(text, bad);
   };
   const reload = async () => { await ctx.onChanged(); };   // fee-admin reloads the fees and mounts this list again
 
@@ -304,5 +318,6 @@ export async function mountFeeStructureList(container, ctx) {
     if (focusEl) focusEl.focus({ preventScroll: true });
   }
   // G12: after the redraw, bring the section's message into view once
-  if (_flash?.fresh) { const m = _flash.sec && SEC_MSG.get(_flash.sec); _flash.fresh = false; (m || msg).scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  // R397-F3: after the redraw only the section's own message is brought into view (never a jump up to the top line)
+  if (_flash?.fresh) { const m = _flash.sec && SEC_MSG.get(_flash.sec); _flash.fresh = false; if (m) m.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 }

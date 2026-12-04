@@ -26,6 +26,15 @@ const DEPT_NAME = { shalya: 'Shalya', psr: 'Prasuti / Stri Roga', shalakya: 'Sha
 const searchWord = q => { const w = String(q || '').replace(/[,()*%\\"'`:]/g, ' ').replace(/\s+/g, ' ').trim(); return w.length >= 2 ? w.slice(0, 60) : ''; };
 const patientLabel = p => `${p.name || '—'} · ${p.uhid || 'no UHID'}${p.phone ? ' · ' + p.phone : ''}`;
 
+// Session 399a (owner rehearsal 2 Dec 2026): a row highlights on hover (one style element per page; the pages allow inline styles)
+function hoverStyle() {
+  if (document.getElementById('ax-sit-row-hover')) return;
+  const st = document.createElement('style');
+  st.id = 'ax-sit-row-hover';
+  st.textContent = '.ax-sit-row:hover{background:var(--green-light)}';
+  document.head.append(st);
+}
+
 function btn(text, primary) {
   const b = el('button', `min-height:44px;padding:6px 12px;border-radius:6px;font-size:12.5px;cursor:pointer;border:1px solid var(--green-deep);`
     + (primary ? 'background:var(--green-deep);color:#fff' : 'background:#fff;color:var(--green-deep)'), text);
@@ -91,11 +100,16 @@ export function mountTodaysSittings({ supabase, container, register, onStart, to
   emerg.style.marginTop = '8px';
   box.append(head, list, panel, emerg);
   container.replaceChildren(box);
+  hoverStyle();
+  // R4-F1 (owner rehearsal 2 Dec 2026; Session 399a): the one panel (Start / consent / Send for billing / Move / Stop …) opens directly
+  // under the row it was opened from -- it used to open at the bottom of the list; with no row (e.g. "Without an order") under the list
+  function openUnder(line) { if (line) line.after(panel); else list.after(panel); }
 
   const say = (m, t) => toast?.(m, t);
 
   async function reload() {
     list.replaceChildren(el('div', 'font-size:12.5px;color:var(--text-muted)', 'Loading the sittings…'));
+    openUnder(null);   // R4-F1: take the panel out of the list before the list is rebuilt
     panel.replaceChildren();
     const { data, error } = await supabase.rpc('procedure_sittings_list', { p_register: register, p_date: date.value || todayIst() });
     list.replaceChildren();
@@ -106,7 +120,10 @@ export function mountTodaysSittings({ supabase, container, register, onStart, to
   }
 
   function row(r) {
-    const line = el('div', 'display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:7px 0;border-top:1px solid var(--border);font-size:12.5px');
+    const line = el('div', 'display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:7px 4px;border-top:1px solid var(--border);font-size:12.5px');
+    line.className = 'ax-sit-row';
+    // R4-F1: a button of this row moves the panel under the row first (capture phase: before the button's own handler fills the panel)
+    line.addEventListener('click', e => { if (e.target.closest('button')) openUnder(line); }, true);
     // F7 polish (owner, 24 Nov 2026): an entry without a slot shows the time it was done, e.g. "21:58 · no slot"
     line.append(el('span', 'font-weight:600;min-width:46px', r.scheduled_time ? String(r.scheduled_time).slice(0, 5)
       : (r.started_time ? `${r.started_time} · no slot` : 'no slot')));
@@ -343,6 +360,7 @@ export function mountTodaysSittings({ supabase, container, register, onStart, to
     async v => (await supabase.rpc('move_procedure_sitting', { p_sitting: r.sitting_id, p_date: v.date, p_time: v.time ? v.time + ':00' : null, p_reason: v.reason })).error);
 
   emerg.addEventListener('click', async () => {
+    openUnder(null);   // R4-F1: this one has no row -- under the list, next to its button
     panel.replaceChildren();
     const p = el('div', 'border:1px solid #8b1a1a;border-radius:8px;padding:8px 10px;background:#fff7f7;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end');
     p.append(el('div', 'font-size:12.5px;width:100%', "Record WITHOUT a doctor's order. Only the department head or the Medical Superintendent may; "

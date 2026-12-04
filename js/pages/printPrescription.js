@@ -109,6 +109,16 @@ async function load() {
       else orders = orders.map(o => (o.pk_care_plan_id ? { ...o, pkDays: days.get(o.pk_care_plan_id) || [] } : o));
     }
   }
+  // Session 399a (owner, 4 Dec 2026): the pay note is for patients who pay at reception -- hidden ONLY while the patient is in a CURRENT
+  // admission (status 'admitted'). Shown for every other state: clinically discharged, charges locked (also every LAMA / transfer / death
+  // exit, session 381), bill generated, paid / cleared, discharged, and for an admission-basis order of an admission that has ended. A
+  // refused or failed read shows the note (fails toward showing it).
+  let admitted = false;
+  if (orders.length && visit?.patients?.id) {
+    const { data: adm } = await supabase.from('ipd_admissions').select('id').eq('tenant_id', presc.tenant_id).eq('patient_id', visit.patients.id)
+      .eq('status', 'admitted').limit(1);
+    admitted = !!adm?.length;
+  }
 
   // The responsible prescriber: the stamp; else the 308c snapshot + current verified values (legacy)
   let signer = presc.prescriber_identity || null;
@@ -124,7 +134,7 @@ async function load() {
   const preparedName = presc.prepared_by_name && signer?.name && presc.prepared_by_name !== signer.name ? presc.prepared_by_name : '';
 
   const draw = () => {
-    render({ presc, visit, org: org || {}, notes: notesRows?.[0] || {}, items: items || [], orders, ordersFailed, signer, preparedName, isDraft, copy });
+    render({ presc, visit, org: org || {}, notes: notesRows?.[0] || {}, items: items || [], orders, ordersFailed, admitted, signer, preparedName, isDraft, copy });
   };
   draw();
   mountPaperSizeSelect(document.getElementById('paper-slot'), draw, { sizes: SIZES });
@@ -184,7 +194,7 @@ function sittingRows(orders) {
   return rows;
 }
 
-function render({ presc, visit, org, notes, items, orders = [], ordersFailed = false, signer, preparedName, isDraft, copy }) {
+function render({ presc, visit, org, notes, items, orders = [], ordersFailed = false, admitted = false, signer, preparedName, isDraft, copy }) {
   const patient = visit?.patients || {};
   const isDup  = copy && copy.copy !== 'ORIGINAL';
   const copyNo = copy ? (Number(copy.print_no) || 1) + (copy.legacy ? 1 : 0) : null;
@@ -255,6 +265,8 @@ function render({ presc, visit, org, notes, items, orders = [], ordersFailed = f
 
   // ── Procedures ordered (F6 a) ──
   if (orders.length) {
+    // Session 399a (owner, 4 Dec 2026): replaces "Your sitting schedule is given at reception." (and the 2 Dec J3 wording); not for an admitted patient
+    const payNote = !admitted ? 'The treatment schedule will be confirmed only after payment at the reception.' : null;
     nodes.push(el('div', { class: 'rx-body' },
       el('div', { class: 'med-name', style: 'margin-bottom:4px' }, 'Procedures ordered'),
       el('table', { class: 'med-table proc-sched' },
@@ -266,7 +278,7 @@ function render({ presc, visit, org, notes, items, orders = [], ordersFailed = f
           el('td', { class: 'med-dose' }, r.when),
           el('td', { class: 'write-in' }, ''),
           el('td', { class: 'write-in' }, ''))))),
-      el('div', { class: 'rx-instr' }, 'Your sitting schedule is given at reception.')));
+      payNote ? el('div', { class: 'rx-instr' }, payNote) : null));
   } else if (ordersFailed) {
     nodes.push(el('div', { class: 'rx-body' },
       el('div', { class: 'rx-instr' }, 'Procedures ordered on this visit could not be loaded — please ask at reception.')));

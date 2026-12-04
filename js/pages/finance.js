@@ -632,6 +632,7 @@ function renderExpenses(from, to) {
 // ── Daily Cash ───────────────────────────────────────
 // Session 344a: per IST day -- sales at their original amount, returns / cancellations completed that day, net,
 // and the money actually received that day (receipts - refunds, the shift handover's rule) by mode.
+let _dailyRows = [], _dailyShowOther = false, _dailyPeriod = ['', ''];   // Session 399a: what the Daily Cash export writes (declared before use)
 function renderDaily(from, to) {
   _setText('daily-period-lbl', `${_fmtD(from)} to ${_fmtD(to)}`);
   const days = new Set();
@@ -639,28 +640,42 @@ function renderDaily(from, to) {
   (_activity.returns || []).forEach(r => days.add(r.date));
   (_activity.receipts || []).forEach(p => days.add(p.date));
   const list = [...days].filter(Boolean).sort().reverse();
-  const tot = { bills: 0, gross: 0, returns: 0, net: 0, cash: 0, upi: 0, collected: 0, pending: 0 };
-  const rows = list.map(d => {
+  // Session 399a (owner, 4 Dec 2026): Cash · UPI · Card · Bank (NEFT / cheque), each adding up to Total Collected; a "Mode not recorded"
+  // column appears only when the period holds such money (older legacy bills)
+  const tot = { bills: 0, gross: 0, returns: 0, net: 0, cash: 0, upi: 0, card: 0, bank: 0, other: 0, collected: 0, pending: 0 };
+  const data = list.map(d => {
     const s = summarisePeriod(_bills, _activity, d);
     const pending = _bills.filter(b => istDate(b.created_at) === d).reduce((x, b) => x + dueAmount(b), 0);
-    const r = { bills: s.bills, gross: s.gross, returns: s.returns, net: s.net, cash: s.byMode.cash, upi: s.byMode.upi_card, collected: s.collected, pending };
+    const r = { day: d, bills: s.bills, gross: s.gross, returns: s.returns, net: s.net, cash: s.byMode.cash, upi: s.byMode.upi, card: s.byMode.card,
+                bank: s.byMode.bank, other: s.byMode.other, collected: s.collected, pending };
     Object.keys(tot).forEach(k => { tot[k] += r[k]; });
+    return r;
+  });
+  const showOther = data.some(r => Math.abs(r.other) >= 0.005);
+  document.getElementById('d-h-other').hidden = !showOther;
+  document.getElementById('d-t-other').hidden = !showOther;
+  const rows = data.map(r => {
     const tr = _el('tr');
-    tr.append(_el('td', _fmtD(d), 'font-size:12px;font-weight:500'), _el('td', r.bills), _el('td', '₹' + _n(r.gross)),
+    tr.append(_el('td', _fmtD(r.day), 'font-size:12px;font-weight:500'), _el('td', r.bills), _el('td', '₹' + _n(r.gross)),
       _el('td', r.returns ? '− ₹' + _n(r.returns) : '₹0.00', r.returns ? 'color:var(--red)' : null), _el('td', '₹' + _n(r.net), 'font-weight:500'),
-      _el('td', '₹' + _n(r.cash)), _el('td', '₹' + _n(r.upi)), _el('td', '₹' + _n(r.collected), 'font-weight:600;color:var(--green-deep)'),
-      _el('td', '₹' + _n(r.pending), 'color:var(--red)'));
+      _el('td', '₹' + _n(r.cash)), _el('td', '₹' + _n(r.upi)), _el('td', '₹' + _n(r.card)), _el('td', '₹' + _n(r.bank)));
+    if (showOther) tr.append(_el('td', '₹' + _n(r.other)));
+    tr.append(_el('td', '₹' + _n(r.collected), 'font-weight:600;color:var(--green-deep)'), _el('td', '₹' + _n(r.pending), 'color:var(--red)'));
     return tr;
   });
+  _dailyRows = data; _dailyShowOther = showOther; _dailyPeriod = [from, to];
   const tbody = document.getElementById('daily-tbody');
   if (rows.length) tbody.replaceChildren(...rows);
-  else { const tr = _el('tr'); const td = _el('td', 'No data', null, 'empty'); td.colSpan = 9; tr.append(td); tbody.replaceChildren(tr); }
+  else { const tr = _el('tr'); const td = _el('td', 'No data', null, 'empty'); td.colSpan = showOther ? 13 : 12; tr.append(td); tbody.replaceChildren(tr); }
   _setText('d-t-bills', tot.bills);
   _setText('d-t-sales', '₹' + _n(tot.gross));
   _setText('d-t-returns', tot.returns ? '− ₹' + _n(tot.returns) : '₹0.00');
   _setText('d-t-net', '₹' + _n(tot.net));
   _setText('d-t-cash', '₹' + _n(tot.cash));
   _setText('d-t-upi', '₹' + _n(tot.upi));
+  _setText('d-t-card', '₹' + _n(tot.card));
+  _setText('d-t-bank', '₹' + _n(tot.bank));
+  _setText('d-t-other', '₹' + _n(tot.other));
   _setText('d-t-collected', '₹' + _n(tot.collected));
   _setText('d-t-pending', '₹' + _n(tot.pending));
 }
@@ -756,7 +771,20 @@ window.exportExpCSV = function() { _csvDownload(_expenses.map(e => ({
   Vendor: e.vendor, Amount: e.amount,
 })), 'expenses'); };
 
-window.exportDailyCSV = function() { _toast('Use the browser Print to save this view', 'success'); };
+// Session 399a (owner, 4 Dec 2026): the Daily Cash export is a real CSV with the same columns as the table (was a "use Print" notice)
+window.exportDailyCSV = function() {
+  if (!_dailyRows.length) { _toast('No data to export', 'info'); return; }
+  const head = ['Date', 'Bills', 'Sales (gross)', 'Returns', 'Net', 'Cash', 'UPI', 'Card', 'Bank (NEFT / cheque)', ...(_dailyShowOther ? ['Mode not recorded'] : []), 'Total Collected', 'Outstanding Added'];
+  const num = v => (Math.round((Number(v) || 0) * 100) / 100).toFixed(2);
+  const line = r => [r.day, r.bills, num(r.gross), num(-r.returns), num(r.net), num(r.cash), num(r.upi), num(r.card), num(r.bank),
+                     ...(_dailyShowOther ? [num(r.other)] : []), num(r.collected), num(r.pending)];
+  const tot = k => _dailyRows.reduce((x, r) => x + (Number(r[k]) || 0), 0);
+  const total = ['Total', tot('bills'), num(tot('gross')), num(-tot('returns')), num(tot('net')), num(tot('cash')), num(tot('upi')), num(tot('card')),
+                 num(tot('bank')), ...(_dailyShowOther ? [num(tot('other'))] : []), num(tot('collected')), num(tot('pending'))];
+  const csv = [head, ..._dailyRows.map(line), total].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+  a.download = `daily_cash_${_dailyPeriod[0]}_to_${_dailyPeriod[1]}.csv`; a.click();
+};
 
 function _csvDownload(rows, name, fileName) {
   if (!rows.length) { _toast('No data to export', 'info'); return; }

@@ -159,7 +159,7 @@ function _buildGroups(role, type, secondaryRole, hasMonitoringAccess, isDeptScop
         { href:'labour-room.html',   label:'Labour Room',     roles:CLINICAL,                               types:HOSP, module:'ipd'        },   // Session 371B (Q8): not in the receptionist's menu (server access unchanged)
         // Session 205 (cont.): same gap -- anushastra.js's requireAuth() already allows
         // 'therapist' and 'receptionist' (dept-hub.js's copy confirms both), nav never caught up.
-        { href:'anushastra.html',    label:'Anushastra Karma',roles:CLINICAL.concat(['therapist']),types:HOSP, module:'ipd'        },   // Session 371B (Q8): not in the receptionist's menu (server access unchanged)
+        { href:'anushastra.html',    label:'Anushastra Karma',roles:CLINICAL,                               types:HOSP, module:'ipd'        },   // Session 371B (Q8): not in the receptionist's menu (server access unchanged); Session 399a: no therapist (owner, 4 Dec 2026)
       ]
     },
     {

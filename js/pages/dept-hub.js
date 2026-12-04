@@ -49,7 +49,7 @@ const DEPTS = [
     code:'SHAL', name:'Shalya Tantra', icon:'🔪', desc:'Surgery & Para-surgical Procedures',
     modules:[
       { icon:'🧵', name:'Kshara Sutra Scheduler', desc:'Weekly thread change tracking & appointments', href:'ksharasutra.html', ncism:'§18o', roles:['super_admin','dept_admin','doctor','nurse'] },
-      { icon:'⚗',  name:'Anushastra Karma',        desc:'Agnikarma · Raktamokshana · Ksharakarma · Pain Mgmt', href:'anushastra.html', ncism:'§47(c)', roles:['super_admin','dept_admin','doctor','nurse','therapist','receptionist'] },
+      { icon:'⚗',  name:'Anushastra Karma',        desc:'Agnikarma · Raktamokshana · Ksharakarma · Pain Mgmt', href:'anushastra.html', ncism:'§47(c)', roles:['super_admin','dept_admin','doctor','nurse','receptionist'] },   // Session 399a: no therapist (owner, 4 Dec 2026)
       { icon:'🏥', name:'Minor OT Procedures',     desc:'Minor surgical procedure records & print',           href:'minor-ot.html',  ncism:'§18p', roles:['super_admin','dept_admin','doctor','nurse'] },
       { icon:'🔪', name:'Major OT Register',       desc:'Full theatre management — scheduling, logbook, print', href:'major-ot.html', ncism:'§18p', roles:['super_admin','dept_admin','doctor','nurse'] },
       { icon:'📋', name:'Shalya Proforma',          desc:'Specialty examination proforma in consultation',       type:'consult', ncism:'§18z' },

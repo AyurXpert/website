@@ -85,7 +85,11 @@ export function summarisePeriod(bills, activity, day) {
   const legacy = a.legacy_collected || {};
   const cat = _cats();
   const payer = { self_pay: { gross: 0, returns: 0 }, insured: { gross: 0, returns: 0 } };
-  const byMode = { cash: 0, upi_card: 0, other: 0 };
+  // Session 399a (owner, 4 Dec 2026): Cash · UPI · Card · Bank (NEFT / cheque) each on its own (was cash / "UPI + card" / a hidden
+  // "other"); 'other' keeps only money whose mode was never recorded (older legacy bills: no mode / "credit"), so the columns still add
+  // up to Collected
+  const byMode = { cash: 0, upi: 0, card: 0, bank: 0, other: 0 };
+  const modeKey = m => (m === 'cash' || m === 'upi' || m === 'card' ? m : m === 'neft' || m === 'cheque' ? 'bank' : 'other');
   let gross = 0, returns = 0, receiptsIn = 0, refundsOut = 0, legacyIn = 0;
   for (const b of sales) {
     const g = grossAmount(b), c = billCategory(b.bill_type);
@@ -95,7 +99,7 @@ export function summarisePeriod(bills, activity, day) {
     if (l) {
       legacyIn += l;
       const m = String(b.payment_mode || b.payment_method || '').toLowerCase();
-      if (m === 'cash') byMode.cash += l; else if (m === 'upi' || m === 'card') byMode.upi_card += l; else byMode.other += l;
+      byMode[modeKey(m)] += l;
     }
   }
   for (const r of rets) {
@@ -109,7 +113,7 @@ export function summarisePeriod(bills, activity, day) {
     if (p.mode === 'transfer') continue;
     const v = Number(p.amount) || 0, sign = p.kind === 'refund' ? -1 : 1;
     if (sign > 0) receiptsIn += v; else refundsOut += v;
-    if (p.mode === 'cash') byMode.cash += sign * v; else if (p.mode === 'upi' || p.mode === 'card') byMode.upi_card += sign * v; else byMode.other += sign * v;
+    byMode[modeKey(String(p.mode || '').toLowerCase())] += sign * v;
   }
   for (const k of Object.keys(cat)) { cat[k].gross = _r2(cat[k].gross); cat[k].returns = _r2(cat[k].returns); cat[k].net = _r2(cat[k].gross - cat[k].returns); }
   for (const k of Object.keys(payer)) { payer[k].net = _r2(payer[k].gross - payer[k].returns); }
