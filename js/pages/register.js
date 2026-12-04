@@ -14,12 +14,12 @@ const ORG_DATA = {
   /* ── Row 1 — Clinical Patient Care ── */
   clinic: {
     name: 'Clinic', system: 'Clinic Management System',
-    tag: 'OPD · Prescription · Billing', abbr: 'CL', cat: 'clinical', nabh: true,
+    tag: 'OPD · Prescription · Billing', abbr: 'CL', cat: 'clinical',
     features: ['Token-based OPD queue','Doctor consultation + NAMASTE coding','ABHA enrollment & Scan & Share','Pharmacy dispensing + billing','Prescription printing']
   },
   pk_center: {
     name: 'Panchakarma Center', system: 'Panchakarma Management System',
-    tag: 'Therapy · Scheduling · Palha Diet', abbr: 'PK', cat: 'clinical', nabh: true,
+    tag: 'Therapy · Scheduling · Palha Diet', abbr: 'PK', cat: 'clinical',
     features: ['Purva / Pradhana / Paschatkarma tracking','Therapist assignment & scheduling','ABHA-linked treatment records','Day-care session documentation','Palha diet & PK feedback loop']
   },
   hospital: {
@@ -30,7 +30,7 @@ const ORG_DATA = {
   /* ── Row 2 — NCISM / Academic / Publishing ── */
   college: {
     name: 'College', system: 'College Management System',
-    tag: 'Academic · NCISM Compliant', abbr: 'AC', cat: 'education', nabh: true, ncism: true,
+    tag: 'Academic · NCISM-ready', abbr: 'AC', cat: 'education', ncism: true,
     features: ['NCISM academic compliance tracking','Faculty & student management','Academic calendar & timetable','Examination management','Attendance & exposure records']
   },
   teaching_hospital: {
@@ -46,12 +46,12 @@ const ORG_DATA = {
   /* ── Row 3 — Support & Commercial ── */
   dispensary: {
     name: 'Dispensary', system: 'Dispensary Management System',
-    tag: 'Medicine dispensing · Billing', abbr: 'DI', cat: 'clinical', nabh: true,
+    tag: 'Medicine dispensing · Billing', abbr: 'DI', cat: 'clinical',
     features: ['Prescription-based dispensing','AFI formulation database (275+)','Stock + expiry tracking','Purchase order management','Billing + invoices']
   },
   laboratory: {
     name: 'Diagnostic Lab', system: 'Laboratory Management System',
-    tag: 'Pathology · Diagnostics', abbr: 'LA', cat: 'diag', nabh: true,
+    tag: 'Pathology · Diagnostics', abbr: 'LA', cat: 'diag',
     features: ['Lab order intake from OPD','Result entry + QC','Digital report delivery','Sample tracking','Barcode-based sample management']
   },
   pharma: {
@@ -98,10 +98,10 @@ const CARD_ICONS = {
 };
 
 const CARD_MARKETING = {
-  clinic:['See more patients with smart token queues','ABHA Health ID linked in under 60 seconds','E-prescriptions sent to pharmacy instantly','Works offline — no internet, no problem','ABDM-compliant from your very first patient'],
+  clinic:['See more patients with smart token queues','ABHA Health ID linked in under 60 seconds','E-prescriptions sent to pharmacy instantly','Works offline — no internet, no problem','ABDM-ready from your very first patient'],
   pk_center:['Purva, Pradhana & Paschatkarma — all tracked','Therapist schedules & assignments at a glance','ABHA-linked treatment records per patient','Palha diet indent & kitchen management','PK feedback loop — therapy → doctor alert'],
   hospital:['Full OPD & IPD managed in one platform','Every patient gets an ABHA Health ID','Dept-wise routing & live bed availability','From admission to discharge, fully digital','Panchakarma therapy module built in'],
-  college:['NCISM academic compliance built in','Faculty, student & attendance management','Academic timetable & examination records','Integrated with Teaching Hospital HMS','College Management System — NCISM ready'],
+  college:['NCISM registers and reports built in','Faculty, student & attendance management','Academic timetable & examination records','Integrated with Teaching Hospital HMS','College Management System — NCISM ready'],
   teaching_hospital:['NCISM OPDs, depts & beds — auto-seeded','1:2 OPD ratio compliance always in check','Mandatory Screening OPD flow built in','Table-7 & Table-8 reports ready to submit','PG seat tracking & ward round notes'],
   journal:['Article submission portal','Peer review workflow management','Author & editorial management','Publication archive with search','DOI integration (planned)'],
   dispensary:['Dispense prescriptions in seconds','275+ AFI classical formulations built in','Expiry alerts before stock is a problem','GST billing & professional invoices','Connected to prescribing doctors in real time'],
@@ -133,8 +133,8 @@ const CARD_MARKETING = {
     const benefits = CARD_MARKETING[typeKey] || d.features;
     const featItems = benefits.map(f => `<li>${f}</li>`).join('');
     const badges = [
-      '<span class="org-nabh-badge">NABH</span>',
-      d.ncism ? '<span class="org-ncism-badge">NCISM</span>' : ''
+      d.nabh ? '<span class="org-nabh-badge">NABH-ready</span>' : '',     // Session 398 (owner): only where NABH applies (hospitals)
+      d.ncism ? '<span class="org-ncism-badge">NCISM-ready</span>' : ''
     ].join('');
 
     const card = document.createElement('div');

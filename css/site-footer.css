@@ -1,0 +1,39 @@
+/* Session 398: the public website's legal footer (owner text, 4 Dec 2026) -- one stylesheet for home / privacy / refund-policy / terms.
+   Page-local variables only (no shared token file on these pages); colours = the design tokens. WCAG AA: text >= 4.5:1 on its background. */
+.slf{
+  --slf-bg:#1a4a2e;          /* --green-deep */
+  --slf-text:#f1f6f2;        /* 11.3:1 on the background */
+  --slf-soft:#cfe0d5;        /* 8.1:1 */
+  background:var(--slf-bg);color:var(--slf-text);
+  padding:28px 20px 30px;text-align:center;font-family:'DM Sans',sans-serif;
+}
+.slf-inner{max-width:960px;margin:0 auto}
+.slf-contact{font-size:13px;line-height:1.75;color:var(--slf-soft);margin:0 0 12px}
+.slf-contact a,.slf-links a{color:var(--slf-text);text-decoration:underline;text-underline-offset:2px}
+.slf-contact a:hover,.slf-links a:hover,.slf-contact a:focus-visible,.slf-links a:focus-visible{color:#ffffff;text-decoration-thickness:2px}
+.slf a:focus-visible{outline:2px solid #ffffff;outline-offset:2px;border-radius:2px}
+.slf-links{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 8px;margin:0;padding:0;list-style:none;font-size:14px}
+.slf-links li{margin:0}
+.slf-links a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px}   /* 44px touch target */
+.slf-copy{font-size:12px;color:var(--slf-soft);margin:6px 0 0}
+.slf-nowrap{white-space:nowrap}
+
+/* home.html's own dark footer: raise its old link / copyright text to AA contrast (was 0.35 / 0.20 white on #08150e) */
+.footer .footer-link{color:rgba(255,255,255,0.78)}
+.footer .footer-link:hover,.footer .footer-link:focus-visible{color:#ffffff}
+.footer .footer-link{display:inline-flex;align-items:center;min-height:44px}
+.footer .footer-link:focus-visible{outline:2px solid #ffffff;outline-offset:2px;border-radius:2px}
+.footer .footer-copy{color:rgba(255,255,255,0.7)}
+.footer .slf{background:transparent;padding:18px 0 0;margin-top:8px;border-top:1px solid rgba(255,255,255,0.12);width:100%}
+
+/* register.html's own dark footer (#0f2318): the contact line sits above its bottom row; old faint text raised to AA */
+.mkt-footer .slf{background:transparent;padding:0 0 22px;margin:0}
+.mkt-footer .mkt-footer-link{color:rgba(255,255,255,0.78)}
+.mkt-footer .mkt-footer-link:hover,.mkt-footer .mkt-footer-link:focus-visible{color:#ffffff}
+.mkt-footer .mkt-footer-link:focus-visible{outline:2px solid #ffffff;outline-offset:2px;border-radius:2px}
+.mkt-footer .mkt-footer-tagline,.mkt-footer .mkt-footer-col-title,.mkt-footer .mkt-footer-copy,.mkt-footer .mkt-footer-india{color:rgba(255,255,255,0.7)}
+
+@media (max-width:600px){
+  .slf{padding:24px 14px 26px}
+  .slf-contact{font-size:12.5px}
+}

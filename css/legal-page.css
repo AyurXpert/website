@@ -1,0 +1,62 @@
+/* Session 398: the public legal pages (privacy.html, refund-policy.html, terms.html) -- moved out of each page's inline <style>
+   so the pages run under style-src 'self' (no inline style). Page-local variables = the design tokens. */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --green-deep:#1a4a2e;--green-mid:#2d7a4f;--green-light:#e8f5ee;
+  --gold:#c9902a;--cream:#faf8f3;--white:#ffffff;
+  --text-dark:#1c2b1f;--text-mid:#4a6352;--text-muted:#5f7366;   /* muted darkened for AA on cream (was #8a9e90, 2.8:1) */
+  --border:#d4e6da;
+}
+body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-dark);line-height:1.7}
+
+.skip-link{position:absolute;left:-9999px;top:8px;background:var(--white);color:var(--green-deep);padding:10px 14px;border-radius:6px;z-index:200}
+.skip-link:focus{left:8px}
+
+.legal-nav{background:var(--green-deep);padding:0 32px;display:flex;align-items:center;justify-content:space-between;min-height:64px;position:sticky;top:0;z-index:100;gap:12px}
+.nav-brand{display:flex;align-items:center;gap:12px;text-decoration:none;min-height:44px}
+.nav-logo{width:36px;height:36px;object-fit:contain;border-radius:8px}
+.nav-name{font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:600;color:var(--white)}
+.nav-name span{color:var(--gold)}
+.nav-back{font-size:13px;color:rgba(255,255,255,0.85);text-decoration:none;display:inline-flex;align-items:center;gap:6px;min-height:44px;transition:color .2s}
+.nav-back:hover,.nav-back:focus-visible{color:var(--white);text-decoration:underline}
+.legal-nav a:focus-visible{outline:2px solid var(--white);outline-offset:2px;border-radius:4px}
+
+.page-wrap{max-width:760px;margin:0 auto;padding:48px 24px 80px}
+.page-title{font-family:'Cormorant Garamond',serif;font-size:40px;font-weight:600;color:var(--green-deep);margin-bottom:8px;line-height:1.2}
+.page-meta{font-size:13px;color:var(--text-muted);margin-bottom:40px;padding-bottom:24px;border-bottom:1px solid var(--border)}
+
+h2{font-family:'Cormorant Garamond',serif;font-size:24px;font-weight:600;color:var(--green-deep);margin:40px 0 12px;line-height:1.3}
+h3{font-size:15px;font-weight:500;color:var(--text-dark);margin:24px 0 8px}
+p{font-size:15px;color:var(--text-mid);margin-bottom:14px}
+ul,ol{margin:0 0 14px 22px}
+li{font-size:15px;color:var(--text-mid);margin-bottom:6px}
+a{color:var(--green-mid);text-decoration:underline;text-underline-offset:2px}
+a:hover{color:var(--green-deep)}
+a:focus-visible{outline:2px solid var(--green-mid);outline-offset:2px;border-radius:2px}
+strong{color:var(--text-dark);font-weight:600}
+.page-wrap [id]{scroll-margin-top:80px}
+
+.highlight-box{background:var(--green-light);border-left:4px solid var(--green-mid);padding:16px 20px;border-radius:0 8px 8px 0;margin:20px 0}
+.highlight-box p{margin-bottom:0;color:var(--text-dark)}
+.warning-box{background:#fffbf0;border-left:4px solid var(--gold);padding:16px 20px;border-radius:0 8px 8px 0;margin:20px 0}
+.warning-box p{margin-bottom:0;color:#5a4210}
+
+/* Tables: scroll inside their own box on a phone (the box is focusable so a keyboard can scroll it) */
+.table-wrap{overflow-x:auto;margin:8px 0 22px;border:1px solid var(--border);border-radius:10px;background:var(--white)}
+.table-wrap:focus-visible{outline:2px solid var(--green-mid);outline-offset:2px}
+.legal-table{width:100%;border-collapse:collapse;font-size:14px;min-width:520px}
+.legal-table caption{text-align:left;padding:10px 14px 0;font-size:13px;color:var(--text-muted)}
+.legal-table th,.legal-table td{padding:10px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--border);color:var(--text-mid);line-height:1.55}
+.legal-table thead th{background:var(--green-light);color:var(--green-deep);font-weight:600;font-size:13px}
+.legal-table tbody th{color:var(--text-dark);font-weight:500}
+.legal-table tbody tr:last-child th,.legal-table tbody tr:last-child td{border-bottom:none}
+
+@media(max-width:600px){
+  .legal-nav{padding:0 16px}
+  .page-wrap{padding:32px 16px 60px}
+  .page-title{font-size:30px}
+  h2{font-size:21px}
+  /* phones: all three columns on the screen (no sideways scroll needed to see the Refund / How it ends column) */
+  .legal-table{min-width:0;font-size:13px}
+  .legal-table th,.legal-table td{padding:9px 7px;overflow-wrap:break-word;hyphens:auto}
+}

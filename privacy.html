@@ -3,198 +3,116 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://abhasbx.abdm.gov.in https://phrsbx.abdm.gov.in https://healthid.abdm.gov.in; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta http-equiv="X-Content-Type-Options" content="nosniff">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"/>
+<meta http-equiv="X-Content-Type-Options" content="nosniff"/>
+<meta name="referrer" content="strict-origin-when-cross-origin"/>
 <title>Privacy Policy — AyurXpert</title>
+<meta name="description" content="How AyurXpert collects, uses, stores and protects personal and health data, and how long it is kept."/>
 <link rel="icon" href="assets/icon.svg"/>
 <link rel="stylesheet" href="css/fonts/cg-400-600-i400_dm-300-400-500.css"/>
-<style>
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --green-deep:#1a4a2e;--green-mid:#2d7a4f;--green-light:#e8f5ee;
-  --gold:#c9902a;--cream:#faf8f3;--white:#ffffff;
-  --text-dark:#1c2b1f;--text-mid:#4a6352;--text-muted:#8a9e90;
-  --border:#d4e6da;
-}
-body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-dark);line-height:1.7}
-
-nav{background:var(--green-deep);padding:0 32px;display:flex;align-items:center;justify-content:space-between;height:64px;position:sticky;top:0;z-index:100}
-.nav-brand{display:flex;align-items:center;gap:12px;text-decoration:none}
-.nav-logo{width:36px;height:36px;object-fit:contain;border-radius:8px}
-.nav-name{font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:600;color:var(--white)}
-.nav-name span{color:var(--gold)}
-.nav-back{font-size:13px;color:rgba(255,255,255,0.7);text-decoration:none;display:flex;align-items:center;gap:6px;transition:color .2s}
-.nav-back:hover{color:var(--white)}
-
-.page-wrap{max-width:760px;margin:0 auto;padding:48px 24px 80px}
-.page-title{font-family:'Cormorant Garamond',serif;font-size:40px;font-weight:600;color:var(--green-deep);margin-bottom:8px}
-.page-meta{font-size:13px;color:var(--text-muted);margin-bottom:48px;padding-bottom:24px;border-bottom:1px solid var(--border)}
-
-h2{font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:600;color:var(--green-deep);margin:40px 0 12px}
-h3{font-size:15px;font-weight:500;color:var(--text-dark);margin:24px 0 8px}
-p{font-size:15px;color:var(--text-mid);margin-bottom:14px}
-ul,ol{margin:0 0 14px 20px}
-li{font-size:15px;color:var(--text-mid);margin-bottom:6px}
-a{color:var(--green-mid);text-decoration:none}
-a:hover{color:var(--gold)}
-strong{color:var(--text-dark)}
-
-.highlight-box{background:var(--green-light);border-left:4px solid var(--green-mid);padding:16px 20px;border-radius:0 8px 8px 0;margin:20px 0}
-.highlight-box p{margin-bottom:0;color:var(--text-dark)}
-
-footer{background:var(--green-deep);color:rgba(255,255,255,0.6);text-align:center;padding:24px;font-size:13px}
-footer a{color:rgba(255,255,255,0.7);text-decoration:none}
-footer a:hover{color:var(--white)}
-
-@media(max-width:600px){
-  nav{padding:0 16px}
-  .page-wrap{padding:32px 16px 60px}
-  .page-title{font-size:30px}
-  h2{font-size:20px}
-}
-</style>
+<link rel="stylesheet" href="css/legal-page.css"/>
+<link rel="stylesheet" href="css/site-footer.css"/>
 </head>
 <body>
 
-<nav>
-  <a class="nav-brand" href="home.html">
-    <img src="assets/icon.svg" alt="AyurXpert" class="nav-logo"/>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<nav class="legal-nav" aria-label="Site">
+  <a class="nav-brand" href="index.html">
+    <img src="assets/icon.svg" alt="" class="nav-logo"/>
     <span class="nav-name">Ayur<span>Xpert</span></span>
   </a>
-  <a class="nav-back" href="home.html">&#8592; Back to Home</a>
+  <a class="nav-back" href="index.html">&#8592; Back to Home</a>
 </nav>
 
-<div class="page-wrap">
-  <div class="page-title">Privacy Policy</div>
-  <div class="page-meta">Effective Date: 1 May 2025 &nbsp;|&nbsp; Last Updated: 1 May 2025 &nbsp;|&nbsp; Version 1.0</div>
+<main class="page-wrap" id="main">
+  <h1 class="page-title">Privacy policy</h1>
+  <p class="page-meta">For ayurxpert.com and the AyurXpert app. Last updated: 3 December 2026.</p>
 
-  <div class="highlight-box">
-    <p>AyurXpert is committed to protecting the privacy and security of health information. This policy explains how we collect, use, store, and protect data in compliance with Indian law, including the Digital Personal Data Protection Act 2023 (DPDPA) and the guidelines of the Ayushman Bharat Digital Mission (ABDM).</p>
+  <h2 id="who-we-are">1.1 Who we are</h2>
+  <p>AyurXpert is a hospital management software service for Ayurveda hospitals, clinics and Panchakarma centres, operated by Dr. Venkatesha S, 226/A, 12th Main, 2nd Cross (Swimming Pool Road), Saraswathipuram, Mysuru – 570009, Karnataka, India (to become AyurXpert Technologies Pvt Ltd on incorporation). Contact for privacy requests: <a href="mailto:grievance@ayurxpert.com">grievance@ayurxpert.com</a>. General support: <a href="mailto:support@ayurxpert.com">support@ayurxpert.com</a>.</p>
+
+  <h2 id="two-roles">1.2 Two kinds of data, two roles</h2>
+  <ul>
+    <li><strong>Patient and hospital records</strong> (registrations, consultations, prescriptions, procedures, bills, lab results) belong to the hospital that uses AyurXpert. The hospital decides how they are used; AyurXpert processes them only on its behalf. Patients should contact their hospital first about their records.</li>
+    <li><strong>Account and website data</strong> (staff names, email, phone, role, sign-in records; website visits) is handled by AyurXpert for running the service.</li>
+  </ul>
+
+  <h2 id="what-we-collect">1.3 What we collect</h2>
+  <div class="table-wrap" role="region" aria-labelledby="what-we-collect" tabindex="0">
+    <table class="legal-table">
+      <thead>
+        <tr><th scope="col">Data</th><th scope="col">Why</th><th scope="col">Kept for</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Staff name, email, mobile, role, registration number, HPR ID (optional)</th><td>To create accounts, verify credentials, show the prescriber on documents</td><td>While the account exists, then per <a href="#retention">How long we keep data</a></td></tr>
+        <tr><th scope="row">Sign-in and activity logs (time, IP address, device, actions)</th><td>Security, fraud prevention, audit trail, legal duty to keep logs</td><td>180 days minimum (CERT-In); audit records as in <a href="#retention">How long we keep data</a></td></tr>
+        <tr><th scope="row">Patient records entered by the hospital</th><td>To provide the service the hospital uses</td><td>As the hospital decides, within <a href="#retention">How long we keep data</a></td></tr>
+        <tr><th scope="row">Website contact form / emails</th><td>To answer you</td><td>Up to 2 years</td></tr>
+        <tr><th scope="row">Essential cookies / browser storage</th><td>Keep you signed in, remember settings</td><td>Session or until sign-out</td></tr>
+      </tbody>
+    </table>
   </div>
+  <p>We do <strong>not</strong> use advertising cookies, sell data, or use patient data to train AI models or for marketing. Aadhaar numbers are never used as an identifier.</p>
 
-  <h2>1. Who We Are</h2>
-  <p>AyurXpert is a healthcare technology platform developed to support Ayurveda hospitals, clinics, pharmacies, and wellness centres across India. We provide digital tools for patient management, prescription records, and healthcare operations.</p>
-  <p><strong>Data Fiduciary:</strong> AyurXpert (operated by the entity registered for this service)<br/>
-  <strong>Contact:</strong> <a href="mailto:privacy@ayurxpert.in">privacy@ayurxpert.in</a></p>
+  <h2 id="health-data">1.4 Health data is sensitive</h2>
+  <p>Patient health information is sensitive personal data. It is collected only with the patient's consent taken by the hospital, used only for care, billing, legally required records and the hospital's stated purposes, and shown only to staff whose role needs it.</p>
 
-  <h2>2. What Data We Collect</h2>
-  <h3>2.1 Patient / Individual Data</h3>
-  <ul>
-    <li>Name, age, gender, date of birth</li>
-    <li>Contact details: phone number, email address</li>
-    <li>Address information</li>
-    <li>ABHA (Ayushman Bharat Health Account) ID — only if voluntarily provided</li>
-    <li>Health records: symptoms, diagnoses, prescriptions, lab reports, visit notes</li>
-    <li>Payment records for healthcare services rendered</li>
-  </ul>
-  <h3>2.2 Healthcare Staff / Professional Data</h3>
-  <ul>
-    <li>Name, email, phone, professional role</li>
-    <li>Login credentials (passwords stored as encrypted hashes — never in plain text)</li>
-  </ul>
-  <h3>2.3 Organisation Data</h3>
-  <ul>
-    <li>Organisation name, type, address, contact details</li>
-    <li>Licences and registration numbers provided voluntarily</li>
-  </ul>
-  <h3>2.4 Technical / Usage Data</h3>
-  <ul>
-    <li>Login timestamps and session activity (for security auditing)</li>
-    <li>Browser type and device information (not linked to individual identity)</li>
-  </ul>
+  <h2 id="where-stored">1.5 Where data is stored</h2>
+  <p>On servers in India (Supabase, Mumbai region). Our service providers are listed under <a href="#service-providers">Service providers</a>. Data is stored only in India. While travelling over the internet it is encrypted and may pass through the global networks of our providers (for example Cloudflare), but it is not stored outside India.</p>
 
-  <h2>3. How We Use Your Data</h2>
-  <ul>
-    <li>To create and manage patient health records within your healthcare organisation</li>
-    <li>To generate prescriptions, lab reports, and discharge summaries</li>
-    <li>To enable appointment scheduling and queue management</li>
-    <li>To process billing and maintain financial records for healthcare services</li>
-    <li>To support ABDM-linked health record sharing with explicit patient consent</li>
-    <li>To provide technical support and maintain platform security</li>
-    <li>To comply with applicable laws and regulatory requirements</li>
-  </ul>
-  <p>We do <strong>not</strong> use health data for advertising, profiling, or any commercial purpose unrelated to direct healthcare service delivery.</p>
+  <h2 id="protection">1.6 How we protect it</h2>
+  <p>Encryption in transit (HTTPS) and at rest; each hospital's data is isolated from every other hospital at the database level; role-based access; two-factor sign-in for administrators and finance roles; automatic sign-out after inactivity; audit logs; encrypted backups; regular security testing. No system is perfectly secure; if a breach affects your data, we inform the hospital and the authorities (CERT-In within 6 hours; the Data Protection Board as the law requires) and help notify affected people.</p>
 
-  <h2>4. Legal Basis for Processing</h2>
+  <h2 id="your-rights">1.7 Your rights</h2>
+  <p>You may ask to see, correct or update your data, ask for its deletion where the law allows, withdraw consent for anything that is optional, and name a person to act for you if you cannot. Medical records that the law requires a hospital to keep cannot be deleted on request until that period ends. Patients: please ask your hospital first; we will help it respond. Staff and website users: write to the Grievance Officer.</p>
+
+  <h2 id="children">1.8 Children</h2>
+  <p>Records of patients under 18 are created with a parent's or guardian's consent, taken by the hospital.</p>
+
+  <h2 id="grievance-officer">1.9 Grievance Officer</h2>
+  <p>Dr. Venkatesha S, Founder, AyurXpert, 226/A, 12th Main, 2nd Cross (Swimming Pool Road), Saraswathipuram, Mysuru – 570009, Karnataka. Email: <a href="mailto:grievance@ayurxpert.com">grievance@ayurxpert.com</a>. We acknowledge within 24 hours and resolve within 15 days. If you are not satisfied, you may approach the Data Protection Board of India.</p>
+
+  <h2 id="changes">1.10 Changes</h2>
+  <p>We will post changes here with a new date and tell hospitals in advance of any material change.</p>
+
+  <h2 id="service-providers">Service providers</h2>
   <ul>
-    <li><strong>Consent:</strong> Patients provide explicit consent before any health records are created or shared</li>
-    <li><strong>Legitimate interest:</strong> Healthcare providers require records to deliver safe medical care</li>
-    <li><strong>Legal obligation:</strong> Certain records are required to be maintained under Indian healthcare regulations</li>
-    <li><strong>ABDM framework:</strong> Health data linked to ABHA is processed under the National Health Authority consent architecture</li>
+    <li>Supabase (database, sign-in, file storage — India, Mumbai region)</li>
+    <li>Cloudflare (website delivery and protection — no patient records stored)</li>
+    <li>GitHub (hosting of the application code — no patient records)</li>
+    <li>Zoho (AyurXpert email)</li>
   </ul>
 
-  <h2>5. Data Sharing and Disclosure</h2>
-  <p>We do <strong>not</strong> sell, rent, or trade personal data. Data may be shared only in the following circumstances:</p>
-  <ul>
-    <li><strong>Within your organisation:</strong> Health records are accessible only to authorised staff of the same healthcare organisation</li>
-    <li><strong>ABDM / National Health Authority:</strong> If ABHA-linked record sharing is enabled, only with explicit patient consent through the ABDM consent framework</li>
-    <li><strong>Legal requirements:</strong> If required by a court order or government authority under applicable Indian law</li>
-    <li><strong>Infrastructure providers:</strong> Our cloud infrastructure provider (data stored within India) under strict confidentiality agreements</li>
-  </ul>
+  <h2 id="retention">How long we keep data</h2>
+  <p>AyurXpert never deletes a hospital's clinical or financial records on its own; it keeps them while the hospital subscribes, deletes them only on the hospital's instruction or 30 days after the agreement ends, and lets legally required records outlive any individual deletion request.</p>
+  <div class="table-wrap" role="region" aria-labelledby="retention" tabindex="0">
+    <table class="legal-table">
+      <thead>
+        <tr><th scope="col">Data</th><th scope="col">Kept for</th><th scope="col">How it ends</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Patient medical records (OPD, IPD, prescriptions, procedures, consents, lab, imaging)</th><td>As long as the law requires the hospital to keep them — at least the period the law sets for each kind of record (medico-legal records until the case is closed); by default kept for the whole subscription</td><td>Hospital's instruction after the legal period, or exit</td></tr>
+        <tr><th scope="row">Bills, receipts, credit notes, GST records</th><td>72 months from the due date of the annual GST return (CGST Act s.36), or longer if the hospital's accounts require</td><td>Same as above</td></tr>
+        <tr><th scope="row">Staff accounts</th><td>While employed</td><td><strong>Deactivated, not deleted</strong>, when staff leave: their name stays on the records they signed (audit trail); personal contact details removed after 12 months on request</td></tr>
+        <tr><th scope="row">Sign-in and security logs</th><td>At least 180 days (CERT-In direction 2022)</td><td>Purged automatically after 365 days</td></tr>
+        <tr><th scope="row">Audit trail of changes to records</th><td>Same as the record it describes</td><td>With the record</td></tr>
+        <tr><th scope="row">Optional consents (reminders, teaching, research)</th><td>Until withdrawn</td><td>Withdrawal stops future use at once; the withdrawal itself is kept as proof</td></tr>
+        <tr><th scope="row">Website enquiries and emails</th><td>Up to 2 years</td><td>Deleted</td></tr>
+        <tr><th scope="row">Backups (encrypted)</th><td>Rolling 90 days (online backups 7 days; encrypted offline copies 90 days)</td><td>Expire automatically, so a deletion is complete everywhere within that period</td></tr>
+      </tbody>
+    </table>
+  </div>
+</main>
 
-  <h2>6. Data Storage and Security</h2>
-  <ul>
-    <li>All data is stored on servers located <strong>within India</strong></li>
-    <li>Data is encrypted in transit (TLS 1.2+) and at rest (AES-256)</li>
-    <li>Access is controlled by role-based permissions — staff can access only what their role requires</li>
-    <li>Passwords are hashed using industry-standard algorithms — plain-text passwords are never stored</li>
-    <li>Session tokens are invalidated on logout</li>
-    <li>We conduct periodic security reviews</li>
-  </ul>
-
-  <h2>7. Your Rights (Data Principals)</h2>
-  <p>Under the Digital Personal Data Protection Act 2023, you have the right to:</p>
-  <ul>
-    <li><strong>Access:</strong> Request a copy of personal data held about you</li>
-    <li><strong>Correction:</strong> Request correction of inaccurate or incomplete data</li>
-    <li><strong>Erasure:</strong> Request deletion of personal data (subject to legal record-keeping obligations)</li>
-    <li><strong>Grievance redressal:</strong> Lodge a complaint if you believe your data rights have been violated</li>
-    <li><strong>Nominee designation:</strong> Designate a nominee for data access in the event of incapacity</li>
-  </ul>
-  <p>To exercise any of these rights, contact: <a href="mailto:privacy@ayurxpert.in">privacy@ayurxpert.in</a></p>
-
-  <h2>8. ABDM Compliance</h2>
-  <p>AyurXpert is committed to compliance with the Ayushman Bharat Digital Mission (ABDM) framework operated by the National Health Authority of India. Specifically:</p>
-  <ul>
-    <li>Patient consent is obtained before creating or sharing any ABDM-linked health records</li>
-    <li>ABHA IDs are collected and used only with patient knowledge and voluntary participation</li>
-    <li>Health Information Exchange follows the ABDM consent manager architecture</li>
-    <li>We support patient-controlled access to their own health records</li>
-    <li>Our data handling practices align with the Health Data Management Policy (HDMP) issued by NHA</li>
-  </ul>
-
-  <h2>9. Cookies and Local Storage</h2>
-  <p>AyurXpert uses browser session storage (not third-party cookies) to maintain login sessions. No tracking cookies or advertising cookies are used. Session data is cleared when the browser tab is closed or the user logs out.</p>
-
-  <h2>10. Children's Data</h2>
-  <p>We recognise that children are patients in healthcare settings. Children's health data is processed only at the direction of their parent or legal guardian and the treating healthcare provider. We do not collect children's data for any purpose other than clinical care.</p>
-
-  <h2>11. Data Retention</h2>
-  <ul>
-    <li>Patient health records are retained for a minimum period as required by applicable Indian medical regulations</li>
-    <li>Staff account data is retained for the duration of employment and for a period thereafter as required by law</li>
-    <li>Upon an organisation's termination of service, data export is provided and data is securely deleted within 90 days</li>
-  </ul>
-
-  <h2>12. Changes to This Policy</h2>
-  <p>We may update this Privacy Policy from time to time. When we do, the "Last Updated" date at the top of this page will change. We will notify registered organisations of material changes via email. Continued use of the platform after updates constitutes acceptance of the revised policy.</p>
-
-  <h2>13. Grievance Officer</h2>
-  <p>In accordance with the Information Technology Act 2000 and the DPDPA 2023, the details of the Grievance Officer are:</p>
-  <p><strong>Email:</strong> <a href="mailto:privacy@ayurxpert.in">privacy@ayurxpert.in</a><br/>
-  <strong>Response time:</strong> Within 30 days of receipt of complaint</p>
-
-  <h2>14. Contact Us</h2>
-  <p>For any privacy-related questions, requests, or concerns:</p>
-  <ul>
-    <li>Email: <a href="mailto:privacy@ayurxpert.in">privacy@ayurxpert.in</a></li>
-    <li>Support: <a href="mailto:support@ayurxpert.in">support@ayurxpert.in</a></li>
-    <li>ABDM queries: <a href="mailto:abdm@ayurxpert.in">abdm@ayurxpert.in</a></li>
-  </ul>
-</div>
-
-<footer>
-  <p>&copy; 2025 AyurXpert &nbsp;|&nbsp; <a href="privacy.html">Privacy Policy</a> &nbsp;|&nbsp; <a href="terms.html">Terms of Use</a> &nbsp;|&nbsp; <a href="home.html">Home</a></p>
+<footer class="slf" aria-label="AyurXpert contact and policies">
+  <div class="slf-inner">
+    <p class="slf-contact">AyurXpert — Dr. Venkatesha S, 226/A, 12th Main, 2nd Cross (Swimming Pool Road), Saraswathipuram, Mysuru – 570009, Karnataka · <a href="mailto:support@ayurxpert.com">support@ayurxpert.com</a> · <a href="tel:+919844210154" class="slf-nowrap">+91 98442 10154</a> · Grievance Officer: <a href="mailto:grievance@ayurxpert.com">grievance@ayurxpert.com</a></p>
+    <ul class="slf-links">
+      <li><a href="privacy.html" aria-current="page">Privacy policy</a></li>
+      <li><a href="refund-policy.html">Refund policy</a></li>
+    </ul>
+  </div>
 </footer>
 
 </body>
