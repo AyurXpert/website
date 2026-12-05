@@ -12,6 +12,7 @@ import {
 } from '../config/ncismStaffCompliance.js';
 import { notify } from '../components/notify.js';
 import { printDocument, docHeader, shown } from '../utils/printDocument.js';
+import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
 
 await requireAuth(['super_admin','dept_admin','accountant'], 'login.html', { monitoringSafe: true });
 initNavbar();
@@ -193,22 +194,22 @@ async function loadAll() {
       .eq('tenant_id', tenantId)
       .order('is_pg_dept', { ascending: false })
       .order('name'),
-    supabase.from('visits')
+    fetchAllRows(() => supabase.from('visits')
       .select('id,opd_id,created_at,is_teleconsultation,visit_category')
       .eq('tenant_id', tenantId)
       .or('visit_category.is.null,visit_category.neq.lab_only')   /* Session 363 (owner Q8): a walk-in lab patient (visit_category 'lab_only') is not an OPD patient */
       .gte('created_at', from + 'T00:00:00+05:30')
-      .lte('created_at', to + 'T23:59:59.999+05:30'),
+      .lte('created_at', to + 'T23:59:59.999+05:30')),
     supabase.from('beds')
       .select('id,department_id,status,is_pg_allocated,bed_type')
       .eq('tenant_id', tenantId)
       .neq('bed_type', 'observation'),   // NCISM: observation beds excluded from IPD census
     // Fetch all admissions overlapping the period for Table-9 bed day formula
-    supabase.from('ipd_admissions')
+    fetchAllRows(() => supabase.from('ipd_admissions')
       .select('id,department_id,admitted_at,discharged_at')
       .eq('tenant_id', tenantId)
       .lte('admitted_at', to + 'T23:59:59.999+05:30')
-      .or(`discharged_at.is.null,discharged_at.gte.${istDayStartUTC(from)}`),
+      .or(`discharged_at.is.null,discharged_at.gte.${istDayStartUTC(from)}`)),
     // §18ak — specialty clinic OPDs (visits attributed to parent dept)
     supabase.from('opds')
       .select('id,parent_department_id')

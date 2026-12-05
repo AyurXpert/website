@@ -5,6 +5,7 @@ import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { printDocument, docHeader, shown } from '../utils/printDocument.js';
 import { monthEndStr, istDayStartUTC } from '../utils/dateUtils.js';
+import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
 
 await requireAuth(['super_admin','dept_admin']);
 initNavbar('nabh-kpi.html');
@@ -264,11 +265,11 @@ let _inpatientDays = 0;
 let _manualData    = {};
 
 async function calcInpatientDays(from, to) {
-  const { data } = await supabase.from('ipd_admissions')
+  const { data } = await fetchAllRows(() => supabase.from('ipd_admissions')
     .select('admission_date,discharged_at')
     .eq('tenant_id',tenantId)
     .lte('admission_date',to)
-    .or(`discharged_at.gte.${istDayStartUTC(from)},discharged_at.is.null`);
+    .or(`discharged_at.gte.${istDayStartUTC(from)},discharged_at.is.null`));
   const f = new Date(from + 'T00:00:00+05:30'), t = new Date(to + 'T23:59:59.999+05:30');   // IST days (TODO §59)
   return (data||[]).reduce((sum,a) => {
     const start = new Date(Math.max(new Date(a.admission_date), f));

@@ -6,6 +6,7 @@ import { logAudit } from '../core/auditLogger.js';
 import { escapeHtml as _esc } from '../utils/validators.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
+import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
 
 wireDelegatedEvents();
 
@@ -119,7 +120,7 @@ window.switchTab = function(name, btn) {
 
 // ── Load all non-self-pay bills ───────────────────────────────────────────────
 async function loadActiveClaims() {
-  const { data, error } = await supabase
+  const { data, error } = await fetchAllRows(() => supabase
     .from('bills')
     .select(`
       id, visit_id, patient_id, created_at, final_amount, patient_due, amount_paid,
@@ -135,7 +136,7 @@ async function loadActiveClaims() {
     .eq('tenant_id', tenantId)
     .neq('payer_type', 'self_pay')
     .not('insurance_claim_status', 'in', '("settled","rejected","not_applicable")')
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false }));
 
   if (error) {
     console.error('loadActiveClaims:', error);
@@ -311,7 +312,7 @@ function renderProviderCards() {
 let _allInsuranceBills = null;
 async function loadAllInsuranceBills() {
   if (_allInsuranceBills) return _allInsuranceBills;
-  const { data, error } = await supabase
+  const { data, error } = await fetchAllRows(() => supabase
     .from('bills')
     .select(`
       id, created_at, final_amount, patient_due,
@@ -323,7 +324,7 @@ async function loadAllInsuranceBills() {
     `)
     .eq('tenant_id', tenantId)
     .neq('payer_type', 'self_pay')
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false }));
 
   if (error) { console.error(error); return []; }
   _allInsuranceBills = data || [];

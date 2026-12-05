@@ -11,6 +11,7 @@ import { uhidOf } from '../utils/uhid.js';
 import { notify } from '../components/notify.js';
 import { canCorrectPatient, openCorrectPatientDetails } from '../modules/patient/correctPatientDetails.js';
 import { genderCode, genderLabel } from '../utils/gender.js';   // Session 371B
+import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
 
 const ALLOWED = ['super_admin','dept_admin','mrd_staff'];
 await requireAuth(ALLOWED);
@@ -254,10 +255,10 @@ window.loadStats = async function() {
     { data: patRows },
     wf,
   ] = await Promise.all([
-    supabase.from('visits').select('id,created_at,opd_id,opds(name),is_new_patient')
-      .eq('tenant_id',tenantId).gte('created_at', from+'T00:00:00+05:30'),
-    supabase.from('patients').select('id,age,gender,created_at')
-      .eq('tenant_id',tenantId).gte('created_at', from+'T00:00:00+05:30'),
+    fetchAllRows(() => supabase.from('visits').select('id,created_at,opd_id,opds(name),is_new_patient')
+      .eq('tenant_id',tenantId).gte('created_at', from+'T00:00:00+05:30')),
+    fetchAllRows(() => supabase.from('patients').select('id,age,gender,created_at')
+      .eq('tenant_id',tenantId).gte('created_at', from+'T00:00:00+05:30')),
     getOpdWorkflow(supabase),
   ]);
   // Session 374B (plan B7): Screening OPD visits are left out of the OPD figures and shown on their own line
@@ -374,12 +375,12 @@ window.loadDiagnosis = async function() {
   const labelCol = coding === 'namc' ? 'diagnosis_namc_label' : 'diagnosis_icd10_label';
   const codeCol  = coding === 'namc' ? 'diagnosis_namc_code'  : 'diagnosis_icd10_code';
 
-  const { data, error } = await supabase
+  const { data, error } = await fetchAllRows(() => supabase
     .from('consultation_notes')
     .select(`${labelCol},${codeCol}`)
     .eq('tenant_id', tenantId)
     .not(labelCol, 'is', null)
-    .gte('created_at', from + 'T00:00:00+05:30');
+    .gte('created_at', from + 'T00:00:00+05:30'));
 
   if (error) { _toast(safeErrorMessage(error, 'Could not load records.'),'error'); return; }
 

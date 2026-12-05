@@ -39,6 +39,7 @@ import { renderOverflowSetting } from '../modules/screening/overflowSetting.js';
 import { inviteLink, inviteMessage, whatsAppButton, emailInvites, fmtDate, loadLoginEmails, mountPhoneEditor, mountEmailChanger, BTN_OUT } from '../modules/staff/staffContacts.js';
 import { loadDepositWaivers, isAdmissionOverseer } from '../modules/ipd/admissionCounter.js';   // Session 357 (owner addition 8)
 import { positionsForDept } from '../config/deptPositions.js';   // Session 383 (owner, rehearsal 9 Nov)
+import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
 
 await requireAuth(['super_admin','dept_admin']);
 initNavbar();
@@ -339,8 +340,8 @@ window.loadAccounts = async function() {
   // cancellations on the day they were completed; collected = receipts - refunds of the day (the shift handover's rule)
   const today = istDate(new Date().toISOString());
   const [billsMonth, allPending, actRes] = await Promise.all([
-    supabase.from('bills').select('id,final_amount,status,payer_type,bill_type,document_status,payment_mode,payment_method,created_at')
-      .eq('tenant_id',tenantId).gte('created_at',monthStart).lte('created_at',todayEnd),
+    fetchAllRows(() => supabase.from('bills').select('id,final_amount,status,payer_type,bill_type,document_status,payment_mode,payment_method,created_at')
+      .eq('tenant_id',tenantId).gte('created_at',monthStart).lte('created_at',todayEnd)),
     supabase.from('bills')
       .select('id,final_amount,patient_due,amount_paid,returned_amount,created_at,bill_type,payer_type,tpa_name,insurance_provider,insurance_approved_amount,insurance_claim_status,pre_auth_status,status,patients(name)')
       .eq('tenant_id',tenantId)
@@ -4132,9 +4133,9 @@ window.applyDeptDateRange = async function(){
 
   let opdHtml = '';
   if(dept?.opd_id){
-    const { data:visits } = await supabase.from('visits')
+    const { data:visits } = await fetchAllRows(() => supabase.from('visits')
       .select('status').eq('tenant_id',tenantId).eq('opd_id',dept.opd_id).eq('is_deleted',false)
-      .gte('created_at',fromStart).lt('created_at',toEnd);
+      .gte('created_at',fromStart).lt('created_at',toEnd));
     const counts = {waiting:0,in_progress:0,completed:0,incomplete:0};
     (visits||[]).forEach(v=>{ if(counts[v.status]!==undefined) counts[v.status]++; });
     const total = (visits||[]).length;
@@ -6015,14 +6016,14 @@ window.loadMonthlyReport = async function() {
   document.getElementById('mr-csv-btn').style.display = 'none';
 
   const [visRes, ipdRes, bedRes, deptRes, billRes, pkRes, labRes, imgRes, tRow, actRes, opdRes] = await Promise.all([
-    supabase.from('visits').select('id,status,opd_id,created_at').eq('tenant_id',tenantId).or('visit_category.is.null,visit_category.neq.lab_only').gte('created_at',start).lte('created_at',end),   /* Session 363 (owner Q8): a walk-in lab patient (visit_category 'lab_only') is not an OPD patient */
-    supabase.from('ipd_admissions').select('id,department_id,status,admitted_at,discharged_at').eq('tenant_id',tenantId).gte('admitted_at',start).lte('admitted_at',end),
+    fetchAllRows(() => supabase.from('visits').select('id,status,opd_id,created_at').eq('tenant_id',tenantId).or('visit_category.is.null,visit_category.neq.lab_only').gte('created_at',start).lte('created_at',end)),   /* Session 363 (owner Q8): a walk-in lab patient (visit_category 'lab_only') is not an OPD patient */
+    fetchAllRows(() => supabase.from('ipd_admissions').select('id,department_id,status,admitted_at,discharged_at').eq('tenant_id',tenantId).gte('admitted_at',start).lte('admitted_at',end)),
     supabase.from('beds').select('id,department_id,status').eq('tenant_id',tenantId),
     supabase.from('departments').select('id,name,ncism_code').eq('tenant_id',tenantId).eq('is_active',true).order('name'),
-    supabase.from('bills').select('id,final_amount,status,bill_type,payer_type,document_status,payment_mode,payment_method,created_at').eq('tenant_id',tenantId).gte('created_at',start).lte('created_at',end),
-    supabase.from('pk_therapy_sessions').select('id,status,therapy_name').eq('tenant_id',tenantId).gte('created_at',start).lte('created_at',end).then(r=>r.error?{data:[]}:r),
-    supabase.from('lab_orders').select('id,priority').eq('tenant_id',tenantId).gte('created_at',start).lte('created_at',end).then(r=>r.error?{data:[]}:r),
-    supabase.from('imaging_orders').select('id,modality').eq('tenant_id',tenantId).gte('created_at',start).lte('created_at',end).then(r=>r.error?{data:[]}:r),
+    fetchAllRows(() => supabase.from('bills').select('id,final_amount,status,bill_type,payer_type,document_status,payment_mode,payment_method,created_at').eq('tenant_id',tenantId).gte('created_at',start).lte('created_at',end)),
+    fetchAllRows(() => supabase.from('pk_therapy_sessions').select('id,status,therapy_name').eq('tenant_id',tenantId).gte('created_at',start).lte('created_at',end)).then(r=>r.error?{data:[]}:r),
+    fetchAllRows(() => supabase.from('lab_orders').select('id,priority').eq('tenant_id',tenantId).gte('created_at',start).lte('created_at',end)).then(r=>r.error?{data:[]}:r),
+    fetchAllRows(() => supabase.from('imaging_orders').select('id,modality').eq('tenant_id',tenantId).gte('created_at',start).lte('created_at',end)).then(r=>r.error?{data:[]}:r),
     supabase.from('tenants').select('ug_intake,opd_daily_target').eq('id',tenantId).single(),
     // Session 344a: returns by RETURN date and money by receipt date (a closed month never changes)
     supabase.rpc('finance_activity', { p_from: `${y}-${String(m).padStart(2, '0')}-01`, p_to: monthEndStr(`${y}-${String(m).padStart(2, '0')}`) }),
@@ -6354,7 +6355,8 @@ async function _count(table,filters=[],dateFilter=false,extra=null){
 async function _countToday(table){return _count(table,[['tenant_id',tenantId]],true);}
 async function _sumToday(table,col){
   try{
-    const{data}=await supabase.from(table).select(col).eq('tenant_id',tenantId).gte('created_at',todayStart).lte('created_at',todayEnd);
+    const{data,error}=await fetchAllRows(()=>supabase.from(table).select(col).eq('tenant_id',tenantId).gte('created_at',todayStart).lte('created_at',todayEnd));
+    if(error) return 0;
     return(data||[]).reduce((s,r)=>s+(Number(r[col])||0),0);
   }catch{return 0;}
 }
@@ -6367,7 +6369,7 @@ async function _netSalesToday(){
   try{
     const d=istDate(new Date().toISOString());
     const[{data:b,error:be},{data:a,error:ae}]=await Promise.all([
-      supabase.from('bills').select('id,final_amount,status,bill_type,payer_type,document_status,payment_mode,payment_method,created_at').eq('tenant_id',tenantId).gte('created_at',todayStart).lte('created_at',todayEnd),
+      fetchAllRows(() => supabase.from('bills').select('id,final_amount,status,bill_type,payer_type,document_status,payment_mode,payment_method,created_at').eq('tenant_id',tenantId).gte('created_at',todayStart).lte('created_at',todayEnd)),
       supabase.rpc('finance_activity',{p_from:d,p_to:d})]);
     if(be||ae) return 0;
     return summarisePeriod(b||[],a||{},d).net;
@@ -7637,8 +7639,8 @@ window.generateSDF = async function() {
   // Session 371B (plan session 370 B1): the OPD total = the SERVER's one NCISM count (ncism_opd_daily); the old "clinical" filter
   // counted nothing (reception never writes 'clinical'). The by-department line stays a count of visits (not tele) -- labelled so.
   const [visitsRes, admRes, staffRes, ncRes] = await Promise.all([
-    supabase.from('visits').select('id,is_teleconsultation,visit_category,opds(ncism_code)').eq('tenant_id',tenantId).or('visit_category.is.null,visit_category.neq.lab_only').gte('created_at',from+'T00:00:00+05:30').lte('created_at',to+'T23:59:59.999+05:30'),
-    supabase.from('ipd_admissions').select('id,departments(ncism_code)').eq('tenant_id',tenantId).gte('admission_date',from).lte('admission_date',to),
+    fetchAllRows(() => supabase.from('visits').select('id,is_teleconsultation,visit_category,opds(ncism_code)').eq('tenant_id',tenantId).or('visit_category.is.null,visit_category.neq.lab_only').gte('created_at',from+'T00:00:00+05:30').lte('created_at',to+'T23:59:59.999+05:30')),
+    fetchAllRows(() => supabase.from('ipd_admissions').select('id,departments(ncism_code)').eq('tenant_id',tenantId).gte('admission_date',from).lte('admission_date',to)),
     supabase.from('profiles').select('id,role').eq('tenant_id',tenantId).eq('is_active',true),
     supabase.rpc('ncism_opd_daily', { p_from: from, p_to: to }),
   ]);
@@ -7675,11 +7677,11 @@ window.generateMonthlyStats = async function() {
   const el = document.getElementById('stat-body');
   el.innerHTML = '<div style="color:var(--text-muted)">Generating…</div>';
   const [v, adm, bills, del, lab, act] = await Promise.all([
-    supabase.from('visits').select('id,is_teleconsultation').eq('tenant_id',tenantId).or('visit_category.is.null,visit_category.neq.lab_only').gte('created_at',from+'T00:00:00+05:30').lte('created_at',to+'T23:59:59.999+05:30'),
-    supabase.from('ipd_admissions').select('id').eq('tenant_id',tenantId).gte('admission_date',from).lte('admission_date',to),
-    supabase.from('bills').select('id,final_amount,status,bill_type,payer_type,document_status,payment_mode,payment_method,created_at').eq('tenant_id',tenantId).gte('created_at',from+'T00:00:00+05:30').lte('created_at',to+'T23:59:59.999+05:30'),
+    fetchAllRows(() => supabase.from('visits').select('id,is_teleconsultation').eq('tenant_id',tenantId).or('visit_category.is.null,visit_category.neq.lab_only').gte('created_at',from+'T00:00:00+05:30').lte('created_at',to+'T23:59:59.999+05:30')),
+    fetchAllRows(() => supabase.from('ipd_admissions').select('id').eq('tenant_id',tenantId).gte('admission_date',from).lte('admission_date',to)),
+    fetchAllRows(() => supabase.from('bills').select('id,final_amount,status,bill_type,payer_type,document_status,payment_mode,payment_method,created_at').eq('tenant_id',tenantId).gte('created_at',from+'T00:00:00+05:30').lte('created_at',to+'T23:59:59.999+05:30')),
     supabase.from('deliveries').select('id').eq('tenant_id',tenantId).is('superseded_by',null).gte('delivery_date',from).lte('delivery_date',to),
-    supabase.from('lab_orders').select('id').eq('tenant_id',tenantId).gte('created_at',from+'T00:00:00+05:30').lte('created_at',to+'T23:59:59.999+05:30'),
+    fetchAllRows(() => supabase.from('lab_orders').select('id').eq('tenant_id',tenantId).gte('created_at',from+'T00:00:00+05:30').lte('created_at',to+'T23:59:59.999+05:30')),
     supabase.rpc('finance_activity', { p_from: from, p_to: to }),            // Session 344a: returns by RETURN date
   ]);
   const opdCount  = (v.data||[]).filter(x=>!x.is_teleconsultation).length;
@@ -7718,10 +7720,10 @@ window.generateNAMSTE = async function() {
   const from = month + '-01', to = monthEndStr(month);   // real month end (not '-31')
   const el = document.getElementById('namste-body');
   el.innerHTML = '<div style="color:var(--text-muted)">Fetching diagnosis data…</div>';
-  const { data, error } = await supabase.from('consultation_notes')
+  const { data, error } = await fetchAllRows(() => supabase.from('consultation_notes')
     .select('diagnosis_namc_code,diagnosis_namc_label')
     .eq('tenant_id',tenantId).gte('created_at',from+'T00:00:00+05:30').lte('created_at',to+'T23:59:59.999+05:30')
-    .not('diagnosis_namc_code','is',null);
+    .not('diagnosis_namc_code','is',null));
   if (error) { el.innerHTML = `<div style="color:#c0392b">${_esc(safeErrorMessage(error, 'Could not load data.'))}</div>`; return; }
   const counts = {};
   (data||[]).forEach(cn => { const k = cn.diagnosis_namc_code; if (!k) return; if (!counts[k]) counts[k]={code:k,label:cn.diagnosis_namc_label||k,count:0}; counts[k].count++; });

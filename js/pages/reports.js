@@ -5,6 +5,7 @@ import { supabase } from '../core/db/supabaseClient.js';
 import { localDateStr } from '../utils/dateUtils.js';
 import { summarisePeriod, dueAmount } from '../modules/billing/billCategory.js';
 import { escapeHtml } from '../utils/validators.js';   // Session 384 (§492): every database text in innerHTML is escaped
+import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
 
 await requireAuth(['lab_tech', 'accountant', 'cashier', 'finance_manager', 'dept_admin', 'super_admin'], 'login.html', { monitoringSafe: true });
 initNavbar();
@@ -68,13 +69,13 @@ async function loadBilling() {
 
   const toEnd = to + 'T23:59:59.999+05:30';   // Session 344a: IST day boundaries (as the returns / receipts of the period)
 
-  const { data: bills, error } = await supabase
+  const { data: bills, error } = await fetchAllRows(() => supabase
     .from('bills')
     .select('id, total_amount, final_amount, returned_amount, patient_due, amount_paid, status, bill_type, payer_type, document_status, payment_mode, payment_method, created_at, patient_id')
     .eq('tenant_id', tenantId)
     .gte('created_at', from + 'T00:00:00+05:30')
     .lte('created_at', toEnd)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false }));
 
   if (error) { console.error(error); return; }
   const rows = bills || [];

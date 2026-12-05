@@ -7,6 +7,7 @@ import { localDateStr, todayLocalStr } from '../utils/dateUtils.js';
 import { notify } from '../components/notify.js';
 import { printDocument } from '../utils/printDocument.js';
 import { exitMoment, exitDateIST } from '../modules/ipd/ipdExit.js';   // Session 381 (§471)
+import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
 
 await requireAuth(['super_admin','dept_admin','doctor','nurse','receptionist']);
 initNavbar();
@@ -78,6 +79,8 @@ window.loadRegister = async function() {
 
   document.getElementById('reg-tbody').innerHTML = '<tr><td colspan="13" style="text-align:center;padding:30px;color:var(--text-muted)">Loading…</td></tr>';
 
+  // D2a (§745): every admission of the period (was .limit(1000): a long period lost the rest without a word)
+  const build = () => {
   let q = supabase.from('ipd_admissions')
     .select(`
       id, admission_date, admitted_at, discharged_at, charges_locked_at, status, disposition,
@@ -103,8 +106,10 @@ window.loadRegister = async function() {
   if (status === 'admitted') q = q.in('status', ['admitted','clinically_discharged']);
   else if (status === 'discharged') q = q.eq('status','discharged').eq('disposition','discharged');
   else if (status) q = q.eq('disposition', status);
+  return q;
+  };
 
-  const { data, error } = await q.limit(1000);
+  const { data, error } = await fetchAllRows(build);
   if (error) {
     document.getElementById('reg-tbody').innerHTML = `<tr><td colspan="13" class="empty" style="color:var(--red)">Error: ${_esc(safeErrorMessage(error, 'Could not load register.'))}</td></tr>`;
     return;

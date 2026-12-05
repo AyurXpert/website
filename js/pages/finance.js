@@ -23,6 +23,7 @@ import { loadLabOutstanding, loadLabWaivers } from '../modules/billing/labPaymen
 import { canSeeLabOutstanding, canWaiveLabBill } from '../utils/staffPowers.js';                  // Session 359 (§293)
 import { loadOpdUnpricedPanel } from '../modules/billing/opdProcedureBilling.js';                 // Session 386d-1 (L9)
 import { loadTreatmentFinance } from '../modules/billing/treatmentAccounts.js';                   // Session 392 T1b (B7, D10 c)
+import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
 
 wireDelegatedEvents();
 
@@ -355,13 +356,13 @@ window.loadAll = async function() {
 
 // ── Bills / Revenue ─────────────────────────────────
 async function loadBills(from, to) {
-  const { data, error } = await supabase
+  const { data, error } = await fetchAllRows(() => supabase
     .from('bills')
     .select('id, created_at, final_amount, total_amount, registration_fee, consultation_fee, on_request_surcharge, patient_due, amount_paid, returned_amount, bill_type, payment_mode, payment_method, payer_type, document_status, document_number, status, cancelled_at, patients(name), recipient_name, insurer_name')
     .eq('tenant_id', tenantId)
     .gte('created_at', from + 'T00:00:00+05:30')
     .lte('created_at', to + 'T23:59:59.999+05:30')
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false }));
   if (error) { _toast(safeErrorMessage(error, 'Could not load bills.'), 'error'); return; }
   _bills = data || [];
   _revPeriod = { from, to };
@@ -514,7 +515,7 @@ function _revenueBuckets(bills) {
 
 // ── Outstanding ─────────────────────────────────────
 async function loadOutstanding() {
-  const { data, error } = await supabase
+  const { data, error } = await fetchAllRows(() => supabase
     .from('bills')
     .select('id, created_at, final_amount, patient_due, amount_paid, returned_amount, bill_type, payer_type, payment_mode, status, document_status, ipd_admission_id, patients(name)')
     .eq('tenant_id', tenantId)
@@ -522,7 +523,7 @@ async function loadOutstanding() {
     // 'pending' kept for legacy rows. A ₹0 bill (free follow-up) owes nothing.
     .in('status', OUTSTANDING_STATUSES)
     .gt('final_amount', 0)
-    .order('created_at', { ascending: true });
+    .order('created_at', { ascending: true }));
   if (error) { _toast(safeErrorMessage(error, 'Could not load outstanding dues.'), 'error'); return; }
   _outstanding = (data || []).filter(b => dueAmount(b) > 0);
   renderOutstanding();
