@@ -1118,8 +1118,12 @@ export async function requireAuth(allowedRoles = [], redirectTo = 'login.html', 
       || (secondaryRole && allowedRoles.includes(secondaryRole))
       || (monitoringSafe && getCurrentHasMonitoringAccess());
     if (!hasAccess) {
-      window.location.replace(getHomePage(getCurrentProfile()));
-      return;
+      // 399d-P (T56): a role whose home IS this page (student / public used to land on admin.html, which refuses them) would reload it
+      // for ever -- go to Account settings instead (open to every signed-in role)
+      const home = getHomePage(getCurrentProfile());
+      window.location.replace(home === currentPage ? 'account-settings.html' : home);
+      // 399d-P (T47, §424): never resolve -- the page's own code (data reads, silent migrations) must not run for a refused account
+      return new Promise(() => {});
     }
   }
 

@@ -46,8 +46,8 @@ export const ROLE_HOME = {
   cashier:         'finance.html',
   finance_manager: 'finance.html',
   therapist:       'therapist.html',
-  student:         'admin.html',
-  public:          'admin.html',
+  student:         'account-settings.html',   // 399d-P (T56, owner 6 Dec 2026): admin.html refused them -> a reload loop; until a student page exists
+  public:          'account-settings.html',
   diet_staff:      'palha-diet.html',
   mrd_staff:       'mrd.html',
   nurse_manager:   'nursing-admin.html',

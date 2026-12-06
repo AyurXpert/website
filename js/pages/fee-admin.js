@@ -863,12 +863,12 @@ window.onCategoryChange = function() {
   // benefits from being linked to "Shalya Tantra OPD" (Session 110's OPD fold-in fix).
   opdWrap.style.display  = (cat === 'opd' || cat === 'procedure') ? 'block' : 'none';
 
+  // 399d-P (T19, owner 6 Dec 2026): "Vary by bed category" is never offered (hidden for the demo; no bill reads it yet -- the wiring is
+  // before the pilot). An existing tiered fee still displays as before.
+  tierWrap.style.display = 'none';
   if (!TIERABLE_CATEGORIES.includes(cat)) {
     document.getElementById('m-tiered').checked = false;
-    tierWrap.style.display = 'none';
     updateTierPreview();
-  } else {
-    tierWrap.style.display = 'block';
   }
 
   const types = CAT_TYPES[cat];

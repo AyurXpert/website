@@ -966,7 +966,7 @@ tr:hover td{background:#fafff8}
       <div class="sec-hd">
         <div>
           <div class="sec-title">ABDM Bridge Configuration</div>
-          <div class="sec-sub">This organisation's HFR Facility Registration, plus the shared platform Bridge's webhook URL and diagnostics.</div>
+          <div class="sec-sub">This organisation's ABDM facility registration (set by AyurXpert) and the recent ABDM callbacks.</div>
         </div>
       </div>
 
@@ -978,62 +978,34 @@ tr:hover td{background:#fafff8}
         </div>
         <div style="padding:14px 20px">
           <div style="font-size:12.5px;color:var(--text-mid);line-height:1.6;margin-bottom:14px">
-            AyurXpert's ABDM Bridge certification (Sandbox ID <code style="background:#f5f5f5;padding:1px 5px;border-radius:3px">SBXID_033899</code>) is shared across every tenant on the platform — you do not need your own ABDM certification. But every hospital using ABDM still needs its own <strong>Health Facility Registry (HFR)</strong> Facility ID, which identifies <strong id="fac-tenant-name">this organisation</strong> specifically on every consent, link, and data-flow call — and that Facility ID must then be registered as a service under AyurXpert's Bridge on ABDM's own systems before ABDM will recognize it. Saving below does both steps in one go. Without this, ABDM calls silently fall back to the platform's default test facility.
+            AyurXpert's ABDM Bridge certification (Sandbox ID <code style="background:#f5f5f5;padding:1px 5px;border-radius:3px">SBXID_033899</code>) is shared across every tenant on the platform — you do not need your own ABDM certification. But every hospital using ABDM still needs its own <strong>Health Facility Registry (HFR)</strong> Facility ID, which identifies <strong id="fac-tenant-name">this organisation</strong> specifically on every consent, link, and data-flow call — and that Facility ID must then be registered as a service under AyurXpert's Bridge on ABDM's own systems before ABDM will recognize it.
             <br><br>
-            Register your facility at <a href="https://facility.abdm.gov.in" target="_blank" rel="noopener">facility.abdm.gov.in</a> using your hospital's own PAN/license details, then enter the Facility ID you receive below. (You don't need to wait for full validation — "Submitted" status is enough to function.)
+            <strong>The Facility ID is set by AyurXpert</strong> (it is registered and changed only by the platform). Register your facility at <a href="https://facility.abdm.gov.in" target="_blank" rel="noopener">facility.abdm.gov.in</a> using your hospital's own PAN/license details, then send the Facility ID you receive to AyurXpert support.
           </div>
           <div id="fac-reg-status" style="font-size:13px;margin-bottom:12px">Loading…</div>
           <div style="display:grid;gap:12px;max-width:440px">
             <div>
               <label style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px">HFR Facility ID <span style="color:#dc2626">*</span></label>
-              <input id="fac-hfr-id" type="text" placeholder="e.g. IN + 10 digits (this hospital's own HFR ID)" style="width:100%;height:38px;border:1.5px solid var(--border);border-radius:8px;padding:0 12px;font-size:14px;font-family:'DM Sans',sans-serif"/>
+              <input id="fac-hfr-id" type="text" readonly aria-readonly="true" placeholder="e.g. IN + 10 digits (this hospital's own HFR ID)" style="width:100%;height:38px;border:1.5px solid var(--border);border-radius:8px;padding:0 12px;font-size:14px;font-family:'DM Sans',sans-serif"/>
             </div>
             <div>
               <label style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px">HIU ID <span style="font-weight:400;text-transform:none">(optional — only if different from the Facility ID above)</span></label>
-              <input id="fac-hiu-id" type="text" placeholder="Leave blank to use the Facility ID" style="width:100%;height:38px;border:1.5px solid var(--border);border-radius:8px;padding:0 12px;font-size:14px;font-family:'DM Sans',sans-serif"/>
+              <input id="fac-hiu-id" type="text" readonly aria-readonly="true" placeholder="Leave blank to use the Facility ID" style="width:100%;height:38px;border:1.5px solid var(--border);border-radius:8px;padding:0 12px;font-size:14px;font-family:'DM Sans',sans-serif"/>
             </div>
             <div>
               <label style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px">Display Name on ABHA App <span style="font-weight:400;text-transform:none">(optional — max 15 characters, shown to patients when they search for this facility)</span></label>
-              <input id="fac-hip-name" type="text" maxlength="15" placeholder="e.g. Srishti Ayurveda" style="width:100%;height:38px;border:1.5px solid var(--border);border-radius:8px;padding:0 12px;font-size:14px;font-family:'DM Sans',sans-serif"/>
+              <input id="fac-hip-name" type="text" readonly aria-readonly="true" maxlength="15" placeholder="e.g. Srishti Ayurveda" style="width:100%;height:38px;border:1.5px solid var(--border);border-radius:8px;padding:0 12px;font-size:14px;font-family:'DM Sans',sans-serif"/>
             </div>
             <div>
-              <button id="fac-reg-save-btn" class="btn-primary btn-sm" data-onclick="saveFacilityRegistration" style="height:44px">Save &amp; Register with ABDM</button>
-              <button id="fac-reg-deactivate-btn" class="btn-outline btn-sm" data-onclick="deactivateFacilityRegistration" style="height:44px;color:#c0392b;border-color:#e0b0b0;display:none;margin-left:8px">🚫 Deactivate</button>
-              <span id="fac-reg-readonly-note" style="display:none;font-size:11.5px;color:var(--text-muted);margin-left:8px">Only a Super Admin can update this.</span>
+              <!-- 399d-P (T3, owner 6 Dec 2026: the HFR ID is owned by the platform): no Save & Register, no Deactivate on this page -->
+              <span id="fac-reg-readonly-note" style="font-size:12px;color:var(--text-muted)">Set by AyurXpert — contact support to change.</span>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Bridge URL panel -->
-      <div class="cc" style="margin-bottom:16px">
-        <div class="cc-hd">
-          <span class="cc-title">Bridge Webhook URL (§3.2.4)</span>
-          <button class="btn-outline btn-sm" data-onclick="checkBridgeUrl">Check Current URL</button>
-        </div>
-        <div style="padding:14px 20px">
-          <div id="bridge-url-status" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">Click "Check Current URL" to fetch the URL registered in ABDM sandbox.</div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <input id="bridge-url-input" type="text" style="flex:1;min-width:280px;height:36px;border:1.5px solid var(--border);border-radius:6px;padding:0 12px;font-size:13px;font-family:'DM Sans',sans-serif"
-              placeholder="https://xvlvifiebafvgzlixdee.supabase.co/functions/v1/abdm-webhook"/>
-            <button class="btn-primary btn-sm" data-onclick="updateBridgeUrl" style="height:44px;white-space:nowrap">Update URL</button>
-          </div>
-          <div style="font-size:11px;color:var(--text-muted);margin-top:6px">
-            Expected: <code style="background:#f5f5f5;padding:2px 5px;border-radius:3px;font-size:11px">https://xvlvifiebafvgzlixdee.supabase.co/functions/v1/abdm-webhook</code>
-          </div>
-        </div>
-      </div>
-
-      <!-- Bridge services panel -->
-      <div class="cc" style="margin-bottom:16px">
-        <div class="cc-hd">
-          <span class="cc-title">Bridge Services (§3.2.7)</span>
-          <button class="btn-outline btn-sm" data-onclick="checkBridgeServices">Fetch Services</button>
-        </div>
-        <div id="bridge-services-body" style="padding:14px 20px;font-size:13px;color:var(--text-muted)">
-          Lists all service IDs (facilities) linked to the bridge SBXID_033899. Click "Fetch Services".
-        </div>
-      </div>
+      <!-- 399d-P (T62, owner 6 Dec 2026): the Bridge Webhook URL and Bridge Services cards are platform-only (abdm-auth refuses an
+           organisation's staff, and every press writes an abdm_audit_logs row) -- removed from this page -->
 
       <!-- abdm_callbacks recent log -->
       <div class="cc" style="margin-bottom:16px">
@@ -1042,51 +1014,11 @@ tr:hover td{background:#fafff8}
           <button class="btn-outline btn-sm" data-onclick="loadAbdmCallbacks">Refresh</button>
         </div>
         <div id="abdm-callbacks-body" style="padding:14px 20px;font-size:13px;color:var(--text-muted)">
-          Shows last 20 callbacks received by the webhook. If empty after scanning, the bridge URL is wrong.
+          Shows the last 20 ABDM callbacks received. No callbacks received yet? If you scanned a QR and nothing shows here, contact AyurXpert support.
         </div>
       </div>
 
-      <!-- Session 175: Test Discover Match — a live demo gap surfaced this. A demographic-
-           only registration (name/DOB/gender/phone, no ABHA) can only ever become visible
-           on ABDM's side once the PATIENT searches for this facility from their own PHR
-           app — nothing shows up in our own UI automatically. This tool runs the exact
-           same matching logic the real ABDM "discover" callback uses, directly, so it can
-           be demonstrated on demand instead of waiting on a real PHR-app round trip. -->
-      <div class="cc">
-        <div class="cc-hd">
-          <span class="cc-title">🔍 Test Demographic Discovery Match</span>
-        </div>
-        <div style="padding:14px 20px">
-          <div style="font-size:12.5px;color:var(--text-mid);line-height:1.6;margin-bottom:14px">
-            Simulates what ABDM's real "discover" callback does when a patient searches for this facility from their PHR app using name/DOB/gender/mobile — no ABHA required. Runs the exact same matching code that runs in production; a match here is a match there. No ABDM call is made — this only reads your own local patient/care-context data.
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:520px">
-            <div>
-              <label style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px">Name <span style="color:#dc2626">*</span></label>
-              <input id="disco-name" type="text" placeholder="e.g. Vipul Singh" style="width:100%;height:38px;border:1.5px solid var(--border);border-radius:8px;padding:0 12px;font-size:14px;font-family:'DM Sans',sans-serif"/>
-            </div>
-            <div>
-              <label style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px">Mobile <span style="color:#dc2626">*</span></label>
-              <input id="disco-mobile" type="text" placeholder="10-digit number" style="width:100%;height:38px;border:1.5px solid var(--border);border-radius:8px;padding:0 12px;font-size:14px;font-family:'DM Sans',sans-serif"/>
-            </div>
-            <div>
-              <label style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px">Date of Birth</label>
-              <input id="disco-dob" type="date" style="width:100%;height:38px;border:1.5px solid var(--border);border-radius:8px;padding:0 12px;font-size:14px;font-family:'DM Sans',sans-serif"/>
-            </div>
-            <div>
-              <label style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px">Gender</label>
-              <select id="disco-gender" style="width:100%;height:38px;border:1.5px solid var(--border);border-radius:8px;padding:0 12px;font-size:14px;font-family:'DM Sans',sans-serif">
-                <option value="">— Unspecified —</option>
-                <option value="M">Male</option>
-                <option value="F">Female</option>
-                <option value="O">Other</option>
-              </select>
-            </div>
-          </div>
-          <button id="disco-test-btn" class="btn-primary btn-sm" data-onclick="testDiscoverMatch" style="height:40px;margin-top:14px">Test Match</button>
-          <div id="disco-result" style="margin-top:14px"></div>
-        </div>
-      </div>
+      <!-- 399d-P (T53, owner 6 Dec 2026): the Test Demographic Discovery Match card is platform-only -- removed from this page -->
     </div>
 
     <!-- ── SECTION: ORGANISATION PROFILE (Session 183) ── -->

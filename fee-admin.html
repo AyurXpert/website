@@ -191,6 +191,7 @@ tr:hover td{background:rgba(232,245,238,.4)}
   border:1.5px solid var(--blue-border);border-radius:8px;font-family:'DM Sans',sans-serif;
   font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;transition:all .15s;margin-left:8px
 }
+.btn-bedpricing[hidden]{display:none}
 .btn-bedpricing:hover{background:var(--blue);color:var(--white);border-color:var(--blue)}
 
 /* ── Tiered pricing display (Session 109) ── */
@@ -328,7 +329,8 @@ tr:hover td{background:rgba(232,245,238,.4)}
     <button class="btn-quicksetup" id="btn-quicksetup" data-onclick="openQuickSetup" title="Add the usual fees for this type of organisation in one go (you choose which)">
       ⚡ Quick Setup
     </button>
-    <button class="btn-bedpricing" id="btn-bedpricing" data-onclick="openBedMultipliers" title="Set how much each bed category costs compared with the General Ward price">
+    <!-- 399d-P (T19, owner 6 Dec 2026): hidden for the demo -- no bill reads bed-category pricing yet (wiring = before the pilot) -->
+    <button class="btn-bedpricing" id="btn-bedpricing" hidden data-onclick="openBedMultipliers" title="Set how much each bed category costs compared with the General Ward price">
       🛏️ Bed Category Pricing
     </button>
   </div>

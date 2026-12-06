@@ -8,7 +8,7 @@ import { logAudit }   from '../core/auditLogger.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { isNCISMType, NCISM_DEPTS, CLINICAL_CODES, UG_BED_RATIOS, ncismRequiredBeds, PK_THERAPY_ROOM_COUNT } from '../config/ncism.js';
-import { SUPABASE_URL, SESSION_KEYS } from '../config/constants.js';
+import { SESSION_KEYS } from '../config/constants.js';
 import { DESIGS, DESIG_MAP, DESIG_CATS, isPowerfulPosition } from '../config/designations.js';
 import { RELIEVE_REASON_TYPES, canActOnStaff, relievedLabel, callStaffStatus } from '../utils/staffActions.js';   // Session 351 (TODO §233)
 import { designationRoleProblem, DESIG_REQUIRED_ROLE } from '../utils/staffPowers.js';   // Session 359 (TODO §293 rule 3)
@@ -195,8 +195,10 @@ function _showSection(target, sub) {
 // SECTION 1 — STATISTICS
 // ────────────────────────────────────────────────
 window.loadStats = async function() {
+  // 399d-P (T24, owner 6 Dec 2026): "Patients seen today" = the ONE NCISM OPD count (ncism_opd_daily, §394 "Seen"), not visit rows
+  // (T23): a failed read is null and shows "—" + "could not load", never 0
   const [patients, revenue, beds, pending, staff, depts, tenantRow] = await Promise.all([
-    _countToday('visits'),
+    _ncismOpdTotal(istDate(new Date().toISOString()), istDate(new Date().toISOString())),
     _netSalesToday(),                                   // Session 344a: gross - returns completed today
     _count('beds',[['tenant_id',tenantId],['status','occupied']]),
     _count('profiles',[['tenant_id',tenantId],['status','pending_approval']]),
@@ -205,14 +207,15 @@ window.loadStats = async function() {
     supabase.from('tenants').select('ug_intake,opd_daily_target,type').eq('id',tenantId).single(),
   ]);
 
-  const tenant    = tenantRow?.data;
+  const tenant    = tenantRow?.error ? null : tenantRow?.data;
   const ugIntake  = tenant?.ug_intake  || 0;
   const dailyTgt  = tenant?.opd_daily_target || (ugIntake * 2) || 0;
   const isCollege = isNCISMType(tenant?.type);
 
+  const NO_LOAD = 'could not load';
   document.getElementById('stats6').innerHTML = [
-    {ico:'🏥',cls:'g',   num:patients,       lbl:'Patients Today',    sub:'OPD visits'},
-    {ico:'₹', cls:'gold',num:_fmt(revenue),  lbl:'Revenue Today',     sub:'net sales (gross − returns)'},
+    {ico:'🏥',cls:'g',   num:patients,       lbl:'Patients seen today (NCISM)', sub:'OPD patients seen — the NCISM count'},
+    {ico:'₹', cls:'gold',num:revenue===null?null:_fmt(revenue),  lbl:'Revenue Today',     sub:'net sales (gross − returns)'},
     {ico:'🛏️',cls:'b',   num:beds,           lbl:'Beds Occupied',     sub:'currently'},
     {ico:'⏳',cls:'r',   num:pending,        lbl:'Pending Approvals', sub:'staff awaiting'},
     {ico:'👥',cls:'p',   num:staff,          lbl:'Active Staff',      sub:'total onboarded'},
@@ -221,12 +224,15 @@ window.loadStats = async function() {
     <div class="sc-ico ${c.cls}">${c.ico}</div>
     <div class="sc-num">${c.num??'—'}</div>
     <div class="sc-lbl">${c.lbl}</div>
-    <div class="sc-sub">${c.sub}</div>
+    <div class="sc-sub"${c.num==null?' data-load-failed="1"':''}>${c.num==null?NO_LOAD:c.sub}</div>
   </div>`).join('');
 
   // ── NCISM OPD attendance compliance banner ──────────────────────────────────
   const banner = document.getElementById('opd-compliance-banner');
-  if (isCollege && dailyTgt > 0) {
+  if (isCollege && dailyTgt > 0 && patients === null) {
+    banner.innerHTML = `<div class="opd-alert amber"><div class="opd-alert-icon">⚠️</div><div class="opd-alert-body">
+      <div class="opd-alert-title">NCISM OPD Attendance — Today</div><div>The NCISM OPD count could not be loaded — no figure is shown.</div></div></div>`;
+  } else if (isCollege && dailyTgt > 0) {
     const pct     = Math.min(Math.round((patients / dailyTgt) * 100), 100);
     const cls     = pct >= 80 ? 'green' : pct >= 50 ? 'amber' : 'red';
     const icon    = pct >= 80 ? '✅' : pct >= 50 ? '⚠️' : '🚨';
@@ -342,16 +348,29 @@ window.loadAccounts = async function() {
   const [billsMonth, allPending, actRes] = await Promise.all([
     fetchAllRows(() => supabase.from('bills').select('id,final_amount,status,payer_type,bill_type,document_status,payment_mode,payment_method,created_at')
       .eq('tenant_id',tenantId).gte('created_at',monthStart).lte('created_at',todayEnd)),
-    supabase.from('bills')
+    // 399d-P (T17): EVERY outstanding bill (the KPIs used the newest 100 only, so the oldest overdue dropped out); the list shows 100
+    fetchAllRows(() => supabase.from('bills')
       .select('id,final_amount,patient_due,amount_paid,returned_amount,created_at,bill_type,payer_type,tpa_name,insurance_provider,insurance_approved_amount,insurance_claim_status,pre_auth_status,status,patients(name)')
       .eq('tenant_id',tenantId)
       // Session 295 -- reception writes 'unpaid'; a ₹0 bill owes nothing.
       .in('status',OUTSTANDING_STATUSES).gt('final_amount',0)
-      .order('created_at',{ascending:false})
-      .limit(100),
+      .order('created_at',{ascending:false})),
     supabase.rpc('finance_activity', { p_from: istMonthStr() + '-01', p_to: today }),
   ]);
-  if (actRes.error) _toast(safeErrorMessage(actRes.error, 'Could not load the returns and receipts — totals may be incomplete.'), true);
+  // 399d-P (T17 / T23): a failed read never shows ₹0 or "all collected" -- the tiles show "—" and the reason
+  const LOAD_FAIL = 'Could not load the bills — the figures are not shown.';
+  if (billsMonth.error || allPending.error || actRes.error) {
+    const acGrid = document.getElementById('accounts-stats');
+    if (acGrid) acGrid.innerHTML = ['Revenue Today','This Month','Self-Pay Pending','Insurance Claims','Outstanding >30d']
+      .map(l => `<div class="sc"><div class="sc-num">—</div><div class="sc-lbl">${l}</div><div class="sc-sub" data-load-failed="1">could not load</div></div>`).join('');
+    const bk = document.getElementById('accounts-breakdown');
+    if (bk) bk.replaceChildren(Object.assign(document.createElement('div'), { className: 'empty', textContent: LOAD_FAIL }));
+    const badge = document.getElementById('pending-bills-badge'); if (badge) badge.style.display = 'none';
+    const w = document.getElementById('pending-bills-body');
+    if (w) w.replaceChildren(Object.assign(document.createElement('div'), { className: 'empty', textContent: LOAD_FAIL }));
+    _toast(safeErrorMessage(billsMonth.error || allPending.error || actRes.error, LOAD_FAIL), true);
+    return;
+  }
   const monthList = billsMonth.data || [];
   const activity  = actRes.data || { returns: [], receipts: [], legacy_collected: {} };
   const pendList  = (allPending.data || []).filter(b => dueAmount(b) > 0);
@@ -445,7 +464,12 @@ window.loadAccounts = async function() {
     return d>30?'color:var(--red);font-weight:600':d>7?'color:var(--gold)':'';
   };
 
-  wrap.innerHTML=`<div class="tw" style="overflow-x:auto"><table>
+  // 399d-P (T17): the KPIs above use every outstanding bill; the list shows the newest 100 and says so
+  const LIST_MAX = 100;
+  const shown = pendList.slice(0, LIST_MAX);
+  const moreNote = pendList.length > LIST_MAX
+    ? `<div style="font-size:12px;color:var(--text-muted);padding:8px 14px" data-list-note="1">Showing ${LIST_MAX} of ${pendList.length} outstanding bills (the newest first) — open Finance for all.</div>` : '';
+  wrap.innerHTML=moreNote+`<div class="tw" style="overflow-x:auto"><table>
     <thead><tr>
       <th>Patient</th><th>Type</th><th>Payer</th>
       <th style="text-align:right">Bill ₹</th>
@@ -453,7 +477,7 @@ window.loadAccounts = async function() {
       <th style="text-align:right">Patient Due</th>
       <th>Days</th><th>Claim Status</th>
     </tr></thead>
-    <tbody>${pendList.map(b=>`<tr>
+    <tbody>${shown.map(b=>`<tr>
       <td><strong>${_esc(b.patients?.name||'—')}</strong></td>
       <td><span class="chip ${billCategory(b.bill_type)==='ipd'?'p':'b'}">${BILL_CATEGORY_LABEL[billCategory(b.bill_type)]}</span></td>
       <td>${_payerChip(b)}</td>
@@ -518,7 +542,23 @@ const APPROVAL_ACTION_LABELS = {
   credit_note:             'Credit note',
   gst_scheme_change:       'Registration type (regular / composition)',   // Session 345f
   composition_tax_base:    'Composition tax base',
+  // 399d-P (T16 / T61): requests listed here but decided on their own screens (decide_approval refuses them)
+  treatment_refund:        'Treatment refund',
+  ipd_charge_add:          'Add an IPD charge (after the lock)',
+  ipd_charge_cancel:       'Cancel an IPD charge (after the lock)',
+  procedure_add:           'Add a procedure to the fee list',
 };
+
+// 399d-P (T16, Super Admin inventory 6 Dec 2026): these requests are decided ONLY on their own screens -- decide_approval()
+// refuses all four (sql/session396t1b2: the same targets as its refusal messages), so this list never offers Approve / Reject
+// for them and never counts them in the ⚖️ Approvals badges. The server decides; this is the pointer only.
+const DECIDED_ELSEWHERE = {
+  treatment_refund:  'Decide it in Finance → Treatment refunds',
+  ipd_charge_add:    'Decide it in IPD → the admission (💰 Generate Bill)',
+  ipd_charge_cancel: 'Decide it in IPD → the admission (💰 Generate Bill)',
+  procedure_add:     'Decide it in Fee Structure → Procedures → Requests to add (Fee committee)',
+};
+const _decidedElsewhere = actionType => Object.prototype.hasOwnProperty.call(DECIDED_ELSEWHERE, actionType);
 
 const NURSING_CYCLE_LABELS = { weekly: 'Weekly (7 days)', fortnightly: 'Fortnightly (14 days)', monthly: 'Monthly (30 days)' };
 const PK_CYCLE_LABELS = { weekly: 'Weekly (7 days)', fortnightly: 'Fortnightly (14 days)', monthly: 'Monthly (4-week month)' };
@@ -563,6 +603,11 @@ function _approvalSummary(row){
     case 'gst_scheme_change':    return `${_esc(p.old?.scheme || 'not recorded')} → ${_esc(p.scheme || '—')} from ${_esc(p.effective_from || '—')}`
                                    + (p.reference ? ` (reference ${_esc(p.reference)})` : '');
     case 'composition_tax_base': return `composition tax base: ${_esc(String(p.old || 'unconfirmed').replace(/_/g, ' '))} → ${_esc(String(p.base || '—').replace(/_/g, ' '))} from ${_esc(p.effective_from || '—')}`;
+    // 399d-P (T61): the payloads of request_treatment_refund / request_ipd_charge_add / _cancel / request_procedure_name
+    case 'treatment_refund':     return `₹${_esc(Number(p.amount || 0).toFixed(2))} to the patient`;
+    case 'ipd_charge_add':       return `${_esc(p.description || '—')} — ${_esc(String(p.quantity ?? 1))} × ₹${_esc(Number(p.unit_price || 0).toFixed(2))}`;
+    case 'ipd_charge_cancel':    return `${_esc(p.description || '—')} — ₹${_esc(Number(p.amount || 0).toFixed(2))}`;
+    case 'procedure_add':        return `${_esc(p.name || '—')}${p.group ? ' (' + _esc(p.group) + ')' : ''}`;
     default: return '—';
   }
 }
@@ -577,13 +622,14 @@ async function _approvalDecideMap(ids){
   if (error || !Array.isArray(data)) return null;
   return new Map(data.map(c => [c.id, c]));
 }
-function _canDecideHere(c){ return !!(c && c.can_decide && c.decided_on === 'approvals'); }
+// 399d-P (T16): approval_decide_check answers can_decide for the four types decide_approval refuses -- never here
+function _canDecideHere(c){ return !!(c && c.can_decide && c.decided_on === 'approvals' && !_decidedElsewhere(c.action_type)); }
 
 // Badge-only count: the pending requests THIS viewer may decide on this screen (the server's answer).
 async function _computePendingApprovalsCount(){
   const m = await _approvalDecideMap(null);
   if (!m) return 0;
-  return [...m.values()].filter(_canDecideHere).length;
+  return [...m.values()].filter(_canDecideHere).length;   // 399d-P (T16): _canDecideHere leaves out the types decided elsewhere
 }
 
 // Session 219 — real gap found live: a genuine pending_approvals request (e.g. pk_shift_times)
@@ -626,7 +672,8 @@ window.loadPendingDecisions = async function(){
   // Badge = requests actually actionable by THIS viewer (the server's answer, TODO §144), not the raw pending count.
   const pendingIds = (data||[]).filter(r=>r.status==='pending').map(r=>r.id);
   const decide = pendingIds.length ? await _approvalDecideMap(pendingIds) : new Map();
-  _setBadge('hr-tab-decisions-badge', decide ? [...decide.values()].filter(_canDecideHere).length : 0);
+  const typeOf = new Map((data||[]).map(r => [r.id, r.action_type]));
+  _setBadge('hr-tab-decisions-badge', decide ? [...decide.values()].filter(c => _canDecideHere(c) && !_decidedElsewhere(typeOf.get(c.id))).length : 0);
 
   if (!data || !data.length) { wrap.innerHTML = '<div class="empty"><div class="empty-ico">✅</div><div class="empty-ttl">No approval requests yet</div></div>'; return; }
 
@@ -639,11 +686,13 @@ window.loadPendingDecisions = async function(){
   wrap.innerHTML = data.map(row => {
     const requesterDesig = row.requester?.designation;
     const chk = decide ? decide.get(row.id) : null;
-    const iCanDecide = _canDecideHere(chk);
+    const elsewhere = _decidedElsewhere(row.action_type);   // 399d-P (T16): the row's own type too, whatever the server's answer says
+    const iCanDecide = _canDecideHere(chk) && !elsewhere;
     // a pending row with no button says why (the server's reason); a pharmacy return points to where it is decided
     // Session 345b: an item-tax change is decided in its own table above (old -> new per medicine, reason required to reject)
     const itemTax = row.action_type === 'item_tax_change' || TAX_APPROVAL_TYPES.includes(row.action_type);   // Session 345c2a: + the 2 tax settings types
-    const whyNot = row.status !== 'pending' ? '' : (itemTax && iCanDecide)
+    const whyNot = row.status !== 'pending' ? '' : elsewhere ? DECIDED_ELSEWHERE[row.action_type]
+      : (itemTax && iCanDecide)
       ? (row.action_type === 'item_tax_change' ? 'Decide it in “Medicine tax changes” above (old → new table)' : 'Decide it in “Tax settings waiting for approval” above (old → new table)')
       : iCanDecide ? ''
       : row.action_type === 'pharmacy_return'
@@ -2079,7 +2128,7 @@ async function _renderNcismStaffing() {
 // banner (Recruited/Extra) correctly excludes them once Terminate started being used for real.
 // Filtering here makes "Total Staff" mean "currently employed" (what Terminate is actually for),
 // so Total = Recruited + Extra + outside-tracking holds again instead of silently drifting.
-const totalOrgStaff = await _count('profiles',[['tenant_id',tenantId],['is_active',true]]);
+const totalOrgStaff = (await _count('profiles',[['tenant_id',tenantId],['is_active',true]])) ?? '—';   // 399d-P (T23): a failed read shows —
   // Session 161: enableDeputeAction:true is safe here (and on the other HR-section summary
   // banner) because both only ever render after loadHR() has already populated
   // _deptSelOptsHtml -- both are HR sub-tabs, reached via _hrSub(), which loadHR() always runs
@@ -2792,7 +2841,7 @@ async function _renderStaffingPlan() {
 // banner (Recruited/Extra) correctly excludes them once Terminate started being used for real.
 // Filtering here makes "Total Staff" mean "currently employed" (what Terminate is actually for),
 // so Total = Recruited + Extra + outside-tracking holds again instead of silently drifting.
-const totalOrgStaff = await _count('profiles',[['tenant_id',tenantId],['is_active',true]]);
+const totalOrgStaff = (await _count('profiles',[['tenant_id',tenantId],['is_active',true]])) ?? '—';   // 399d-P (T23): a failed read shows —
   // Session 161: enableDeputeAction:true is safe here (and on the other HR-section summary
   // banner) because both only ever render after loadHR() has already populated
   // _deptSelOptsHtml -- both are HR sub-tabs, reached via _hrSub(), which loadHR() always runs
@@ -6015,21 +6064,35 @@ window.loadMonthlyReport = async function() {
   body.innerHTML = '<div class="empty"><div class="empty-ico">⏳</div><div class="empty-ttl">Generating report…</div></div>';
   document.getElementById('mr-csv-btn').style.display = 'none';
 
-  const [visRes, ipdRes, bedRes, deptRes, billRes, pkRes, labRes, imgRes, tRow, actRes, opdRes] = await Promise.all([
+  const [visRes, ipdRes, bedRes, deptRes, billRes, pkRes, labRes, imgRes, tRow, actRes, opdRes, ncismTotal] = await Promise.all([
     fetchAllRows(() => supabase.from('visits').select('id,status,opd_id,created_at').eq('tenant_id',tenantId).or('visit_category.is.null,visit_category.neq.lab_only').gte('created_at',start).lte('created_at',end)),   /* Session 363 (owner Q8): a walk-in lab patient (visit_category 'lab_only') is not an OPD patient */
     fetchAllRows(() => supabase.from('ipd_admissions').select('id,department_id,status,admitted_at,discharged_at').eq('tenant_id',tenantId).gte('admitted_at',start).lte('admitted_at',end)),
     supabase.from('beds').select('id,department_id,status').eq('tenant_id',tenantId),
     supabase.from('departments').select('id,name,ncism_code').eq('tenant_id',tenantId).eq('is_active',true).order('name'),
     fetchAllRows(() => supabase.from('bills').select('id,final_amount,status,bill_type,payer_type,document_status,payment_mode,payment_method,created_at').eq('tenant_id',tenantId).gte('created_at',start).lte('created_at',end)),
-    fetchAllRows(() => supabase.from('pk_therapy_sessions').select('id,status,therapy_name').eq('tenant_id',tenantId).gte('created_at',start).lte('created_at',end)).then(r=>r.error?{data:[]}:r),
-    fetchAllRows(() => supabase.from('lab_orders').select('id,priority').eq('tenant_id',tenantId).gte('created_at',start).lte('created_at',end)).then(r=>r.error?{data:[]}:r),
-    fetchAllRows(() => supabase.from('imaging_orders').select('id,modality').eq('tenant_id',tenantId).gte('created_at',start).lte('created_at',end)).then(r=>r.error?{data:[]}:r),
-    supabase.from('tenants').select('ug_intake,opd_daily_target').eq('id',tenantId).single(),
+    fetchAllRows(() => supabase.from('pk_therapy_sessions').select('id,status,therapy_name').eq('tenant_id',tenantId).gte('created_at',start).lte('created_at',end)),   /* 399d-P (owner 6 Dec): an error stops the report (T23), never 0 */
+    fetchAllRows(() => supabase.from('lab_orders').select('id,priority').eq('tenant_id',tenantId).gte('created_at',start).lte('created_at',end)),
+    fetchAllRows(() => supabase.from('imaging_orders').select('id,modality').eq('tenant_id',tenantId).gte('created_at',start).lte('created_at',end)),
+    supabase.from('tenants').select('name,ug_intake,opd_daily_target').eq('id',tenantId).single(),   /* 399d-P (T25): + name for the header */
     // Session 344a: returns by RETURN date and money by receipt date (a closed month never changes)
     supabase.rpc('finance_activity', { p_from: `${y}-${String(m).padStart(2, '0')}-01`, p_to: monthEndStr(`${y}-${String(m).padStart(2, '0')}`) }),
     // Session 399a (V-1): every OPD of the organisation (a past month may name one switched off since) -- a visit carries its OPD, not a department
     supabase.from('opds').select('id,ncism_code').eq('tenant_id',tenantId),
+    // 399d-P (T24): the month's OPD total = the ONE NCISM count (ncism_opd_daily), as the SDF
+    _ncismOpdTotal(`${y}-${String(m).padStart(2, '0')}-01`, monthEndStr(`${y}-${String(m).padStart(2, '0')}`)),
   ]);
+
+  // 399d-P (T23): a failed read stops the report -- no partial report with 0 / ₹0 figures, no Export
+  const failed = [['visits', visRes], ['admissions', ipdRes], ['beds', bedRes], ['departments', deptRes], ['bills', billRes],
+    ['the organisation', tRow], ['returns and receipts', actRes], ['OPDs', opdRes],
+    ['Panchakarma sessions', pkRes], ['lab orders', labRes], ['imaging orders', imgRes]].filter(([, r]) => r?.error);
+  if (failed.length || ncismTotal === null) {
+    _mrData = null;
+    const why = failed.length ? failed.map(([n, r]) => `${n} (${safeErrorMessage(r.error, 'could not load')})`).join(', ') : 'the NCISM OPD count (could not load)';
+    body.replaceChildren(Object.assign(document.createElement('div'), { className: 'empty', textContent: `The report could not be generated: ${why}. No figure is shown — try again.` }));
+    body.firstChild.setAttribute('data-report-failed', '1');
+    return;
+  }
 
   const visits  = visRes.data  || [];
   const ipds    = ipdRes.data  || [];
@@ -6089,14 +6152,16 @@ window.loadMonthlyReport = async function() {
   const finM = summarisePeriod(bills, actRes.data || { returns: [], receipts: [], legacy_collected: {} });
   const totalBilled = finM.gross, totalReturns = finM.returns, totalNet = finM.net, totalCollected = finM.collected;
 
-  // Summary
-  const totalOPD = visits.length;
+  // Summary -- 399d-P (T24): the NCISM count (patients seen), not visit rows; the department lines below stay visit rows, labelled so
+  const totalOPD = ncismTotal;
+  const totalVisits = visits.length;
   const avgOPD = workingDays > 0 ? (totalOPD / workingDays).toFixed(1) : 0;
   const pkCompleted = pk.filter(s => s.status === 'completed').length;
   const labUrgent = labs.filter(l => l.priority === 'urgent').length;
   const imgTotal = imgs.length;
 
-  _mrData = { monthLabel, y, m, totalOPD, avgOPD, dailyTgt, workingDays, totalBeds, occPct,
+  const orgName = (tenant?.name || '').trim();   // 399d-P (T25): the name, never the organisation's ID
+  _mrData = { monthLabel, y, m, orgName, totalOPD, totalVisits, avgOPD, dailyTgt, workingDays, totalBeds, occPct,
     ipds, depts, opdByDept, opdOther, ipdByDept, bills, pkCompleted, labs, imgs, labUrgent, imgTotal,
     totalBilled, totalReturns, totalNet, totalCollected };
 
@@ -6107,14 +6172,14 @@ window.loadMonthlyReport = async function() {
   <div style="background:var(--green-deep);color:#fff;border-radius:var(--radius);padding:16px 22px;margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
     <div>
       <div style="font-family:'Cormorant Garamond',serif;font-size:20px;font-weight:600">NCISM Monthly Report — ${monthLabel}</div>
-      <div style="font-size:12px;opacity:.7;margin-top:2px">${workingDays} working days · ${daysInMonth}-day month · Tenant: ${_esc(tenant?.name||tenantId)}</div>
+      <div style="font-size:12px;opacity:.7;margin-top:2px">${workingDays} working days · ${daysInMonth}-day month${orgName ? ' · Organisation: ' + _esc(orgName) : ''}</div>
     </div>
     <div style="font-size:11px;opacity:.6">Generated ${new Date().toLocaleString('en-IN')}</div>
   </div>
 
   <!-- Summary cards -->
   <div class="stats6" style="margin-bottom:20px">
-    <div class="sc"><div class="sc-ico g">🏥</div><div class="sc-num" style="color:${oppctCls}">${totalOPD}</div><div class="sc-lbl">OPD Visits</div><div class="sc-sub">Avg ${avgOPD}/day (target ${dailyTgt})</div></div>
+    <div class="sc"><div class="sc-ico g">🏥</div><div class="sc-num" style="color:${oppctCls}">${totalOPD}</div><div class="sc-lbl">OPD patients seen (NCISM)</div><div class="sc-sub">Avg ${avgOPD}/day (target ${dailyTgt})</div></div>
     <div class="sc"><div class="sc-ico b">🛏️</div><div class="sc-num">${ipds.length}</div><div class="sc-lbl">IPD Admissions</div><div class="sc-sub">this month</div></div>
     <div class="sc"><div class="sc-ico p">📊</div><div class="sc-num" style="color:${occ30Cls}">${occPct}%</div><div class="sc-lbl">Bed Occupancy</div><div class="sc-sub">${occupiedBeds}/${totalBeds} beds (current)</div></div>
     <div class="sc"><div class="sc-ico gold">🌿</div><div class="sc-num">${pkCompleted}</div><div class="sc-lbl">PK Sessions Done</div><div class="sc-sub">therapy completed</div></div>
@@ -6124,7 +6189,7 @@ window.loadMonthlyReport = async function() {
 
   <!-- OPD by Dept -->
   <div class="cc" style="margin-bottom:16px">
-    <div class="cc-hd"><span class="cc-title">OPD Attendance by Department — ${monthLabel}</span>
+    <div class="cc-hd"><span class="cc-title">OPD visits by department — ${monthLabel} <span style="font-size:12px;font-weight:400;color:var(--text-muted)">(visits by OPD — not the NCISM count)</span></span>
       ${dailyTgt > 0 ? `<span style="font-size:12px;color:var(--text-muted)">NCISM daily target: ${dailyTgt} | Monthly target: ${dailyTgt * workingDays}</span>` : ''}
     </div>
     <div class="tw"><table>
@@ -6150,8 +6215,14 @@ window.loadMonthlyReport = async function() {
             <td>${workingDays > 0 ? (opdOther/workingDays).toFixed(1) : '—'}</td>
             <td>—</td>
           </tr>` : ''}
+        <tr style="background:#fafff8;font-weight:600">
+          <td colspan="2">Total visits</td>
+          <td>${totalVisits}</td>
+          <td>${workingDays > 0 ? (totalVisits/workingDays).toFixed(1) : '—'}</td>
+          <td>—</td>
+        </tr>
         <tr style="background:#fafff8;font-weight:700">
-          <td colspan="2">TOTAL</td>
+          <td colspan="2">OPD patients seen (NCISM count)</td>
           <td>${totalOPD}</td>
           <td>${avgOPD}</td>
           <td style="color:${oppctCls}">${dailyTgt > 0 ? Math.round(totalOPD/(dailyTgt*workingDays)*100) + '%' : '—'}</td>
@@ -6229,15 +6300,16 @@ window.loadMonthlyReport = async function() {
 
 window.exportMonthlyCSV = function() {
   if (!_mrData) return;
-  const { monthLabel, totalOPD, avgOPD, dailyTgt, workingDays, ipds, depts, opdByDept, opdOther, ipdByDept,
+  const { monthLabel, orgName, totalOPD, totalVisits, avgOPD, dailyTgt, workingDays, ipds, depts, opdByDept, opdOther, ipdByDept,
     occPct, pkCompleted, labs, imgs, labUrgent, totalBilled, totalReturns, totalNet, totalCollected } = _mrData;
 
   const rows = [
     ['NCISM Monthly Report — ' + monthLabel],
+    ...(orgName ? [['Organisation:', orgName]] : []),   // 399d-P (T25): the name, never the ID
     ['Generated:', new Date().toLocaleString('en-IN')],
     [''],
     ['SUMMARY'],
-    ['Total OPD Visits', totalOPD],
+    ['OPD patients seen (NCISM count)', totalOPD],
     ['Average OPD/Day', avgOPD],
     ['NCISM Daily Target', dailyTgt],
     ['Working Days', workingDays],
@@ -6251,11 +6323,12 @@ window.exportMonthlyCSV = function() {
     ['Net Revenue', totalNet],
     ['Revenue Collected (receipts - refunds)', totalCollected],
     [''],
-    ['OPD BY DEPARTMENT'],
+    ['OPD VISITS BY DEPARTMENT (visits by OPD - not the NCISM count)'],
     ['Department','NCISM Code','Total Visits','Avg/Day'],
     ...depts.map(d => [d.name, d.ncism_code||'—', opdByDept[d.id]||0,
       workingDays > 0 ? ((opdByDept[d.id]||0)/workingDays).toFixed(1) : '—']),
     ...(opdOther > 0 ? [['Other OPDs (not linked to a department)', '—', opdOther, workingDays > 0 ? (opdOther/workingDays).toFixed(1) : '—']] : []),
+    ['Total visits', '', totalVisits, workingDays > 0 ? (totalVisits/workingDays).toFixed(1) : '—'],
     [''],
     ['IPD BY DEPARTMENT'],
     ['Department','Admissions','Discharges','Avg LOS'],
@@ -6300,7 +6373,7 @@ async function _docDash(){
 async function _rxDash(){
   _bannerBtn('Register Patient','reception.html');
   const[r,w,p,c]=await Promise.all([_countToday('visits'),_count('visits',[['tenant_id',tenantId],['status','waiting']]),_count('bills',[['tenant_id',tenantId],['status','pending']]),_collectedToday()]);
-  _rStats([{icon:'🏥',iconClass:'green',number:r,label:'Registered Today',sub:'checked in'},{icon:'⏳',iconClass:'red',number:w,label:'Waiting Now',sub:'in queue'},{icon:'📄',iconClass:'gold',number:p,label:'Pending Bills',sub:'awaiting payment'},{icon:'₹',iconClass:'blue',number:_fmt(c),label:'Collected Today',sub:'receipts − refunds'}]);
+  _rStats([{icon:'🏥',iconClass:'green',number:r,label:'Registered Today',sub:'checked in'},{icon:'⏳',iconClass:'red',number:w,label:'Waiting Now',sub:'in queue'},{icon:'📄',iconClass:'gold',number:p,label:'Pending Bills',sub:'awaiting payment'},{icon:'₹',iconClass:'blue',number:c===null?null:_fmt(c),label:'Collected Today',sub:'receipts − refunds'}]);
   _rActions([{icon:'➕',label:'New Patient',desc:'Register & queue',href:'reception.html'},{icon:'👁',label:'View Queue',desc:'Waiting patients',href:'doctor.html'},{icon:'📄',label:'Billing',desc:'Bills & payments',href:'reception.html'},{icon:'📊',label:'Today\'s Log',desc:'All visits',href:'reports.html'}]);
   _rCard('🏥','Reception is ready','Register new patients, manage the OPD queue, and collect payments.','Register a Patient','reception.html');
 }
@@ -6319,7 +6392,7 @@ async function _pharmDash(){
 async function _accDash(){
   _bannerBtn('View Reports','reports.html');
   const[r,p]=await Promise.all([_sumToday('bills','final_amount'),_count('bills',[['tenant_id',tenantId],['status','pending']])]);
-  _rStats([{icon:'₹',iconClass:'gold',number:_fmt(r),label:'Revenue Today',sub:'collected'},{icon:'📄',iconClass:'red',number:p,label:'Pending Bills',sub:'awaiting'},{icon:'🚚',iconClass:'blue',number:'—',label:'Purchases',sub:'today'},{icon:'📊',iconClass:'green',number:'—',label:'Net Today',sub:'coming soon'}]);
+  _rStats([{icon:'₹',iconClass:'gold',number:r===null?null:_fmt(r),label:'Revenue Today',sub:'collected'},{icon:'📄',iconClass:'red',number:p,label:'Pending Bills',sub:'awaiting'},{icon:'🚚',iconClass:'blue',number:'—',label:'Purchases',sub:'today'},{icon:'📊',iconClass:'green',number:'—',label:'Net Today',sub:'coming soon'}]);
   _rActions([{icon:'📊',label:'Reports',desc:'Full analytics',href:'reports.html'},{icon:'🚚',label:'Purchases',desc:'Ledger',href:'purchase.html'},{icon:'📄',label:'Billing',desc:'Invoices',href:'reception.html'},{icon:'💰',label:'Fee Admin',desc:'Fee structures',href:'fee-admin.html'}]);
   _rCard('📊','Accounts overview','Track daily revenue, manage purchase records, and generate financial reports.','Open Reports','reports.html');
 }
@@ -6349,16 +6422,17 @@ async function _count(table,filters=[],dateFilter=false,extra=null){
     filters.forEach(([c,v])=>{q=q.eq(c,v);});
     if(dateFilter)q=q.gte('created_at',todayStart).lte('created_at',todayEnd);
     if(extra){const[c,op,v]=extra;if(op==='lte')q=q.lte(c,v);}
-    const{count}=await q; return count??0;
-  }catch{return 0;}
+    // 399d-P (T23): a failed read is null (the tile shows "—" / "could not load"), never a 0 that looks like real data
+    const{count,error}=await q; if(error) return null; return count??0;
+  }catch{return null;}
 }
 async function _countToday(table){return _count(table,[['tenant_id',tenantId]],true);}
 async function _sumToday(table,col){
   try{
     const{data,error}=await fetchAllRows(()=>supabase.from(table).select(col).eq('tenant_id',tenantId).gte('created_at',todayStart).lte('created_at',todayEnd));
-    if(error) return 0;
+    if(error) return null;   // 399d-P (T23)
     return(data||[]).reduce((s,r)=>s+(Number(r[col])||0),0);
-  }catch{return 0;}
+  }catch{return null;}
 }
 // Session 344a (owner decision 6 Oct 2026): returns count on the RETURN date -- today's net sales = bills made today at
 // their original amount - returns / cancellations completed today; collected = receipts - refunds of today.
@@ -6371,16 +6445,26 @@ async function _netSalesToday(){
     const[{data:b,error:be},{data:a,error:ae}]=await Promise.all([
       fetchAllRows(() => supabase.from('bills').select('id,final_amount,status,bill_type,payer_type,document_status,payment_mode,payment_method,created_at').eq('tenant_id',tenantId).gte('created_at',todayStart).lte('created_at',todayEnd)),
       supabase.rpc('finance_activity',{p_from:d,p_to:d})]);
-    if(be||ae) return 0;
+    if(be||ae) return null;   // 399d-P (T23)
     return summarisePeriod(b||[],a||{},d).net;
-  }catch{return 0;}
+  }catch{return null;}
 }
 async function _collectedToday(){
   try{
     const d=istDate(new Date().toISOString());
-    const{data}=await supabase.rpc('finance_activity',{p_from:d,p_to:d});
+    const{data,error}=await supabase.rpc('finance_activity',{p_from:d,p_to:d});
+    if(error) return null;   // 399d-P (T23)
     return summarisePeriod([],data||{}).collected;
-  }catch{return 0;}
+  }catch{return null;}
+}
+// 399d-P (T24, owner 6 Dec 2026): the ONE OPD total -- the server's NCISM count (ncism_opd_daily: a patient once per day, counted once
+// they reached Screening or a doctor, §394 "Seen"), as the SDF already uses. null on a failed read (T23).
+async function _ncismOpdTotal(from,to){
+  try{
+    const{data,error}=await supabase.rpc('ncism_opd_daily',{p_from:from,p_to:to});
+    if(error||!Array.isArray(data)) return null;
+    return data.reduce((n,r)=>n+Number(r.total||0),0);
+  }catch{return null;}
 }
 function _fmt(n){if(!n)return'₹0';if(n>=100000)return'₹'+(n/100000).toFixed(1)+'L';if(n>=1000)return'₹'+(n/1000).toFixed(1)+'K';return'₹'+Math.round(n);}
 function _roleLabel(r){return{super_admin:'Super Admin',dept_admin:'Dept. Admin',doctor:'Doctor',trainee_doctor:'Trainee Doctor (PG/Intern)',receptionist:'Receptionist',pharmacist:'Pharmacist',nurse:'Nurse',nurse_manager:'Nurse Manager',lab_tech:'Lab Technician',accountant:'Accountant',cashier:'Cashier',finance_manager:'Finance Manager',therapist:'Therapist',student:'Student',diet_staff:'Diet / Pathya Staff',mrd_staff:'Medical Records Staff',office_staff:'Office Staff',store_keeper:'Store Keeper (General Store)'}[r]||r;}
@@ -6465,7 +6549,7 @@ async function _renderNcismChecklist(ugIntake, orgType) {
 // banner (Recruited/Extra) correctly excludes them once Terminate started being used for real.
 // Filtering here makes "Total Staff" mean "currently employed" (what Terminate is actually for),
 // so Total = Recruited + Extra + outside-tracking holds again instead of silently drifting.
-const totalOrgStaff = await _count('profiles',[['tenant_id',tenantId],['is_active',true]]);
+const totalOrgStaff = (await _count('profiles',[['tenant_id',tenantId],['is_active',true]])) ?? '—';   // 399d-P (T23): a failed read shows —
     staffComplianceBannerHtml = _renderComplianceSummaryBanner({grandReq, grandMet, extraList, totalOrgStaff, untrackedList});
   }
 
@@ -7676,15 +7760,25 @@ window.generateMonthlyStats = async function() {
   const from = month + '-01', to = monthEndStr(month);
   const el = document.getElementById('stat-body');
   el.innerHTML = '<div style="color:var(--text-muted)">Generating…</div>';
-  const [v, adm, bills, del, lab, act] = await Promise.all([
-    fetchAllRows(() => supabase.from('visits').select('id,is_teleconsultation').eq('tenant_id',tenantId).or('visit_category.is.null,visit_category.neq.lab_only').gte('created_at',from+'T00:00:00+05:30').lte('created_at',to+'T23:59:59.999+05:30')),
+  _statsData = {};   // 399d-P (T23): Print only after a complete, successful report
+  // 399d-P (T24): OPD = the ONE NCISM count (ncism_opd_daily), as the SDF and the Monthly Report -- no longer non-tele visit rows
+  const [opdCount, adm, bills, del, lab, act] = await Promise.all([
+    _ncismOpdTotal(from, to),
     fetchAllRows(() => supabase.from('ipd_admissions').select('id').eq('tenant_id',tenantId).gte('admission_date',from).lte('admission_date',to)),
     fetchAllRows(() => supabase.from('bills').select('id,final_amount,status,bill_type,payer_type,document_status,payment_mode,payment_method,created_at').eq('tenant_id',tenantId).gte('created_at',from+'T00:00:00+05:30').lte('created_at',to+'T23:59:59.999+05:30')),
     supabase.from('deliveries').select('id').eq('tenant_id',tenantId).is('superseded_by',null).gte('delivery_date',from).lte('delivery_date',to),
     fetchAllRows(() => supabase.from('lab_orders').select('id').eq('tenant_id',tenantId).gte('created_at',from+'T00:00:00+05:30').lte('created_at',to+'T23:59:59.999+05:30')),
     supabase.rpc('finance_activity', { p_from: from, p_to: to }),            // Session 344a: returns by RETURN date
   ]);
-  const opdCount  = (v.data||[]).filter(x=>!x.is_teleconsultation).length;
+  // 399d-P (T23): any failed read stops it -- no 0 that looks like real data, no Print
+  const failed = [['admissions', adm], ['bills', bills], ['deliveries', del], ['lab orders', lab], ['returns and receipts', act]].filter(([, r]) => r?.error);
+  if (failed.length || opdCount === null) {
+    const why = [...(opdCount === null ? ['the NCISM OPD count'] : []), ...failed.map(([n]) => n)].join(', ');
+    el.replaceChildren(Object.assign(document.createElement('div'), { textContent: `The statistics could not be generated (could not load: ${why}). No figure is shown — try again.` }));
+    el.firstChild.setAttribute('data-report-failed', '1');
+    el.firstChild.style.color = 'var(--red)';
+    return;
+  }
   const ipdCount  = (adm.data||[]).length;
   // Session 344a: net revenue = bills of the month at their original amount - returns / cancellations completed in the month
   const finS      = summarisePeriod(bills.data || [], act.data || { returns: [], receipts: [], legacy_collected: {} });
@@ -7694,7 +7788,7 @@ window.generateMonthlyStats = async function() {
   _statsData = { month, opdCount, ipdCount, revenue, revGross, revReturns, deliveries, labCount };
   el.innerHTML = `<div style="font-weight:600;font-size:14px;color:var(--green-deep);margin-bottom:10px">Hospital Statistics — ${month}</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-bottom:12px">
-      <div style="padding:10px;background:var(--green-light);border-radius:8px;text-align:center"><div style="font-size:10px;color:var(--text-muted);text-transform:uppercase">OPD Patients</div><div style="font-size:26px;font-weight:700;color:var(--green-deep)">${opdCount}</div></div>
+      <div style="padding:10px;background:var(--green-light);border-radius:8px;text-align:center"><div style="font-size:10px;color:var(--text-muted);text-transform:uppercase">OPD patients seen (NCISM)</div><div style="font-size:26px;font-weight:700;color:var(--green-deep)">${opdCount}</div></div>
       <div style="padding:10px;background:#e3f0ff;border-radius:8px;text-align:center"><div style="font-size:10px;color:var(--text-muted);text-transform:uppercase">IPD Admissions</div><div style="font-size:26px;font-weight:700;color:#1a4080">${ipdCount}</div></div>
       <div style="padding:10px;background:#fdf3e2;border-radius:8px;text-align:center"><div style="font-size:10px;color:var(--text-muted);text-transform:uppercase">Lab Tests</div><div style="font-size:26px;font-weight:700;color:var(--gold)">${labCount}</div></div>
       <div style="padding:10px;background:#f0e8ff;border-radius:8px;text-align:center"><div style="font-size:10px;color:var(--text-muted);text-transform:uppercase">Deliveries</div><div style="font-size:26px;font-weight:700;color:#5a1a8b">${deliveries}</div></div>
@@ -7748,15 +7842,6 @@ window.exportNAMSTECSV = function() {
 };
 
 // ── ABDM Bridge ───────────────────────────────────────────────────
-async function _abdmCall(action, extra = {}) {
-  const { data: { session } } = await supabase.auth.getSession();
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/abdm-auth`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-    body: JSON.stringify({ action, ...extra }),
-  });
-  return res.json();
-}
 
 // Session 158: per-tenant HFR Facility Registration — the platform's ABDM Bridge
 // certification (SBXID_033899) is shared across every tenant, but each hospital still
@@ -7782,148 +7867,25 @@ window.loadFacilityRegistration = function() {
       : `<span style="color:#dc2626;font-weight:600">⚠️ Not registered — ABDM calls for ${_esc(tenant?.name || 'this organisation')} will silently fall back to the platform's default test facility until a Facility ID is entered below.</span>`;
   }
 
-  const iAmSuperAdmin = role === 'super_admin';
-  hfrInput.disabled = !iAmSuperAdmin;
-  hiuInput.disabled = !iAmSuperAdmin;
-  if (nameInput) nameInput.disabled = !iAmSuperAdmin;
-  const saveBtn = document.getElementById('fac-reg-save-btn');
-  if (saveBtn) saveBtn.style.display = iAmSuperAdmin ? '' : 'none';
-  const deactivateBtn = document.getElementById('fac-reg-deactivate-btn');
-  if (deactivateBtn) deactivateBtn.style.display = (iAmSuperAdmin && tenant?.hfr_id) ? '' : 'none';
+  // 399d-P (T3 / T51, owner 6 Dec 2026): the HFR ID is owned by the platform -- read-only for everyone on this page
+  for (const el of [hfrInput, hiuInput, nameInput]) if (el) { el.readOnly = true; el.setAttribute('aria-readonly', 'true'); }
   const roNote = document.getElementById('fac-reg-readonly-note');
-  if (roNote) roNote.style.display = iAmSuperAdmin ? 'none' : '';
+  if (roNote) roNote.style.display = '';
 };
 
-// Session 158: withdraws the CURRENTLY-registered facility from ABDM's Bridge
-// (active:false via the same register_hip_service action) and clears the local
-// record, so "Registered" status correctly reflects reality afterward. For an
-// organisation going inactive, or undoing a mistaken registration entirely
-// (as opposed to correcting it to a different ID — see the auto-deactivate-old-id
-// logic in saveFacilityRegistration() below, which handles that case instead).
-window.deactivateFacilityRegistration = async function() {
-  if (role !== 'super_admin') { alert('Only a Super Admin can update this.'); return; }
-  if (!tenant?.hfr_id) return;
-  if (!confirm(`Deactivate ABDM services for ${tenant?.name || 'this organisation'}?\n\nFacility ID ${tenant.hfr_id} will be withdrawn from AyurXpert's ABDM Bridge — ABHA verification, Scan & Share, and consent-based data exchange will stop working for this organisation until a Facility ID is registered again.`)) return;
+// 399d-P (T3): a stale page / the console can still name these -- they refuse, and NEVER call register_hip_service (active:false
+// on a protected ID such as WASA's was the forbidden call) or update the Bridge URL. The buttons are gone; the names are off pageActions.
+const _ABDM_PLATFORM_ONLY = 'The ABDM Facility ID and the Bridge are set by AyurXpert — contact support to change them.';
+function _abdmPlatformOnly(statusId) {
+  const el = document.getElementById(statusId);
+  if (el) el.textContent = _ABDM_PLATFORM_ONLY;
+  else _toast(_ABDM_PLATFORM_ONLY, true);
+}
 
-  const btn      = document.getElementById('fac-reg-deactivate-btn');
-  const statusEl = document.getElementById('fac-reg-status');
-  if (btn) btn.disabled = true;
-  if (statusEl) statusEl.textContent = 'Deactivating…';
-
-  const facilityName = tenant?.name || 'AyurXpert Facility';
-  let data;
-  try {
-    data = await _abdmCall('register_hip_service', {
-      facilityId: tenant.hfr_id, facilityName, types: ['HIP','HIU'], active: false,
-    });
-  } catch (err) {
-    if (btn) btn.disabled = false;
-    if (statusEl) statusEl.innerHTML = `<span style="color:#dc2626;font-weight:600">⚠️ Could not reach ABDM: ${_esc(safeErrorMessage(err))}</span>`;
-    return;
-  }
-  if (!data?.success) {
-    if (btn) btn.disabled = false;
-    if (statusEl) statusEl.innerHTML = `<span style="color:#dc2626;font-weight:600">⚠️ ABDM Bridge deactivation error:</span> <span style="color:var(--text-muted)">${_esc(JSON.stringify(data?.error ?? data))}</span>`;
-    return;
-  }
-
-  const { error } = await supabase.rpc('clear_tenant_abdm_facility');
-  if (btn) btn.disabled = false;
-  if (error) {
-    if (statusEl) statusEl.innerHTML = `<span style="color:#16a34a">✅ Deactivated on ABDM.</span> <span style="color:#dc2626">⚠️ ${_esc(safeErrorMessage(error, 'Could not clear the local record.'))}</span>`;
-    return;
-  }
-  if (tenant) {
-    tenant.hfr_id = null;
-    tenant.abdm_hiu_id = null;
-    try { sessionStorage.setItem(SESSION_KEYS.TENANT, JSON.stringify(tenant)); } catch {}
-  }
-  document.getElementById('fac-hfr-id').value = '';
-  document.getElementById('fac-hiu-id').value = '';
-  window.loadFacilityRegistration();
-  if (statusEl) statusEl.innerHTML = `<span style="color:#16a34a;font-weight:600">✅ Deactivated — this organisation is no longer registered with ABDM.</span>`;
-};
-
-window.saveFacilityRegistration = async function() {
-  if (role !== 'super_admin') { alert('Only a Super Admin can update this.'); return; }
-  const hfrId       = document.getElementById('fac-hfr-id').value.trim();
-  const hiuIdRaw     = document.getElementById('fac-hiu-id').value.trim();
-  const hipNameRaw  = document.getElementById('fac-hip-name').value.trim();
-  if (!hfrId) { alert("Enter your HFR Facility ID first — register at facility.abdm.gov.in if you don't have one yet."); return; }
-  const previousHfrId = tenant?.hfr_id || null;
-  const facilityName  = tenant?.name || 'AyurXpert Facility';
-  const btn      = document.getElementById('fac-reg-save-btn');
-  const statusEl = document.getElementById('fac-reg-status');
-  if (btn) btn.disabled = true;
-  if (statusEl) statusEl.textContent = 'Saving…';
-  let statusHtml = '';
-
-  // Step 1 (superseding a different, previously-registered Facility ID only —
-  // e.g. correcting a typo): deactivate the OLD id on ABDM's Bridge FIRST, while
-  // tenants.hfr_id in the DB still equals it. Order matters here — register_hip_
-  // service's own authorization check (added Session 158, see abdm-auth) verifies
-  // a super_admin's target facilityId against their tenant's CURRENT DB value, so
-  // this has to run before Step 2 overwrites it to the new id, or the deactivate
-  // call would be rejected as unauthorized even though it's legitimately correcting
-  // this tenant's own registration. Best-effort either way — a failure here is
-  // noted, not fatal, since the new registration below is what actually matters.
-  if (previousHfrId && previousHfrId !== hfrId) {
-    try {
-      const oldData = await _abdmCall('register_hip_service', {
-        facilityId: previousHfrId, facilityName, types: ['HIP','HIU'], active: false,
-      });
-      statusHtml += oldData?.success
-        ? `<span style="color:var(--text-muted)">Previous Facility ID ${_esc(previousHfrId)} deactivated. </span>`
-        : `<span style="color:#c9902a">Could not deactivate the previous Facility ID ${_esc(previousHfrId)} — it may still show active on ABDM's Bridge; deactivate it manually if needed. </span>`;
-    } catch {
-      statusHtml += `<span style="color:#c9902a">Could not deactivate the previous Facility ID ${_esc(previousHfrId)} — it may still show active on ABDM's Bridge; deactivate it manually if needed. </span>`;
-    }
-  }
-
-  // Step 2: persist locally (RPC, not a direct .update() — tenants_update RLS is
-  // super_admin-only but a plain client write silently no-ops even for a real
-  // super_admin, confirmed live Session 158: updated_at never moved — the same
-  // RLS-too-narrow gotcha already routed around for nursing_head_delegate_id
-  // (Session 137) and department_id (Session 133).
-  const { error } = await supabase.rpc('update_tenant_abdm_facility', {
-    p_hfr_id: hfrId, p_hiu_id: hiuIdRaw || null,
-  });
-  if (error) {
-    if (btn) btn.disabled = false;
-    if (statusEl) statusEl.innerHTML = statusHtml + `<span style="color:#dc2626">${_esc(safeErrorMessage(error, 'Could not save.'))}</span>`;
-    return;
-  }
-  if (tenant) {
-    tenant.hfr_id = hfrId;
-    tenant.abdm_hiu_id = hiuIdRaw || hfrId;
-    try { sessionStorage.setItem(SESSION_KEYS.TENANT, JSON.stringify(tenant)); } catch {}
-  }
-  if (statusEl) statusEl.innerHTML = statusHtml + `<span style="color:#16a34a">✅ Saved locally. Registering with ABDM Bridge…</span>`;
-
-  // Step 3: register this Facility ID as a service (HIP+HIU) under AyurXpert's Bridge
-  // on ABDM's own systems (§3.2.5, MutipleHRPAddUpdateServices). This is the step that
-  // was missing before Session 158 — saving locally alone tells only OUR Edge
-  // Functions which facility to identify as; ABDM's servers won't recognize the
-  // facility ID at all until this call succeeds. Safe to re-run for an
-  // already-registered facility (Add/Update, not Add-only).
-  const hipName = hipNameRaw || facilityName;
-  let data;
-  try {
-    data = await _abdmCall('register_hip_service', { facilityId: hfrId, facilityName, hipName, types: ['HIP','HIU'] });
-  } catch (err) {
-    if (btn) btn.disabled = false;
-    if (statusEl) statusEl.innerHTML = statusHtml + `<span style="color:#16a34a">✅ Saved locally.</span> <span style="color:#dc2626;font-weight:600">⚠️ ABDM Bridge registration failed: ${_esc(safeErrorMessage(err))}</span> <span style="color:var(--text-muted)">— ABDM calls for this facility will not work until this step succeeds. Try again below.</span>`;
-    return;
-  }
-  if (btn) btn.disabled = false;
-  if (!data?.success) {
-    if (statusEl) statusEl.innerHTML = statusHtml + `<span style="color:#16a34a">✅ Saved locally.</span> <span style="color:#dc2626;font-weight:600">⚠️ ABDM Bridge registration error:</span> <span style="color:var(--text-muted)">${_esc(JSON.stringify(data?.error ?? data))}</span>`;
-    return;
-  }
-
-  statusHtml += `<span style="color:#16a34a;font-weight:600">✅ Registered — Facility ID ${_esc(hfrId)} is now live on AyurXpert's ABDM Bridge as "${_esc(hipName)}". ABDM calls for this organisation will now identify as this facility.</span>`;
-  if (statusEl) statusEl.innerHTML = statusHtml;
-};
+// Session 158's withdraw / re-register flow is removed from this page (399d-P, T3): registering, changing or deactivating a
+// Facility ID is platform-only (TODO, server half with T51). Kept as refusals only.
+window.deactivateFacilityRegistration = async function() { _abdmPlatformOnly('fac-reg-status'); };
+window.saveFacilityRegistration = async function() { _abdmPlatformOnly('fac-reg-status'); };
 
 // §320 (Session 362): the two public links of the organisation, each with a Copy button -- the hospital's own sign-in page and the
 // teleconsultation timetable (consultant-availability.html). Built from DOM nodes; the links are public, nothing secret.
@@ -8143,75 +8105,12 @@ window.saveOrgProfile = async function() {
   }
 };
 
-window.checkBridgeUrl = async function() {
-  const el = document.getElementById('bridge-url-status');
-  el.textContent = 'Fetching from ABDM…';
-  let data;
-  try {
-    data = await _abdmCall('get_bridge_services');
-  } catch (err) {
-    el.innerHTML = `<span style="color:#dc2626">Error: ${_esc(safeErrorMessage(err))}</span>`;
-    return;
-  }
-  const url = data?.bridge?.url ?? null;
-  const expected = 'https://xvlvifiebafvgzlixdee.supabase.co/functions/v1/abdm-webhook';
-  if (url) {
-    const ok = url === expected;
-    el.innerHTML = ok
-      ? `<span style="color:#16a34a;font-weight:600">✅ Correct: ${_esc(url)}</span>`
-      : `<span style="color:#dc2626;font-weight:600">⚠️ WRONG URL registered:</span> <code style="background:#fff0f0;padding:2px 5px;border-radius:3px">${_esc(url)}</code><br><span style="color:#dc2626;font-size:11px">This is why ABDM callbacks (Scan &amp; Share, consent) never reach AyurXpert. Update below.</span>`;
-    document.getElementById('bridge-url-input').value = url;
-  } else {
-    el.innerHTML = `<span style="color:#dc2626">Error: ${_esc(JSON.stringify(data))}</span>`;
-  }
-};
-
-window.updateBridgeUrl = async function() {
-  const url = document.getElementById('bridge-url-input').value.trim();
-  if (!url) { alert('Enter a URL first'); return; }
-  const el = document.getElementById('bridge-url-status');
-  el.textContent = 'Updating…';
-  let data;
-  try {
-    data = await _abdmCall('update_bridge_url', { url });
-  } catch (err) {
-    el.innerHTML = `<span style="color:#dc2626">Error: ${_esc(safeErrorMessage(err))}</span>`;
-    return;
-  }
-  if (data?.status === 202 || data?.status === 200) {
-    el.innerHTML = `<span style="color:#16a34a;font-weight:600">✅ Updated! ABDM will now send callbacks to: ${_esc(url)}</span>`;
-  } else {
-    el.innerHTML = `<span style="color:#dc2626">Error: ${_esc(JSON.stringify(data))}</span>`;
-  }
-};
-
-window.checkBridgeServices = async function() {
-  const el = document.getElementById('bridge-services-body');
-  el.textContent = 'Loading…';
-  let data;
-  try {
-    data = await _abdmCall('get_bridge_services');
-  } catch (err) {
-    el.innerHTML = `<span style="color:#dc2626">Error: ${_esc(safeErrorMessage(err))}</span>`;
-    return;
-  }
-  const services = data?.services ?? [];
-  if (!services.length) { el.innerHTML = `<span style="color:var(--text-muted)">No services found. ${_esc(JSON.stringify(data))}</span>`; return; }
-  el.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:12px">
-    <thead><tr style="background:#f5faf7">
-      <th style="padding:6px 10px;text-align:left">Service ID</th>
-      <th style="padding:6px 10px;text-align:left">Name</th>
-      <th style="padding:6px 10px;text-align:left">Types</th>
-      <th style="padding:6px 10px;text-align:left">Active</th>
-    </tr></thead>
-    <tbody>${services.map(s=>`<tr style="border-top:1px solid #eee">
-      <td style="padding:6px 10px;font-weight:600;color:var(--green-deep)">${_esc(s.id ?? '')}</td>
-      <td style="padding:6px 10px">${_esc(s.name ?? '')}</td>
-      <td style="padding:6px 10px">${_esc((s.types??[]).join(', '))}</td>
-      <td style="padding:6px 10px">${s.active ? '✅' : '❌'}</td>
-    </tr>`).join('')}</tbody>
-  </table>`;
-};
+// 399d-P (T62, owner 6 Dec 2026): Check Current URL, Update URL and Fetch Services are platform-only -- abdm-auth answers them only for an
+// active platform admin (abdm-auth/index.ts BRIDGE_ADMIN_ACTIONS) and writes an abdm_audit_logs row on every call, refused or not.
+// Removed from this page; the names are kept as refusals for a stale page and are off pageActions.
+window.checkBridgeUrl = async function() { _abdmPlatformOnly('fac-reg-status'); };
+window.updateBridgeUrl = async function() { _abdmPlatformOnly('fac-reg-status'); };
+window.checkBridgeServices = async function() { _abdmPlatformOnly('fac-reg-status'); };
 
 window.loadAbdmCallbacks = async function() {
   const el = document.getElementById('abdm-callbacks-body');
@@ -8223,7 +8122,7 @@ window.loadAbdmCallbacks = async function() {
     .limit(20);
   if (error) { el.textContent = safeErrorMessage(error, 'Could not load callbacks.'); return; }
   if (!data?.length) {
-    el.innerHTML = '<span style="color:#dc2626;font-weight:600">⚠️ No callbacks received. If you scanned a QR and nothing shows here, the bridge URL is wrong.</span>';
+    el.innerHTML = '<span style="color:#dc2626;font-weight:600">⚠️ No callbacks received yet. If you scanned a QR and nothing shows here, contact AyurXpert support.</span>';   // 399d-P (owner 6 Dec)
     return;
   }
   el.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:12px">
@@ -8240,62 +8139,6 @@ window.loadAbdmCallbacks = async function() {
   </table>`;
 };
 
-// Session 175: Test Discover Match — runs the exact same demographic-matching logic
-// abdm-webhook's real "discover" handler uses (shared via _shared/discoverMatch.ts),
-// so a demo can confirm a patient's care context is correctly discoverable without
-// waiting on a real PHR-app search round trip. Targets abdm-hip (not abdm-auth, unlike
-// _abdmCall above) since the action lives there alongside create_care_context.
-window.testDiscoverMatch = async function() {
-  const name   = document.getElementById('disco-name').value.trim();
-  const mobile = document.getElementById('disco-mobile').value.trim();
-  const dob    = document.getElementById('disco-dob').value || null;
-  const gender = document.getElementById('disco-gender').value || null;
-  const resultEl = document.getElementById('disco-result');
-  if (!name || !mobile) { resultEl.innerHTML = `<span style="color:#dc2626;font-size:13px">Name and mobile are required.</span>`; return; }
-
-  const btn = document.getElementById('disco-test-btn');
-  btn.disabled = true; btn.textContent = 'Testing…';
-  resultEl.innerHTML = `<span style="color:var(--text-muted);font-size:13px">Running match…</span>`;
-
-  try {
-    const { data: { session } } = await supabase.auth.getSession();
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/abdm-hip`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-      body: JSON.stringify({ action: 'test_discover_match', name, mobile, dob, gender }),
-    });
-    const data = await res.json();
-    if (!res.ok) { resultEl.innerHTML = `<span style="color:#dc2626;font-size:13px">${_esc(data?.error ?? 'Match failed.')}</span>`; return; }
-
-    if (!data.matched) {
-      resultEl.innerHTML = `<div style="padding:12px 14px;background:#fdf6f6;border:1px solid #e8c8c8;border-radius:8px;font-size:13px;color:#a01a1a">
-        ❌ No match — no patient in this organisation has this exact name (first 3 letters) + mobile combination, together with a matching date of birth or gender.
-      </div>`;
-      return;
-    }
-
-    const matchLabel = data.matchedBy === 'HEALTH_ID' ? 'ABHA identifier (exact)' : 'Demographic match (MR — name + mobile + DOB/gender)';
-    const allCCs = data.careContexts ?? [];
-    // Session 193: discover returns ONLY unlinked care contexts — mirror that here so
-    // the demo tool matches production exactly.
-    const ccRow = cc => `
-      <div style="padding:8px 10px;background:#fff;border:1px solid var(--border);border-radius:6px;margin-top:6px${cc.linked ? ';opacity:.6' : ''}">
-        <div style="font-weight:600;font-size:12.5px">${_esc(cc.display ?? cc.care_context_ref)}${cc.linked ? ' <span style="font-weight:500;font-size:10.5px;color:var(--text-muted)">· already linked, not offered again</span>' : ''}</div>
-        <div style="font-size:11px;color:var(--text-muted);margin-top:2px">${(cc.hi_types??[]).map(t=>_esc(t)).join(' · ') || 'No record types set'} ${cc.abha_address ? '· ABHA: '+_esc(cc.abha_address) : '· No ABHA on file'}</div>
-      </div>`;
-    const unlinkedRows = allCCs.filter(cc => !cc.linked).map(ccRow).join('');
-    const linkedRows   = allCCs.filter(cc => cc.linked).map(ccRow).join('');
-    const discoverable = data.discoverableCount ?? allCCs.filter(cc => !cc.linked).length;
-
-    resultEl.innerHTML = `<div style="padding:12px 14px;background:#f0faf5;border:1px solid #b8ddc4;border-radius:8px;font-size:13px">
-      ✅ Matched <strong>${_esc(data.patient?.name ?? '')}</strong> via ${matchLabel}.
-      <div style="margin-top:8px;font-weight:600;font-size:12px;color:var(--green-deep)">${Number(discoverable)||0} care context${Number(discoverable)===1?'':'s'} would be returned to ABDM as discoverable:</div>
-      ${unlinkedRows || '<div style="font-size:12px;color:var(--text-muted);margin-top:4px">None — every care context on file is already linked, so discover returns "no records found" (correct: linked records show under the PHR app\'s Linked Facilities).</div>'}
-      ${linkedRows ? `<div style="margin-top:10px;font-size:11.5px;color:var(--text-muted)">Already linked (not returned by discover):</div>${linkedRows}` : ''}
-    </div>`;
-  } catch (err) {
-    resultEl.innerHTML = `<span style="color:#dc2626;font-size:13px">${_esc(safeErrorMessage(err, 'Could not run the match.'))}</span>`;
-  } finally {
-    btn.disabled = false; btn.textContent = 'Test Match';
-  }
-};
+// 399d-P (T53, owner 6 Dec 2026): the demographic discovery test is platform-only -- removed from the organisation page; the name
+// stays as a refusal for a stale page and is off pageActions (the server half -- abdm-hip refusing it for an organisation -- is with T51 / T53).
+window.testDiscoverMatch = async function() { _abdmPlatformOnly('fac-reg-status'); };
