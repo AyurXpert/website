@@ -20,8 +20,12 @@ const DEPT_KINDS = ['anushastra', 'kshara_sutra', 'minor_procedure', 'department
 
 export async function renderTreatmentOrders({ supabase, container, visitId }) {
   if (!container || !visitId) return;
+  // Session 399c-P (doctor inventory T11): only the newest load of this container draws (an older visit's answer is dropped)
+  const tok = String((Number(container.dataset.loadTok) || 0) + 1);
+  container.dataset.loadTok = tok;
   container.replaceChildren(el('div', 'font-size:12.5px;color:var(--text-muted)', 'Loading the treatment orders…'));
   const { data, error } = await supabase.rpc('treatment_order_status', { p_visit: visitId });
+  if (container.dataset.loadTok !== tok) return;
   container.replaceChildren();
   if (error) {
     container.append(el('div', 'font-size:12.5px;color:#8b1a1a', `⚠ The treatment orders could not be loaded — ${safeErrorMessage(error, 'error')}.`));

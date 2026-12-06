@@ -106,6 +106,7 @@ export async function openIpdRound(adm, ctx) {
 }
 
 export function closeIpdRound() {
+  { const p = document.getElementById('ipd-leave-panel'); if (p) p.hidden = true; }   // 399c-P
   _token++; _adm = null; _notes = []; _vitals = null;
   _activeOrders = []; _lastSavedRoundId = null;
   closeDischarge();
@@ -113,10 +114,43 @@ export function closeIpdRound() {
   const el = document.getElementById('c-ipd');
   if (el) el.style.display = 'none';
 }
-window.closeIpdRound = function() {
+// Session 399c-P (doctor inventory T8): a typed round note is never dropped silently -- the ✕, another IPD card, a queue-tab switch or a
+// search result asks first ("Keep writing" / "Close without saving"); the round note has no draft, so leaving loses it, and says so.
+const _ROUND_TEXT = ['ipdws-s', 'ipdws-o', 'ipdws-a', 'ipdws-p', 'ipdws-nadi', 'ipdws-mala', 'ipdws-mutra', 'ipdws-agni', 'ipdws-nidra', 'ipdws-koshtha'];
+export function isIpdRoundDirty() {
+  if (!_adm) return false;
+  if (_ROUND_TEXT.some(i => (document.getElementById(i)?.value || '').trim() !== '')) return true;
+  return document.getElementById('ipdws-imp')?.dataset.set === '1';
+}
+let _leaveNext = null;
+// true = go on now; false = the question is shown and `proceed` (or, when null, the plain close) runs only after "Close without saving"
+export function askLeaveIpdRound(proceed) {
+  if (!isIpdRoundDirty()) return true;
+  _leaveNext = proceed || null;
+  const p = document.getElementById('ipd-leave-panel');
+  if (!p) return true;
+  p.hidden = false;
+  document.getElementById('ipd-leave-keep')?.focus();
+  return false;
+}
+window.ipdLeaveKeep = function() { _leaveNext = null; const p = document.getElementById('ipd-leave-panel'); if (p) p.hidden = true; };
+window.ipdLeaveGo = function() {
+  const go = _leaveNext; _leaveNext = null;
+  const p = document.getElementById('ipd-leave-panel'); if (p) p.hidden = true;
   closeIpdRound();
-  document.getElementById('welcome').style.display = '';
+  if (go) go(); else _welcomeIfIdle();
 };
+window.closeIpdRound = function() {
+  if (!askLeaveIpdRound(null)) return;
+  closeIpdRound();
+  _welcomeIfIdle();
+};
+// Session 399c-P: the welcome panel never shows above an open consultation (doctor.js's one rule, when loaded)
+function _welcomeIfIdle() {
+  if (typeof window._showWelcomeIfIdle === 'function') return window._showWelcomeIfIdle();
+  const a = document.getElementById('c-active');
+  document.getElementById('welcome').style.display = (a && a.style.display !== 'none') ? 'none' : '';
+}
 
 function _resetForm() {
   ['ipdws-s', 'ipdws-o', 'ipdws-a', 'ipdws-p', 'ipdws-nadi', 'ipdws-mala', 'ipdws-mutra'].forEach(id => { document.getElementById(id).value = ''; });

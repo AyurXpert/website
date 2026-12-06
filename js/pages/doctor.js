@@ -13,7 +13,7 @@ import { getOpdBillingRegime } from '../modules/billing/opdGstBilling.js';
 import { getEffectivePrice } from '../modules/billing/effectivePrice.js';
 import { LAB_PANELS, computeLabBillingLines, findUnpricedTests } from '../modules/billing/labBilling.js';
 import { loadFeeSelect, feeIdOf } from '../modules/billing/feeSelect.js';   // Session 386b-2a
-import { openIpdRound, closeIpdRound, getOpenIpdAdmission, refreshIpdInvestigations } from '../modules/ipd/wardRounds.js';
+import { openIpdRound, closeIpdRound, getOpenIpdAdmission, refreshIpdInvestigations, askLeaveIpdRound } from '../modules/ipd/wardRounds.js';
 import { computeRoomTariff } from '../modules/billing/roomTariff.js';
 import { renderPromoBanner } from '../components/promoBanner.js';
 import { openTimePicker, formatTime12 } from '../components/timePicker.js';
@@ -68,8 +68,15 @@ window._openBlank = function(url) { window.open(url, '_blank'); };
 window._axSupabase = supabase;
 window._closeHistoryToWelcome = function() {
   document.getElementById('c-history').style.display = 'none';
-  document.getElementById('welcome').style.display = '';
+  _showWelcomeIfIdle();
 };
+// Session 399c-P (owner rehearsal S4, 6 Dec 2026): the welcome panel is shown ONLY while no consultation and no ward round is on screen --
+// never above an open patient (the welcome + consultation pair seen in S4)
+function _showWelcomeIfIdle() {
+  const on = i => { const el = document.getElementById(i); return !!el && el.style.display !== 'none'; };
+  document.getElementById('welcome').style.display = (on('c-active') || on('c-ipd')) ? 'none' : '';
+}
+window._showWelcomeIfIdle = _showWelcomeIfIdle;
 // Thin wrappers around functions defined later in this module — safe because
 // they're only invoked at click-time (long after the whole module has run),
 // and data-* attributes can only carry strings, unlike the values these
@@ -159,23 +166,57 @@ let _finalMode = false;
 let _awaitHasRx = false;
 let _progressRemindOk = false;   // the progress reminder panel's "Complete anyway"
 
+// Session 399c-P (doctor inventory T6 / T10 / T11): ONE load token per opened patient. Every open / close moves it on; an answer that
+// arrives for an older open (allergies, the procedure box, lab results, a Care Plan banner, the draft offer ...) is dropped, never drawn
+// under the next patient, and the autosave never stores one patient's form as another visit's draft.
+let _openSeq = 0;
+const _stale = seq => seq !== _openSeq;
+let _patientAllergies = [];   // the open patient's active allergies (drawn by _loadPatientAllergies)
+let _allergyLoadSeq = 0;
+
+// Session 399c-P (T27): the pain score is "Not recorded" until the doctor moves the slider -- a range input with no value sits at its
+// midpoint, so the untouched slider used to be saved as 5. data-set="1" = recorded.
+function _setPain(val) {
+  const el = document.getElementById('h-pain-score');
+  const out = document.getElementById('pain-score-display');
+  if (!el || !out) return;
+  if (val === null || val === undefined || val === '') {
+    el.dataset.set = ''; el.value = '0'; el.classList.add('unset');
+    out.textContent = 'Not recorded'; out.style.color = 'var(--text-muted)';
+    el.setAttribute('aria-valuetext', 'Not recorded');
+    return;
+  }
+  el.value = String(val); el.dataset.set = '1'; el.classList.remove('unset');
+  window._updatePainDisplay?.(el.value);
+}
+
 document.getElementById('c-active').addEventListener('input',  () => { _draftDirty = true; });
 document.getElementById('c-active').addEventListener('change', () => { _draftDirty = true; });
+
+// Session 399c-P (T10): the draft is written for the visit the form was READ for, and only while that visit is still the open one
+// (a switch while the form was being read drops the write; the leave path below saves the left visit's typing first, on purpose).
+async function _saveDraftNow() {
+  const vid = _activeVisitId, seq = _openSeq;
+  if (!vid || !_draftDirty) return true;
+  const { notes, visit } = await _collectConsultationFields();
+  if (vid !== _activeVisitId || _stale(seq)) return false;
+  const { error } = await supabase.from('consultation_drafts').upsert({
+    tenant_id:  tenantId,
+    visit_id:   vid,
+    doctor_id:  userId,
+    form_data:  { ...notes, pain_score: visit.pain_score },   // 399c-P (T27): the pain score is kept with the draft too
+    updated_at: new Date().toISOString(),
+  }, { onConflict: 'visit_id,doctor_id' });
+  if (error) { console.warn('Autosave failed (non-fatal):', error.message); return false; }
+  if (vid === _activeVisitId && !_stale(seq)) _draftDirty = false;
+  return true;
+}
 
 setInterval(async () => {
   if (!_activeVisitId || !_draftDirty || _draftSaving) return;
   _draftSaving = true;
   try {
-    const { notes } = await _collectConsultationFields();
-    const { error } = await supabase.from('consultation_drafts').upsert({
-      tenant_id:  tenantId,
-      visit_id:   _activeVisitId,
-      doctor_id:  userId,
-      form_data:  notes,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'visit_id,doctor_id' });
-    if (!error) _draftDirty = false;
-    else console.warn('Autosave failed (non-fatal):', error.message);
+    await _saveDraftNow();
   } catch (err) {
     console.warn('Autosave failed (non-fatal):', err?.message || err);
   } finally {
@@ -275,6 +316,9 @@ function _applyDraftToForm(notes) {
   // Session 295 -- improvement % (overall + per complaint).
   setProgressData(notes);
 
+  // Session 399c-P (T27): a recorded pain score comes back with the draft (never set when the draft has none)
+  if (notes.pain_score !== undefined && notes.pain_score !== null && notes.pain_score !== '') _setPain(notes.pain_score);
+
   const pf = notes.proforma_data;
   if (pf) {
     const { ophtha_exam, ent_exam, obsgyn_exam, ncism_code, ...pfFields } = pf;
@@ -318,6 +362,7 @@ async function _checkForConsultationDraft(visitId) {
       .select('form_data, updated_at')
       .eq('visit_id', visitId).eq('doctor_id', userId)
       .maybeSingle();
+    if (visitId !== _activeVisitId) return;   // 399c-P (T11): another patient was opened meanwhile -- never offer this draft there
     if (data) {
       _pendingDraftNotes = data.form_data;
       document.getElementById('draft-resume-when').textContent =
@@ -479,6 +524,8 @@ let _queueTab = 'opd';
 if (_canReview && _traineeVerify) document.getElementById('q-tab-review').style.display = '';   // Session 347: only with verification ON
 
 window.switchQueueTab = function(tab) {
+  // Session 399c-P (T8): with no consultation open, a tab switch closes the ward round -- a typed round note asks first
+  if (!_activeVisitId && !askLeaveIpdRound(() => window.switchQueueTab(tab))) return;
   _queueTab = tab;
   document.getElementById('q-search').value = '';
 
@@ -667,6 +714,9 @@ async function _openAbdmRequestRow(consentId, status, patientId) {
   }
 
   // Granted → load the patient and open their ABDM Records with this consent expanded.
+  // Session 399c-P (T8 / T9): an open consultation is left first (asking while something is typed), never dropped under another header
+  if (!_askBeforeLeaving(() => _openAbdmRequestRow(consentId, status, patientId))) return;
+  await _leaveCurrent();
   const { data: patient, error } = await supabase.from('patients')
     .select('id, uhid, name, phone, abha_number, abha_address')
     .eq('id', patientId).single();
@@ -737,6 +787,10 @@ async function _loadScreeningFindings(visit) {
   box.hidden = false;
 }
 
+// Session 399c-P (T28): loadQueue() keeps the OPD / Tele counts current from anywhere, but paints the LIST only while the OPD or Tele
+// tab is the one selected and no search is typed -- a visit change, a cleared search or an open never puts the OPD list under Review,
+// ABDM, My Patients, PK or IPD (checked again when the answer arrives: the doctor may have switched tab meanwhile)
+const _queueListShown = () => (_queueTab === 'opd' || _queueTab === 'tele') && !document.getElementById('q-search').value.trim();
 async function loadQueue() {
   const list  = document.getElementById('q-list');
   const start = new Date(istDayStartUTC(todayISTStr()));   // IST midnight, any device clock (TODO §59)
@@ -755,7 +809,7 @@ async function loadQueue() {
   if (_isTrainee) {
     const opdIds = await _scopedOpdIds();
     if (!opdIds || !opdIds.length) {
-      list.innerHTML = `<div class="q-empty">No department assigned yet — ask an admin to set your department scope.</div>`;
+      if (_queueListShown()) list.innerHTML = `<div class="q-empty">No department assigned yet — ask an admin to set your department scope.</div>`;
       document.getElementById('q-count').textContent = 0;
       document.getElementById('q-tele-count').textContent = 0;
       return;
@@ -777,7 +831,7 @@ async function loadQueue() {
 
   if (error) {
     console.error('loadQueue error:', error.message, '| code:', error.code);
-    list.innerHTML = `<div class="q-empty" style="color:#e74c3c;font-size:12px">Queue error: ${_esc(safeErrorMessage(error, 'Could not load queue.'))}</div>`;
+    if (_queueListShown()) list.innerHTML = `<div class="q-empty" style="color:#e74c3c;font-size:12px">Queue error: ${_esc(safeErrorMessage(error, 'Could not load queue.'))}</div>`;
     return;
   }
 
@@ -811,6 +865,7 @@ async function loadQueue() {
   document.getElementById('q-count').textContent      = opdQ.length;
   document.getElementById('q-tele-count').textContent = teleQ.length;
 
+  if (!_queueListShown()) return;   // 399c-P (T28): counts only
   const shown = _queueTab === 'tele' ? teleQ : opdQ;
 
   if (!shown.length) {
@@ -923,6 +978,8 @@ window.openIpdRoundFromList = function(admId) {
     _toast('Finish or close the open OPD consultation first, then open the ward round.', 'error');
     return;
   }
+  if (getOpenIpdAdmission()?.id === admId) return;   // 399c-P: this round is already open
+  if (!askLeaveIpdRound(() => window.openIpdRoundFromList(admId))) return;   // 399c-P (T8): a typed round note asks first
   document.getElementById('c-active').style.display = 'none';
   openIpdRound(a, { supabase, esc: _esc, tenantId, userId, isTrainee: _isTrainee, toast: _toast, getInventory: () => _inventory, openPkForAdmission: window.openPkWizardForAdmission });
 };
@@ -1028,7 +1085,8 @@ async function loadPendingReviews() {
     </div>`).join('');
 }
 
-window.openReviewDraft = async function(consultationNoteId) {
+// Session 399c-P (T8): switching patient asks first while something is typed (_switchGuard)
+window.openReviewDraft = _switchGuard(async function(consultationNoteId) {
   const { data: draft, error } = await supabase
     .from('consultation_notes')
     .select('*, profiles!drafted_by(full_name)')
@@ -1039,7 +1097,8 @@ window.openReviewDraft = async function(consultationNoteId) {
   _activeDraftId   = draft.id;
   _activeDraftedBy = draft.drafted_by;
 
-  await startConsultation(draft.visit_id);
+  await _startConsultation(draft.visit_id);
+  if (_activeVisitId !== draft.visit_id) return;   // 399c-P: the open was refused / overtaken
 
   document.getElementById('draft-author').textContent = draft.profiles?.full_name || 'Trainee';
   const summaryLines = [
@@ -1079,7 +1138,7 @@ window.openReviewDraft = async function(consultationNoteId) {
 
   const btn = document.getElementById('btn-complete');
   btn.textContent = '✓ Finalize & Send to Pharmacy';
-};
+});
 
 // ── Patient search ────────────────────────────────
 let _searchTimeout = null;
@@ -1148,7 +1207,9 @@ async function searchPastPatients(query) {
   }).join('');
 }
 
-window.openPatientHistory = async function(patientId) {
+// Session 399c-P (T9): a search result / My Patients card leaves the open consultation first (asking while something is typed) --
+// the consultation was only hidden before, and "ABDM Records" then showed the new patient's header over its typed tabs
+window.openPatientHistory = _switchGuard(async function(patientId) {
   closeIpdRound();
   const histEl    = document.getElementById('c-history');
   const welcomeEl = document.getElementById('welcome');
@@ -1276,10 +1337,14 @@ window.openPatientHistory = async function(patientId) {
     ${certsHtml}
     <div style="font-size:13px;font-weight:600;color:var(--green-deep);margin-bottom:12px">Past Consultations (${(visits||[]).length})</div>
     ${visitsHtml}`;
-};
+});
 
 window._openAbdmForHistory = function() {
   if (!_historyPatient) return;
+  // Session 399c-P (T9): the tabs under the history patient's header are EMPTY -- nothing of an earlier patient's typing or loads
+  _openSeq++;
+  _clearForm();
+  _formDirty = false; _draftDirty = false;
   _activePatient = _historyPatient;
   _activeVisitId = null;
   _activeVisit   = null;
@@ -1411,16 +1476,16 @@ async function loadWaitingToday() {
   }));
   box.hidden = false;
 }
-window.openTodayVisit = async function(visitId) {
+window.openTodayVisit = _switchGuard(async function(visitId) {   // 399c-P (T8): asks first while something is typed
   const r = _todayRows.find(x => x.visit_id === visitId);
   if (!r) return;
   if (r.status === 'awaiting_reports') {
     const { error } = await supabase.rpc('reopen_visit_for_reports', { p_visit_id: visitId });
     if (error) { _toast(safeErrorMessage(error, 'The visit could not be re-opened.'), 'error'); loadWaitingToday(); return; }
   }
-  await window.startConsultation(visitId);
+  await _startConsultation(visitId);
   loadWaitingToday();
-};
+});
 
 async function loadAwaitingReports() {
   loadWaitingToday();   // Session 387-J1: the same moments refresh both lists
@@ -1459,16 +1524,16 @@ async function loadAwaitingReports() {
   }));
   box.hidden = false;
 }
-window.openAwaitingVisit = async function(visitId) {
+window.openAwaitingVisit = _switchGuard(async function(visitId) {   // 399c-P (T8)
   const r = _awRows.find(x => x.visit_id === visitId);
   if (!r) return;
   if (r.status === 'awaiting_reports') {
     const { error } = await supabase.rpc('reopen_visit_for_reports', { p_visit_id: visitId });
     if (error) { _toast(safeErrorMessage(error, 'The visit could not be re-opened.'), 'error'); loadAwaitingReports(); return; }
   }
-  await window.startConsultation(visitId);
+  await _startConsultation(visitId);
   loadAwaitingReports();
-};
+});
 let _awReassignVisit = null;
 window.openAwaitingReassign = async function(visitId) {
   _awReassignVisit = visitId;
@@ -1680,9 +1745,52 @@ window.togglePatientDetail = function() {
   btn.textContent = open ? '▴ Less' : '▾ More';
 };
 
+// ── Leaving a patient (Session 399c-P, doctor inventory T8 / T9 / T10) ──────────
+// Typed, unsaved work is never dropped silently: opening another card, mobile "Back to Queue", a search result, an ABDM request row,
+// another queue tab over a ward round -- each asks first while the open consultation (or the ward-round note) has typing. "Keep
+// working" stays; "Leave" keeps the consultation's typing as ITS draft (offered when the visit is opened again) and then goes on.
+let _pendingLeave = null;
+const _consultShown = () => document.getElementById('c-active').style.display !== 'none';
+function _askBeforeLeaving(proceed) {
+  if (_activeVisitId && _formDirty && _consultShown()) {
+    _pendingLeave = proceed;
+    document.getElementById('close-confirm-text').textContent = proceed
+      ? 'Leave this patient? What you typed is kept as a draft (offered when you open the visit again); the patient stays In progress in your queue.'
+      : 'Close this patient? What you typed is kept as a draft (offered when you open the visit again); the patient stays In progress in your queue.';
+    document.getElementById('close-confirm-panel').hidden = false;
+    document.getElementById('close-confirm-keep').focus();
+    return false;
+  }
+  return askLeaveIpdRound(proceed);   // the ward round's own question (its note has no draft)
+}
+// the open consultation is left: its typing saved as its draft first, then everything of it cleared
+async function _leaveCurrent() {
+  if (!_activeVisitId) return;
+  try { await _saveDraftNow(); } catch (err) { console.warn('Draft save on leaving failed (non-fatal):', err?.message || err); }
+  _closeConsult();
+}
+// an entry point that switches the patient: asks first, then leaves the open consultation, then runs
+function _switchGuard(fn) {
+  const guarded = async (...args) => {
+    if (!_askBeforeLeaving(() => guarded(...args))) return;
+    await _leaveCurrent();
+    return fn(...args);
+  };
+  return guarded;
+}
+
 // ── Start consultation ────────────────────────────
+// Session 399c-P: the queue card's entry (the card of the patient already open does nothing; another patient asks first)
 window.startConsultation = async function(visitId) {
+  if (visitId && visitId === _activeVisitId && _consultShown()) return;
+  return _openFromCard(visitId);
+};
+const _openFromCard = _switchGuard(visitId => _startConsultation(visitId));
+
+async function _startConsultation(visitId) {
   _formDirty = false;   // Session 387-J1 (D13)
+  _draftDirty = false;  // Session 399c-P (T10): nothing of the previous patient is "unsaved typing" of this one
+  const seq = ++_openSeq;   // Session 399c-P: this open's load token
   closeIpdRound();   // Session 295 -- never leave the ward round view on top of a consultation
   // Real bug found live-testing the PK Care Plan wizard (Session 209): clicking a
   // different queue card directly -- without first closing the previous consultation
@@ -1714,6 +1822,7 @@ window.startConsultation = async function(visitId) {
   if (!_isTrainee) {
     const { data: claimed } = await supabase.from('visits').update({ doctor_id: userId }).eq('id', visitId).eq('tenant_id', tenantId)
       .is('doctor_id', null).select('id');
+    if (_stale(seq)) return;   // 399c-P: another patient was opened meanwhile
     if (!claimed?.length) {
       const { data: cur } = await supabase.from('visits').select('doctor_id').eq('id', visitId).maybeSingle();
       // (a trainee's draft waiting for review is opened by its reviewer whoever the visit's doctor is)
@@ -1730,12 +1839,14 @@ window.startConsultation = async function(visitId) {
   }
 
   await supabase.from('visits').update({ status: 'in_progress' }).eq('id', visitId);
+  if (_stale(seq)) return;
 
   const { data: visit } = await supabase
     .from('visits')
     .select('*, patients(id, uhid, name, phone, abha_number, abha_address, prakriti_data, prakriti_assessed_at, gender, age, date_of_birth, is_unidentified, registration_incomplete), opds(ncism_code, name, allows_prescription, specialty_proforma_key)')
     .eq('id', visitId)
     .single();
+  if (_stale(seq)) return;   // 399c-P (T11): a later open owns the page now
 
   _activeVisit     = visit;
   _activePatient   = visit?.patients;
@@ -1756,12 +1867,12 @@ window.startConsultation = async function(visitId) {
   // Session 268 -- an existing not-yet-activated Care Plan for this patient (drafted
   // by any doctor, any visit) can be resumed/added to; fired without blocking the
   // rest of the consultation load.
-  if (_hasPK && _activePatient?.id) _pkCheckExistingDraft(_activePatient.id);
+  if (_hasPK && _activePatient?.id) _pkCheckExistingDraft(_activePatient.id, seq);
 
   // Session 294 -- default Target Department to the doctor's own currently-consulting
   // department (still freely changeable for a genuine cross-department referral).
   // Session 356 -- then this doctor's own pending advice (if any) is loaded into the form for editing.
-  if (_hasAdm) _setAdmDeptDefault().then(_loadMyPendingAdvice);
+  if (_hasAdm) _setAdmDeptDefault().then(() => { if (!_stale(seq)) return _loadMyPendingAdvice(); });
 
   // NCISM — Swasthya Rakshana OPD: advisory + Swasthya Card button
   const allowsRx = visit?.opds?.allows_prescription ?? true;
@@ -1820,6 +1931,7 @@ window.startConsultation = async function(visitId) {
       .order('created_at', { ascending: false })
       .limit(1)
       .then(({ data: prevVisits }) => {
+        if (_stale(seq)) return;
         const prev = prevVisits?.[0];
         if (!prev) { followupInfo.style.display = 'none'; return; }
         document.getElementById('pt-last-visit-date').textContent =
@@ -1853,6 +1965,7 @@ window.startConsultation = async function(visitId) {
   document.getElementById('h-complaint').value = visit.chief_complaint || '';
 
   document.getElementById('welcome').style.display  = 'none';
+  document.getElementById('c-history').style.display = 'none';   // Session 399c-P: a visit opens over nothing else
   document.getElementById('c-active').style.display = 'flex';
   document.getElementById('btn-complete').disabled   = true;
 
@@ -1877,10 +1990,12 @@ window.startConsultation = async function(visitId) {
   const pfTabBtn     = document.getElementById('tab-btn-proforma');
   const proformaKey  = visit?.opds?.specialty_proforma_key || _activeNcismCode;
   const pfHasData    = await renderProforma(proformaKey, pfContainer);
+  if (_stale(seq)) return;
   pfTabBtn.style.display = pfHasData ? '' : 'none';
 
   // §18am — Load examination guide for specialty OPDs
   const examGuide = await getExamGuide(proformaKey);
+  if (_stale(seq)) return;
   _renderExamGuide(examGuide);
 
   // §18r — Shalakya-Netra OPD
@@ -1922,6 +2037,7 @@ window.startConsultation = async function(visitId) {
       .order('visit_date', { ascending: false })
       .limit(1)
       .maybeSingle();
+    if (_stale(seq)) return;
     if (ancRisk) {
       const detail = [
         ancRisk.risk_factors ? `Risk factors: ${ancRisk.risk_factors}` : null,
@@ -1945,6 +2061,7 @@ window.startConsultation = async function(visitId) {
     await _loadGrowthHistory(_activePatient.id);
     await _loadImmunizations(_activePatient.id);
     await _loadSwarnaprashanHistory(_activePatient.id);
+    if (_stale(seq)) return;
   }
 
   // §18af/18ag/18ah — Visha features: show only for Agadatantra OPD
@@ -1956,6 +2073,7 @@ window.startConsultation = async function(visitId) {
   document.getElementById('visha-class-panel').style.display  = isAgd ? '' : 'none';
   document.getElementById('btn-escalate-emg').style.display  = isAgd ? '' : 'none';
   if (isAgd) await _loadVishaRecord(visitId);
+  if (_stale(seq)) return;
 
   // §18l — Check if patient has a pending referral to this OPD
   document.getElementById('ref-banner').style.display = 'none';
@@ -1970,6 +2088,7 @@ window.startConsultation = async function(visitId) {
       .order('referred_at', { ascending: false })
       .limit(1)
       .maybeSingle();
+    if (_stale(seq)) return;
     if (pendingRef) {
       _activeReferralId = pendingRef.id;
       document.getElementById('rib-doctor').textContent = pendingRef.referring_doctor?.full_name || '—';
@@ -1980,6 +2099,7 @@ window.startConsultation = async function(visitId) {
   }
 
   await _loadScreeningFindings(visit);   // Session 374B -- before the provisional / draft fills, which win over it
+  if (_stale(seq)) return;
 
   _switchTab('hist');
   loadQueue();
@@ -1998,6 +2118,7 @@ window.startConsultation = async function(visitId) {
       renderTreatmentOrders({ supabase, container: document.getElementById('pk-treatment-orders'), visitId });
       renderTreatmentOrders({ supabase, container: document.getElementById('dept-proc-orders'), visitId });
     } });
+  if (_stale(seq)) return;   // 399c-P (T11): the box of an older open is never kept
   if (_draftDeptItems) _deptPlanner.setItems(_draftDeptItems);
   // the orders of this visit (state, sittings, ✕ Cancel order) under the planner too -- only where the department offers procedures
   { const dpo = document.getElementById('dept-proc-orders');
@@ -2006,13 +2127,14 @@ window.startConsultation = async function(visitId) {
   // Session 358 (TODO §265-D): back with the reports -- the latest saved note fills the form (the final note is a NEW row; the
   // medicines are NOT copied -- an interim prescription already went to the pharmacy)
   if (_finalMode) await _prefillFromProvisional(visitId);
+  if (_stale(seq)) return;
 
   // Session 185 — offer to resume an autosaved draft, if one exists for this
   // visit under this doctor's own login. Runs last: proforma/eye/ENT/obsgyn
   // sections above are already rendered by now, so a Restore click has real
   // DOM nodes to write into.
   _checkForConsultationDraft(visitId);
-};
+}
 
 async function _prefillFromProvisional(visitId) {
   const [{ data: note }, { count: rxCount }] = await Promise.all([
@@ -5021,12 +5143,14 @@ window.closePkWizardForAdmission = function() {
 let _pkEditingPlanId    = null; // set once the doctor chooses "Continue Editing"
 let _pkExistingDraftId  = null; // the plan pk_check found, before the doctor decides
 
-async function _pkCheckExistingDraft(patientId) {
+async function _pkCheckExistingDraft(patientId, seq) {
   const { data } = await supabase.from('pk_care_plans')
     .select('id, created_at, status, pk_care_plan_protocols(protocol_label)')
     // Session 390 T1a-1 (D9): an intern's DRAFT is found too -- the consultant continues it and saves it to finalize
     .eq('tenant_id', tenantId).eq('patient_id', patientId).in('status', ['draft', 'finalized'])
     .order('created_at', { ascending: false }).limit(1).maybeSingle();
+  // Session 399c-P (T11): an answer for a patient no longer open never offers "Continue editing" of that patient's plan here
+  if ((seq !== undefined && _stale(seq)) || patientId !== _activePatient?.id) return;
   renderTreatmentOrders({ supabase, container: document.getElementById('pk-treatment-orders'), visitId: _activeVisitId });   // 390 T1a-1
   const banner = document.getElementById('pk-existing-draft-banner');
   if (!banner) return;
@@ -5572,7 +5696,7 @@ window._clearNamaste = function() {
     document.getElementById(id).value = '';
   });
   document.getElementById('d-namc-badge').style.display = 'none';
-  document.getElementById('notifiable-alert').style.display = 'none';
+  window._checkNotifiable();   // 399c-P (T7): the ICD-10 code may still be notifiable
 };
 
 // §23y — Notifiable disease detection (ROM.1 ATWC)
@@ -5610,17 +5734,19 @@ const NOTIFIABLE_ICD = [
 ];
 const NOTIFIABLE_KEYWORDS = ['cholera','typhoid','tuberculosis','leprosy','rabies','dengue','malaria','measles','diphtheria','pertussis','whooping','polio','tetanus','hepatitis','leptospirosis','plague','meningitis','encephalitis','yellow fever','chickenpox','varicella'];
 
+// Session 399c-P (T7): computed from BOTH chosen codes (ICD-10 and NAMC) every time -- a later NAMC pick no longer hides a notifiable
+// ICD-10 diagnosis, and clearing one code keeps the other's warning
 window._checkNotifiable = function(icd10Code, termText) {
   const banner = document.getElementById('notifiable-alert');
   const nameEl = document.getElementById('notifiable-disease-name');
+  const v = id => (document.getElementById(id)?.value || '').trim();
+  const codes = [icd10Code, v('d-icd10-code')].filter(Boolean);
+  const terms = [termText, v('d-icd10-label'), v('d-icd11-code'), v('d-namc-label')].filter(Boolean);
   let match = null;
-  if (icd10Code) {
-    match = NOTIFIABLE_ICD.find(n => icd10Code.startsWith(n.prefix));
-  }
-  if (!match && termText) {
-    const lower = termText.toLowerCase();
-    const kw = NOTIFIABLE_KEYWORDS.find(k => lower.includes(k));
-    if (kw) match = { name: termText };
+  for (const c of codes) { match = NOTIFIABLE_ICD.find(n => c.startsWith(n.prefix)); if (match) break; }
+  for (const t of terms) {
+    if (match) break;
+    if (NOTIFIABLE_KEYWORDS.some(k => t.toLowerCase().includes(k))) match = { name: t };
   }
   if (match) {
     banner.style.display = '';
@@ -5657,6 +5783,7 @@ window._clearIcd10 = function() {
     document.getElementById(id).value = '';
   });
   document.getElementById('d-icd10-badge').style.display = 'none';
+  window._checkNotifiable();   // 399c-P (T7): hidden unless the NAMC code is notifiable
 };
 
 // ── Differential diagnosis rows ───────────────────
@@ -6042,7 +6169,9 @@ async function _collectConsultationFields() {
 
   // chief_complaint and pain_score live in visits -- Session 387-J1: saved by the server with the consultation (complete_consultation /
   // submit_consultation_for_review), no longer written on every autosave
-  const painVal = document.getElementById('h-pain-score').value;
+  // Session 399c-P (T27): saved only when the doctor recorded it (data-set="1"); untouched = not recorded (null), never the midpoint 5
+  const painEl = document.getElementById('h-pain-score');
+  const painVal = painEl.dataset.set === '1' ? painEl.value : '';
   const visit = { chief_complaint: chiefComplaint || null, pain_score: painVal === '' ? null : String(parseInt(painVal, 10)) };
 
   const notes = {
@@ -6213,6 +6342,12 @@ window.progressRemindRecord = function() {
   window.focusProgressCard?.();
 };
 
+// Session 399c-P (T33): the page's one diagnosis rule (the server's copy = TODO §757)
+function _hasDiagnosis(n) {
+  return ['diagnosis_namc_code', 'diagnosis_icd10_code', 'provisional_modern', 'provisional_ayurveda', 'modern_diagnosis', 'ayurveda_diagnosis']
+    .some(k => String(n?.[k] ?? '').trim() !== '');
+}
+
 async function completeConsultation() {
   if (!_activeVisitId) return;
 
@@ -6233,9 +6368,11 @@ async function completeConsultation() {
       if (outcomeNote.length < 5) { document.getElementById('opd-outcome-note').focus(); return _stop('Write a short note — the reason / the advice given (at least 5 characters).', 'disp'); }
     }
     const _awaiting = outcome === 'awaiting_reports' || outcome === 'awaiting_today';   // Session 387-J1: same-day reports
-    if (_awaiting && !notes.provisional_modern && !notes.provisional_ayurveda) {
-      // Session 387-J1: the provisional diagnosis is on Assessment & Diagnosis (was sent to Investigations, doc §8 item 3)
-      return _stop('Record the provisional diagnosis (Assessment & Diagnosis tab) before saving the visit as awaiting reports.', 'diag');
+    // Session 399c-P (T33, owner decision 6 Dec 2026): NO consultation is completed without a diagnosis -- at least one NAMC or ICD-10
+    // code, or a diagnosis written in words (provisional or final), for every outcome, also when the reports are awaited. Page rule for
+    // now; the same rule on the server = TODO §757 (the next database apply, before the pilot).
+    if (!_hasDiagnosis(notes)) {
+      return _stop('Record at least one diagnosis before completing: a NAMC or ICD-10 code, or a provisional diagnosis in words (Assessment & Diagnosis tab).', 'diag');
     }
     if (_finalMode && !_awaiting && !notes.modern_diagnosis && !notes.ayurveda_diagnosis && !notes.diagnosis_namc_code && !notes.diagnosis_icd10_code) {
       return _stop('Record the final diagnosis.', 'diag');
@@ -7371,7 +7508,8 @@ function collectEntData() {
     'nt-rinne','nt-weber','nt-tinnitus','nt-vertigo','nt-septum','nt-turbinates',
     'nt-obstruction','nt-nasal-dis','nt-smell','nt-polyps','nt-tonsils','nt-pharynx',
     'nt-tongue','nt-oral-hygiene','nt-vocal-cords','nt-karna-type','nt-nasa-type',
-    'nt-mukha-type','nt-ayurveda-notes'];
+    'nt-mukha-type','nt-ayurveda-notes',
+    'nt-gingival','nt-oral-ulcers','nt-mucosal'];   // 399c-P (T30): shown on the page, never saved before
   const d = {};
   ids.forEach(id => { const v = document.getElementById(id)?.value?.trim(); if (v) d[id.replace('nt-','')] = v; });
   return Object.keys(d).length > 0 ? d : null;
@@ -8339,21 +8477,40 @@ window.confirmReturnToScreening = async function() {
   loadQueue();
 };
 
+// Session 399c-P (T27): a click / tap on the untouched slider records the value under the pointer (no input event fires when the
+// thumb is already there); "Clear" sets it back to "Not recorded"
+document.getElementById('h-pain-score').addEventListener('pointerup', e => { if (e.currentTarget.dataset.set !== '1') window._updatePainDisplay(e.currentTarget.value); });
+window.painClear = function() { _setPain(null); _formDirty = true; _draftDirty = true; };
+// Session 399c-P (owner, 6 Dec 2026): in Chrome / Edge a mouse wheel over a FOCUSED number box steps its value (tested: BP 120 -> 119)
+// instead of scrolling the page. The box is let go first, so the wheel scrolls and no clinical value changes by accident. Arrow keys
+// still step a focused box, select or slider: that is deliberate keyboard use (WCAG 2.1.1). A wheel never changes a select or a slider.
+document.addEventListener('wheel', e => { const t = e.target; if (t instanceof HTMLInputElement && t.type === 'number' && document.activeElement === t) t.blur(); }, { passive: true, capture: true });
+
 // ── Close consultation ────────────────────────────
 // Session 387-J1 (D13): ✕ asks only when something was typed or changed since the visit was opened (or last saved)
 document.getElementById('c-active').addEventListener('input',  () => { _formDirty = true; });
 document.getElementById('c-active').addEventListener('change', () => { _formDirty = true; });
-document.getElementById('btn-close').addEventListener('click', () => {
-  if (!_formDirty) { _closeConsult(); return; }
-  document.getElementById('close-confirm-panel').hidden = false;
-  document.getElementById('close-confirm-keep').focus();
-});
-window.closeConfirmKeep = function() { document.getElementById('close-confirm-panel').hidden = true; };
-window.closeConfirmClose = function() { document.getElementById('close-confirm-panel').hidden = true; _closeConsult(); };
-document.getElementById('btn-mobile-back').addEventListener('click', _closeConsult);
+// Session 399c-P (T8): ✕ and the mobile "Back to Queue" are the same close -- both ask while something is typed
+function _closeAsked() {
+  if (!_askBeforeLeaving(null)) return;
+  // Session 399c-P (owner rehearsal S4, 6 Dec 2026): a consultation pane with NO visit (search → history → 📂 ABDM Records) closes too --
+  // _leaveCurrent() alone does nothing without a visit, so ✕ / mobile Back were dead there (f02bce3d closed it)
+  if (_activeVisitId) _leaveCurrent(); else _closeConsult();
+}
+document.getElementById('btn-close').addEventListener('click', _closeAsked);
+window.closeConfirmKeep = function() { _pendingLeave = null; document.getElementById('close-confirm-panel').hidden = true; };
+// "Close" / leave: the typing is saved as this visit's draft (the panel's own words), then the waiting action (another patient) runs
+window.closeConfirmClose = async function() {
+  document.getElementById('close-confirm-panel').hidden = true;
+  const go = _pendingLeave; _pendingLeave = null;
+  await _leaveCurrent();
+  if (go) await go();
+};
+document.getElementById('btn-mobile-back').addEventListener('click', _closeAsked);
 
 function _closeConsult() {
   _formDirty        = false;
+  _openSeq++;   // Session 399c-P: answers still on their way for this patient are dropped
   document.getElementById('close-confirm-panel').hidden = true;
   _activeVisitId    = null;
   _activePatient    = null;
@@ -8429,10 +8586,46 @@ function _tokenOrInitials(v) {
   const parts = String(v?.patients?.name || '').replace(/^(dr|mr|mrs|ms|smt|shri)\.?\s+/i, '').trim().split(/\s+/).filter(Boolean);
   return parts.length ? (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() : '—';
 }
+// Session 399c-P (doctor inventory T1-T5, T12, T40): every field of the consultation and of the per-patient forms back to its page
+// default -- one sweep instead of hand-kept id lists (vitals, Obs/Gyn, eye, ENT, consent, education, Swarnaprashan ... were missing from
+// them). Hidden fields keep their value (set by code, cleared by name below); the progress sliders keep their own "not recorded" reset.
+const _PATIENT_FORMS = ['c-active', 'mha-flag-overlay', 'mha-consent-overlay', 'media-modal', 'mc-overlay', 'lab-order-overlay', 'img-order-overlay',
+  'oor-overlay', 'adr-overlay', 'allergy-modal', 'prakriti-overlay'];
+function _resetFields(root) {
+  root?.querySelectorAll('input, select, textarea').forEach(el => {
+    if (['hidden', 'button', 'submit', 'reset'].includes(el.type) || el.classList.contains('prog-range')) return;
+    if (el.type === 'checkbox' || el.type === 'radio') { el.checked = el.defaultChecked; return; }
+    if (el.type === 'file') { el.value = ''; return; }
+    if (el.tagName === 'SELECT') {
+      const d = [...el.options].findIndex(o => o.defaultSelected);
+      el.selectedIndex = d >= 0 ? d : (el.options.length ? 0 : -1);
+      return;
+    }
+    el.value = el.defaultValue;
+  });
+}
+// a set of containers whose late answers must be dropped (the procedure box, the treatment orders): a new token = earlier loads stop
+const _cancelLoads = ids => ids.forEach(i => { const c = document.getElementById(i); if (c) { c.dataset.loadTok = String((Number(c.dataset.loadTok) || 0) + 1); c.replaceChildren(); } });
+
 function _clearForm() {
+  _PATIENT_FORMS.forEach(i => _resetFields(document.getElementById(i)));
+  _setPain(null);   // T27: back to "Not recorded"
+  // T4: the 🧠 mental-health flag summary belongs to the patient it was saved for
+  { const s = document.getElementById('mha-flag-summary'); if (s) { s.style.display = 'none'; s.replaceChildren(); } }
+  // T7: the notifiable-disease banner
+  document.getElementById('notifiable-alert').style.display = 'none';
+  document.getElementById('notifiable-disease-name').textContent = '';
+  // T6 / T11: the allergy banner and list, the lab results, the Care Plan banner -- the next patient's own loads draw them again
+  document.getElementById('allergy-banner').style.display = 'none';
+  document.getElementById('dh-allergy-list')?.replaceChildren();
+  _patientAllergies = [];
+  document.getElementById('lab-results-panel').style.display = 'none';
+  { const b = document.getElementById('pk-existing-draft-banner'); if (b) b.style.display = 'none'; }
+  _pkExistingDraftId = null;
+  document.getElementById('consent-saved-msg').style.display = 'none';
   resetVisitTimeline();
   document.getElementById('opd-proc-orders')?.replaceChildren();   // Session 386d-1
-  document.getElementById('dept-proc-planner')?.replaceChildren();   // Session 391 T1a-2
+  _cancelLoads(['dept-proc-planner', 'dept-proc-orders', 'pk-treatment-orders']);   // Session 391 T1a-2; 399c-P (T11) the late answers too
   _deptPlanner = null; _draftDeptItems = null;
   // Session 358: the OPD outcome back to "with a prescription", the note / panels / final banner cleared
   const outRx = document.querySelector('input[name="opd-outcome"][value="prescription"]');
@@ -8495,6 +8688,8 @@ function _clearForm() {
   document.getElementById('d-namc-badge').style.display  = 'none';
   document.getElementById('d-icd10-badge').style.display = 'none';
   document.querySelectorAll('.chip.on, .flag-chip.on').forEach(c => c.classList.remove('on'));
+  // Session 399c-P (T38, the chip part): the ABDM request's default record types (marked in the page) are chosen again for every patient
+  document.querySelectorAll('#abdm-hi-types .chip[data-default-on]').forEach(c => c.classList.add('on'));
   _rxRows = [];
 
   // Reset disposition + hide referral section
@@ -8630,7 +8825,7 @@ async function _loadVishaRecord(visitId) {
     document.getElementById('btn-save-visha').textContent = 'Save a correction';
   } else {
     // Auto-generate case number
-    const year = now.getFullYear();
+    const year = new Date().getFullYear();   // 399c-P (T13): `now` was never declared -- the open of such a visit stopped here
     const { count } = await supabase
       .from('poison_cases')
       .select('*', { count:'exact', head:true })
@@ -8779,7 +8974,8 @@ function openAdrModal() {
   document.getElementById('adr-pvpi-no').value       = '';
   const wrap = document.getElementById('adr-med-rows');
   wrap.innerHTML = '';
-  const rxNames = [...document.querySelectorAll('.rx-med-select')].map(s => s.options[s.selectedIndex]?.text || '').filter(Boolean);
+  // 399c-P (T36): the prescription rows are text inputs (.rx-name) -- the old '.rx-med-select' matched nothing, so no medicine was pre-filled
+  const rxNames = [...document.querySelectorAll('#rx-rows .rx-name')].map(i => i.value.trim()).filter(Boolean);
   if (rxNames.length) rxNames.forEach(n => addAdrMedRow(n));
   else addAdrMedRow();
   document.getElementById('adr-overlay').style.display = 'flex';
@@ -8861,6 +9057,7 @@ function openImgOrderModal() {
   _imgOrderIpdAdm = ipdAdm;
   if (ipdAdm) { _activePatient = { id: ipdAdm.patient_id, uhid: ipdAdm.patients?.uhid, name: ipdAdm.patients?.name || '—' }; _activeVisitId = ipdAdm.visit_id; }
   if (!_activePatient) { alert('Select a patient first.'); return; }
+  _resetFields(document.getElementById('img-order-overlay'));   // 399c-P (T12): the outside centre / date and the rest start fresh
   updateImgStudyOpts();
   document.getElementById('io-indication').value = '';
   document.getElementById('io-priority').value   = 'routine';
@@ -9039,6 +9236,7 @@ window.openLabOrderModal = async function openLabOrderModal() {
   _labOrderIpdAdm = ipdAdm;
   if (ipdAdm) { _activePatient = { id: ipdAdm.patient_id, uhid: ipdAdm.patients?.uhid, name: ipdAdm.patients?.name || '—' }; _activeVisitId = ipdAdm.visit_id; }
   if (!_activePatient) { alert('Select a patient first.'); return; }
+  _resetFields(document.getElementById('lab-order-overlay'));   // 399c-P (T12): notes, priority, "proceed before payment" start fresh
   _labSelected = new Map();
   // Session 295 -- every new order starts as "Today" (no carry-over between patients).
   document.getElementById('lo-when').value = 'today';
@@ -9225,11 +9423,13 @@ Not billed today. If done at our lab, the patient pays at reception on that day;
 
 async function loadLabResults() {
   if (!_activeVisitId) return;
+  const vid = _activeVisitId;   // Session 399c-P (T11): the results of the visit this load was started for, drawn only while it is open
   const { data: orders, error: ordErr } = await supabase
     .from('lab_orders')
     .select('id,status,payment_status,order_date,due_timing,due_by,performed_outside,outside_lab_name')
     .eq('tenant_id', tenantId)
-    .eq('visit_id', _activeVisitId);
+    .eq('visit_id', vid);
+  if (vid !== _activeVisitId) return;
   if (ordErr) { console.warn('[lab] loadLabResults:', ordErr.message); return; }
   if (!orders?.length) {
     document.getElementById('lab-results-panel').style.display = 'none';
@@ -9241,6 +9441,7 @@ async function loadLabResults() {
     .from('lab_order_items')
     .select('order_id,test_name,result_value,is_abnormal,is_critical,authorisation_status,flag,range_used')
     .in('order_id', orderIds);
+  if (vid !== _activeVisitId) return;
   const itemsByOrder = {};
   (allItems || []).forEach(i => { (itemsByOrder[i.order_id] = itemsByOrder[i.order_id] || []).push(i); });
 
@@ -9277,6 +9478,7 @@ const _origSelectPatient = window._selectPatientPost;
 // ── §18ai Mental Health Flag ──────────────────────────────────────────────────
 function openMhaFlag() {
   if (!_activePatient) { alert('Select a patient first.'); return; }
+  _resetFields(document.getElementById('mha-flag-overlay'));   // 399c-P (T4): every flag starts empty -- never the last patient's
   document.getElementById('mha-flag-overlay').style.display = 'flex';
 }
 function closeMhaFlag() {
@@ -9319,6 +9521,7 @@ async function saveMhaFlag() {
 // ── §18aj MHA 2017 Consent ────────────────────────────────────────────────────
 function openMhaConsent() {
   if (!_activePatient) { alert('Select a patient first.'); return; }
+  _resetFields(document.getElementById('mha-consent-overlay'));   // 399c-P (T4): representative / rights start empty
   document.getElementById('mha-c-patient').value = _activePatient.name || '';
   document.getElementById('mha-c-date').value    = todayLocalStr();
   document.getElementById('mha-consent-overlay').style.display = 'flex';
@@ -9393,6 +9596,7 @@ subscribeRealtime();
 let _mediaList = [];
 window.openMediaModal = function() {
   if (!_activeVisit) return;
+  _resetFields(document.getElementById('media-modal'));   // 399c-P (T5): the consent tick is given for each upload, never carried
   document.getElementById('media-modal').style.display = 'flex';
   loadMediaList();
 };
@@ -9456,6 +9660,8 @@ window.uploadClinicalMedia = async function() {
   if (error) { alert(safeErrorMessage(error, 'Could not save media record.')); return; }
   document.getElementById('media-caption').value = '';
   fileInput.value = '';
+  document.getElementById('media-consent').checked = false;    // 399c-P (T5): asked again for the next file
+  document.getElementById('media-academic').checked = false;
   loadMediaList();
   // Only images actually appear in the built bundle (abdm-fhir's buildHealthDocument()
   // deliberately skips video rows — see its own comment) — no point declaring the hiType
@@ -9564,6 +9770,8 @@ window.saveOpdConsent = async function() {
 
 // ── NABH Pain Score Display ───────────────────────────────────────────────────
 window._updatePainDisplay = function(val) {
+  const slider = document.getElementById('h-pain-score');   // Session 399c-P (T27): moving the slider records the score
+  if (slider) { slider.dataset.set = '1'; slider.classList.remove('unset'); slider.removeAttribute('aria-valuetext'); }
   const labels = ['0 — No pain','1','2','3 — Mild','4','5 — Moderate','6','7 — Severe','8','9','10 — Worst'];
   const colors = ['#27ae60','#27ae60','#f39c12','#f39c12','#e67e22','#e67e22','#e74c3c','#e74c3c','#c0392b','#c0392b','#8b1a1a'];
   const el = document.getElementById('pain-score-display');
@@ -9572,17 +9780,28 @@ window._updatePainDisplay = function(val) {
 };
 
 // ── NABH Allergy System ───────────────────────────────────────────────────────
-let _patientAllergies = [];
+// (Session 399c-P: _patientAllergies and _allergyLoadSeq are declared at the top of the module -- a queue card can be opened while
+// the boot's last await is still running, before this line is reached: bug class 6)
 
+// Session 399c-P (T6, the reception allergy-panel class): only the newest load draws, and only while its patient is the one open;
+// a failed read never says "no known allergies"
 async function _loadPatientAllergies(patientId) {
+  const my = ++_allergyLoadSeq;
   const banner = document.getElementById('allergy-banner');
   const list   = document.getElementById('dh-allergy-list');
   banner.style.display = 'none';
+  _patientAllergies = [];
+  list.replaceChildren();
   if (!patientId) return;
-  const { data } = await supabase.from('patient_allergies')
+  const { data, error } = await supabase.from('patient_allergies')
     .select('id,allergen,allergen_type,severity,reaction,status')
     .eq('patient_id', patientId).eq('tenant_id', tenantId).eq('status','active')
     .order('created_at', { ascending: false });
+  if (my !== _allergyLoadSeq || patientId !== _activePatient?.id) return;
+  if (error) {
+    list.textContent = "Could not load this patient's allergies — ask the patient and check the record before any treatment.";
+    return;
+  }
   _patientAllergies = data || [];
   if (!_patientAllergies.length) {
     list.innerHTML = '<span style="color:var(--text-muted)">No known allergies recorded</span>';

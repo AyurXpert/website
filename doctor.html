@@ -389,6 +389,9 @@ button.vh-item:focus-visible{outline:2px solid var(--green-deep);outline-offset:
 .prog-name{flex:0 0 170px;height:36px;padding:0 10px;border:1.5px solid var(--border);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:13px;background:var(--white)}
 .prog-range{flex:1 1 200px;max-width:360px;height:44px;margin:0;accent-color:var(--green-deep);cursor:pointer}
 .prog-range.unset{accent-color:var(--text-muted);opacity:.55}
+/* Session 399c-P (T27): the pain score before it is recorded, and its Clear */
+#h-pain-score.unset{accent-color:var(--text-muted);opacity:.55}
+.pain-clear{margin-left:8px;min-height:44px;padding:0 12px;border:1px solid var(--border);border-radius:6px;background:#fff;font-family:'DM Sans',sans-serif;font-size:12px;cursor:pointer}
 .prog-val{flex:0 0 120px;font-size:13px;font-weight:700;color:var(--text-dark)}
 .prog-val.unset{font-weight:500;color:var(--text-muted)}
 .prog-clear,.prog-rm{min-width:44px;height:36px;border-radius:8px;border:1px solid var(--border);background:var(--white);color:var(--text-mid);font-size:12px;cursor:pointer;font-family:'DM Sans',sans-serif}
@@ -1329,6 +1332,12 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
           <button type="button" class="ipdws-close" data-onclick="closeIpdRound" aria-label="Close ward round">✕</button>
         </div>
       </div>
+      <!-- Session 399c-P (T8): a typed round note is never dropped silently -->
+      <div id="ipd-leave-panel" hidden role="alertdialog" aria-labelledby="ipd-leave-text" style="margin:8px 0;padding:10px 14px;background:#fffbf0;border:1px solid #f0dca0;border-radius:8px">
+        <div id="ipd-leave-text" style="font-size:12.5px;margin-bottom:6px">Leave this ward round? The round note you typed is NOT saved — press “✓ Save round note” first to keep it.</div>
+        <button type="button" id="ipd-leave-keep" data-onclick="ipdLeaveKeep" style="min-height:44px;padding:0 14px;background:var(--green-deep);color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer">Keep writing</button>
+        <button type="button" data-onclick="ipdLeaveGo" style="min-height:44px;padding:0 14px;background:#fff;border:1px solid var(--border);border-radius:6px;cursor:pointer">Leave without saving</button>
+      </div>
       <div class="c-work">
         <aside class="vh-rail" aria-label="Ward rounds">
           <div class="vh-rail-hdr">
@@ -1680,12 +1689,13 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
             <div class="field" style="margin-top:6px">
               <label style="display:flex;justify-content:space-between;align-items:center">
                 <span>Pain Score (NRS 0–10)</span>
-                <span id="pain-score-display" style="font-size:13px;font-weight:700;color:var(--green-deep)">—</span>
+                <span id="pain-score-display" style="font-size:13px;font-weight:700;color:var(--text-muted)" aria-live="polite">Not recorded</span>
               </label>
               <div style="display:flex;align-items:center;gap:10px;margin-top:4px">
                 <span style="font-size:11px;color:var(--text-muted);white-space:nowrap">0 No pain</span>
-                <input id="h-pain-score" type="range" min="0" max="10" step="1" value="" style="flex:1;accent-color:var(--green-deep)" data-oninput="_updatePainDisplay" data-oninput-a0="@value"/>
+                <input id="h-pain-score" class="unset" type="range" min="0" max="10" step="1" value="0" aria-label="Pain score, 0 to 10" style="flex:1;accent-color:var(--green-deep)" data-oninput="_updatePainDisplay" data-oninput-a0="@value"/>
                 <span style="font-size:11px;color:var(--text-muted);white-space:nowrap">10 Worst</span>
+                <button type="button" class="pain-clear" data-onclick="painClear" aria-label="Clear the pain score">Clear</button>
               </div>
               <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-muted);padding:0 2px;margin-top:2px">
                 <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span>
@@ -2003,9 +2013,9 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
                   <div class="vital-card">
                     <div class="vital-lbl">Blood Pressure</div>
                     <div class="vital-inputs">
-                      <input id="v-bp-s" type="number" placeholder="120" min="60" max="250"/>
+                      <input id="v-bp-s" type="number" placeholder="mmHg" min="60" max="250"/>
                       <span class="vital-sep">/</span>
-                      <input id="v-bp-d" type="number" placeholder="80" min="40" max="150"/>
+                      <input id="v-bp-d" type="number" placeholder="mmHg" min="40" max="150"/>
                       <span class="vital-unit">mmHg</span>
                     </div>
                     <div class="vital-range" id="vr-bp"></div>
@@ -2013,7 +2023,7 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
                   <div class="vital-card">
                     <div class="vital-lbl">Pulse Rate</div>
                     <div class="vital-inputs">
-                      <input id="v-pulse" type="number" placeholder="72" min="30" max="250"/>
+                      <input id="v-pulse" type="number" placeholder="/min" min="30" max="250"/>
                       <span class="vital-unit">bpm</span>
                     </div>
                     <div class="vital-range" id="vr-hr"></div>
@@ -2021,7 +2031,7 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
                   <div class="vital-card">
                     <div class="vital-lbl">Temperature</div>
                     <div class="vital-inputs">
-                      <input id="v-temp" type="number" placeholder="98.6" step="0.1" min="90" max="110"/>
+                      <input id="v-temp" type="number" placeholder="°F" step="0.1" min="90" max="110"/>
                       <span class="vital-unit">°F</span>
                     </div>
                     <div class="vital-range" id="vr-temp"></div>
@@ -2029,7 +2039,7 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
                   <div class="vital-card">
                     <div class="vital-lbl">Weight</div>
                     <div class="vital-inputs">
-                      <input id="v-weight" type="number" placeholder="65" step="0.1" min="1" max="300"/>
+                      <input id="v-weight" type="number" placeholder="kg" step="0.1" min="1" max="300"/>
                       <span class="vital-unit">kg</span>
                     </div>
                     <div class="vital-range" id="vr-wt"></div>
@@ -2037,7 +2047,7 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
                   <div class="vital-card">
                     <div class="vital-lbl">SpO2</div>
                     <div class="vital-inputs">
-                      <input id="v-spo2" type="number" placeholder="98" min="70" max="100"/>
+                      <input id="v-spo2" type="number" placeholder="%" min="70" max="100"/>
                       <span class="vital-unit">%</span>
                     </div>
                     <div class="vital-range" id="vr-spo2"></div>
@@ -2045,7 +2055,7 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
                   <div class="vital-card">
                     <div class="vital-lbl">Resp. Rate</div>
                     <div class="vital-inputs">
-                      <input id="v-rr" type="number" placeholder="16" min="8" max="60"/>
+                      <input id="v-rr" type="number" placeholder="/min" min="8" max="60"/>
                       <span class="vital-unit">/min</span>
                     </div>
                     <div class="vital-range" id="vr-rr"></div>
@@ -2362,7 +2372,7 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
 
               <!-- Menstrual History -->
               <div class="section">
-                <div class="section-title" style="font-size:13px">Menstrual History — ऋतु चर्या</div>
+                <div class="section-title" style="font-size:13px">Menstrual History — ऋतु चक्र</div>
                 <div class="field-row col3">
                   <div class="field">
                     <label>LMP (Last Menstrual Period)</label>
@@ -2981,7 +2991,7 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
                   <div class="field">
                     <label>Mucosal Lesions</label>
                     <select id="nt-mucosal">
-                      <option value="">— None —</option>
+                      <option value="">—</option><option>None</option>
                       <option>White patch — Leukoplakia</option>
                       <option>Red patch — Erythroplakia</option>
                       <option>Submucous fibrosis</option>
@@ -4277,12 +4287,12 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
                 <div class="field">
                   <label>Health Information Types</label>
                   <div id="abdm-hi-types" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">
-                    <span class="chip on" style="display:inline-flex;align-items:center;gap:6px" data-value="OPConsultation" data-onclick="_toggleClass" data-onclick-a0="@this" data-onclick-a1="on"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M2 21v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/><path d="M16 3.5a3 3 0 0 1 0 6"/><path d="M22 21v-1a5 5 0 0 0-3-4.6"/></svg>OPD Consultation</span>
+                    <span class="chip on" data-default-on="1" style="display:inline-flex;align-items:center;gap:6px" data-value="OPConsultation" data-onclick="_toggleClass" data-onclick-a0="@this" data-onclick-a1="on"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M2 21v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/><path d="M16 3.5a3 3 0 0 1 0 6"/><path d="M22 21v-1a5 5 0 0 0-3-4.6"/></svg>OPD Consultation</span>
                     <span class="chip" style="display:inline-flex;align-items:center;gap:6px" data-value="Prescription" data-onclick="_toggleClass" data-onclick-a0="@this" data-onclick-a1="on"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6"/><path d="M8 7h8v12a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2z"/><path d="M8 13h8"/></svg>Prescription</span>
                     <span class="chip" style="display:inline-flex;align-items:center;gap:6px" data-value="DiagnosticReport" data-onclick="_toggleClass" data-onclick-a0="@this" data-onclick-a1="on"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1z"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="m9 13 2 2 4-4"/></svg>Diagnostic Report</span>
                     <span class="chip" style="display:inline-flex;align-items:center;gap:6px" data-value="DischargeSummary" data-onclick="_toggleClass" data-onclick-a0="@this" data-onclick-a1="on"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>Discharge Summary</span>
                     <span class="chip" style="display:inline-flex;align-items:center;gap:6px" data-value="ImmunizationRecord" data-onclick="_toggleClass" data-onclick-a0="@this" data-onclick-a1="on"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 2 4 4"/><path d="M19 5 9 15"/><path d="m13 7 4 4"/><path d="M10 14 4 20l-2 2"/><path d="m6 16 2 2"/></svg>Immunization</span>
-                    <span class="chip on" style="display:inline-flex;align-items:center;gap:6px" data-value="WellnessRecord" data-onclick="_toggleClass" data-onclick-a0="@this" data-onclick-a1="on"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21 3.2 12.4a5.5 5.5 0 0 1 7.8-7.8l1 1 1-1a5.5 5.5 0 0 1 7.8 7.8z"/></svg>Wellness Record</span>
+                    <span class="chip on" data-default-on="1" style="display:inline-flex;align-items:center;gap:6px" data-value="WellnessRecord" data-onclick="_toggleClass" data-onclick-a0="@this" data-onclick-a1="on"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21 3.2 12.4a5.5 5.5 0 0 1 7.8-7.8l1 1 1-1a5.5 5.5 0 0 1 7.8 7.8z"/></svg>Wellness Record</span>
                     <span class="chip" style="display:inline-flex;align-items:center;gap:6px" data-value="HealthDocumentRecord" data-onclick="_toggleClass" data-onclick-a0="@this" data-onclick-a1="on"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2z"/><path d="M12 11v6"/><path d="M9 14h6"/></svg>Health Document</span>
                   </div>
                 </div>

@@ -68,9 +68,15 @@ export async function mountDeptProcedurePlanner({ supabase, container, visitId, 
   const api = { items: () => items.map(x => ({ ...x })), setItems: list => { items = Array.isArray(list) ? list.map(x => ({ ...x })) : []; redraw(); },
                 pending: () => items.length };
   if (!container || !visitId) return api;
+  // Session 399c-P (doctor inventory T11): one load token per container -- a mount overtaken by a newer one (another patient opened, or
+  // the page cleared the box) draws nothing, so the box never offers the previous visit's procedures under the next patient
+  const tok = String((Number(container.dataset.loadTok) || 0) + 1);
+  container.dataset.loadTok = tok;
+  const overtaken = () => container.dataset.loadTok !== tok;
   container.replaceChildren();
   container.hidden = true;
   const { data, error } = await supabase.rpc('procedure_box_choices', { p_visit: visitId });   // T1b (D19): the one list
+  if (overtaken()) return api;
   if (error) {
     container.hidden = false;
     container.append(el('div', 'font-size:12.5px;color:#8b1a1a', `⚠ The department procedures could not be loaded — ${safeErrorMessage(error, 'error')}.`));
@@ -99,6 +105,7 @@ export async function mountDeptProcedurePlanner({ supabase, container, visitId, 
     const { data: fc } = await supabase.from('fee_structures').select('id, ayush_code').in('id', ids);
     (fc || []).forEach(f => { if (f.ayush_code) codes.set(f.id, f.ayush_code); });
   } catch (_) { /* the code is a search help only */ }
+  if (overtaken()) { container.replaceChildren(); container.hidden = true; return api; }
   const hay = c => fold([c.label, c.group_name, KIND[c.kind] || c.kind, c.box_kind === 'today' ? 'today no booking' : 'booked sittings', codes.get(c.fee_id) || ''].join(' '));
   const search = input('search', '', { placeholder: 'Search procedures…', 'aria-label': 'Search procedures', autocomplete: 'off' });
   search.style.minWidth = '260px';
