@@ -626,6 +626,9 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
 .eod-visit-meta{font-size:11px;color:#888}
 .eod-visit-date{font-size:11px;color:#c0392b;font-weight:600;white-space:nowrap}
 .eod-footer{display:flex;gap:10px;justify-content:flex-end}
+.eod-msg{margin:-6px 0 14px;padding:8px 12px;border-radius:8px;font-size:13px;line-height:1.45}
+.eod-msg.err{background:#fdecea;border:1px solid #c0392b;color:#8e1f14}
+.eod-msg.warn{background:#fff6e5;border:1px solid #c9902a;color:#6b4a0f}
 
 /* ── Queue Edit Modal ────────────────────────────── */
 #queue-edit-modal{
@@ -808,7 +811,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
 <style>
 /* Session 363: the walk-in lab booking panel (js/modules/lab/walkinPanel.js) */
 /* B3: the cashier's Lab Bills-only view -- the registration panel and every other tab hidden */
-body.lab-bills-only #rx-reg-pane,body.lab-bills-only #rx-reg-rail,body.lab-bills-only #rx-layout-switch,body.lab-bills-only #rx-work-pull,body.lab-bills-only #rx-arrange-btn,body.lab-bills-only #rx-more-btn{display:none!important}
+body.lab-bills-only #stale-banner,body.lab-bills-only #rx-reg-pane,body.lab-bills-only #rx-reg-rail,body.lab-bills-only #rx-layout-switch,body.lab-bills-only #rx-work-pull,body.lab-bills-only #rx-arrange-btn,body.lab-bills-only #rx-more-btn{display:none!important}
 body.lab-bills-only .rx-sub:not(#tab-labbills):not(#tab-procbills){display:none!important}
 body.lab-bills-only #rx-work-pane{flex:1 1 600px!important;display:block!important}
 .wk-panel [hidden],#wk-open[hidden]{display:none!important}
@@ -1817,9 +1820,10 @@ body.lab-bills-only #rx-work-pane{flex:1 1 600px!important;display:block!importa
       </select>
     </div>
     <div id="eod-other-row" style="display:none;margin-bottom:14px">
-      <input type="text" id="eod-other-text" placeholder="Specify reason…" style="width:100%;padding:7px 10px;border:1.5px solid #ddd;border-radius:8px;font-size:13px">
+      <input type="text" id="eod-other-text" maxlength="300" aria-label="Reason (Other)" placeholder="Specify reason…" style="width:100%;padding:7px 10px;border:1.5px solid #ddd;border-radius:8px;font-size:13px">
     </div>
     <div class="eod-visit-list" id="eod-visit-list"></div>
+    <div id="eod-msg" role="alert" class="eod-msg" hidden></div>
     <div class="eod-footer">
       <button type="button" class="btn" id="btn-eod-cancel">Cancel</button>
       <button type="button" class="btn btn-primary" id="btn-eod-submit">Mark Selected as Incomplete</button>

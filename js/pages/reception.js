@@ -221,6 +221,12 @@ let _labPriced = {};      // lab order id -> computeLabBillingLines() result (th
 let _labOnBill = {};      // legacy: lab order id -> true when its charge already sits on the visit bill
 let _surchargeDefault = 0;
 let _patient = null;
+// Session 399b-P (T1, SAFETY): the allergy panel's patient -- declared here (not beside its functions) because _clearTag() clears it and may
+// run before the bottom of this module is reached (bug class 6)
+let _receptionPatientId = null;
+let _receptionAllergies = [];
+let _allergyLoadSeq = 0;     // only the newest patient's allergy answer may draw (the A→B race)
+let _billPending = null;      // Session 399b-P (T11 interim): { finish, visitId, token, name } -- the visit is saved, its bill is not
 let _currentVisitId = null;  // last visit created in this session (for ABDM link token)
 let _activePackage = null;
 let _screeningOpdId = null;
@@ -1304,6 +1310,7 @@ async function _notifyAwaitingVisit(patientId) {
 }
 
 async function _selectPatient(patient, chosenCombo) {
+  _dropBillPending();   // Session 399b-P
   _patient = patient;
   _notifyAwaitingVisit(patient.id);   // Session 358
   _newFamilyMember = false;
@@ -1863,7 +1870,9 @@ async function _resolvePatient(patient) {
 
 function _startNewFamilyMember() {
   _newFamilyMember = true;
+  _dropBillPending();   // Session 399b-P
   _patient = null;
+  _clearReceptionAllergies();   // Session 399b-P (T1): a new family member is a new patient -- never the previous one's allergies
   _activeScanSessionId = null;  // Session 173: switching patient — decouple from any open Reg. Queue entry
   _scanDeptOpdId = _scanDeptOpdName = null;  // Session 181: no longer that scan session's department lock either
   document.getElementById('patient-picker').classList.remove('show');
@@ -1958,7 +1967,9 @@ window._copyToClipboard = function(el, text) {
 };
 
 function _clearTag() {
+  _dropBillPending();   // Session 399b-P: the form moves on -- a saved visit still without a bill is named, then let go
   _patient = null;
+  _clearReceptionAllergies();   // Session 399b-P (T1): no patient on the form = no allergy panel, nothing to save to
   _activePackage = null;
   _newFamilyMember = false;
   _confirmNewDespiteName = false;
@@ -2352,10 +2363,48 @@ function _mountStrip() {
 }
 
 // ── Submit ────────────────────────────────────────
-document.getElementById('btn-submit').addEventListener('click', () => {
+document.getElementById('btn-submit').addEventListener('click', async () => {
+  if (_billPending) {   // Session 399b-P: "Make the bill" -- only the bill of the visit already saved
+    const btn = document.getElementById('btn-submit');
+    _hideAlert();
+    _loading(btn, true);
+    try { await _runBillStep(_billPending); } finally { _loading(btn, false); }
+    return;
+  }
   if (_mode === 'appointment') bookAppointment();
   else handleSubmit();
 });
+
+// ── Session 399b-P (T11 interim): a saved visit whose bill was refused ──
+function _setBillPending(p) {
+  _billPending = p;
+  const t = document.getElementById('btn-submit')?.querySelector('.btn-text');
+  if (!t) return;
+  if (p) t.textContent = `💰 Make the bill — Token #${p.token}`;
+  else t.textContent = _mode === 'appointment' ? '📅 Book Appointment' : 'Register & Create Visit';
+}
+async function _runBillStep(p) {
+  _setBillPending(p);
+  try {
+    await p.finish();
+  } catch (err) {
+    console.error(err);
+    const why = safeErrorMessage(err, 'The bill could not be made.');
+    if (_billPending) {
+      _alert('error', `Token #${p.token} for ${p.name} was saved, but NO bill was made: ${why} `
+        + 'Correct the fee or payment if needed and press "Make the bill" — do not register this patient again.');
+    } else {
+      _alert('error', why);   // the bill was made; a later step failed
+    }
+  }
+}
+// ✕ / a new patient while a bill is still missing: the visit stays in the queue WITHOUT a bill -- said once, plainly
+function _dropBillPending() {
+  if (!_billPending) return;
+  const p = _billPending;
+  _setBillPending(null);
+  _alert('warning', `Token #${p.token} for ${p.name} stays in the queue with NO bill.`);
+}
 
 async function handleSubmit() {
   _hideAlert();
@@ -2695,109 +2744,116 @@ async function handleSubmit() {
       complaint, visit_category: visitCat, opd_id: opdId || null, is_on_request: isOnReq
     }, _ctx);
 
-    // 6. Create bill -- priced on the server for EVERY organisation (Session 325, TODO §95): the
-    // browser sends fee ids, never an amount. A GST-live organisation also gets tax, a number and
-    // a finalised invoice (Session 323); a legacy one gets today's plain bill. The package, when
-    // used, is redeemed in the same transaction -- no under-billed bill if redemption is refused.
-    const feeIds = _opdFeeIds();
-    if (!feeIds.length) {
-      throw Object.assign(new Error('No registration / consultation fee is set up for this OPD in Fee Management, so no bill could be made. The visit is in the queue.'), { code: 'P0001' });
-    }
-    const opdBill = await createOpdBill({
-      supabase, visitId: visit.id, feeIds, payerType, paymentMode: payMode, paymentStatus: payStatus, paymentReference: payRef,
-      patientPackageId: _pkgInUse() ? _activePackage.id : null, regime: _opdGst ? 'gst_v1' : 'legacy',
-      overrideReason: _feeOverride ? _feeOverride.reason : null,   // Session 371B (B2): a changed consultation fee carries its reason
-    });
-    if (opdBill.error) throw opdBill.error;
-    const gstBill = opdBill.regime === 'gst_v1' ? opdBill : null;
-    const bill = { id: opdBill.bill_id };
-    _lastPaymentId = opdBill.payment_id || null;      // set when money was received -- offers the Bill cum Receipt on the receipt card
-    _lastBillId = opdBill.bill_id || null;
-    const billTotal = Number(opdBill.final_amount) || 0;
-    if (!gstBill) {
-      regFee    = Number(opdBill.registration_fee)    || 0;
-      consFee   = Number(opdBill.consultation_fee)    || 0;
-      surcharge = Number(opdBill.on_request_surcharge) || 0;
-    }
-    await logAudit('create_bill', 'bills', bill.id, gstBill ? {
-      patient_name: patient.name, total_amount: billTotal, tax_total: Number(gstBill.tax_total) || 0,
-      document_number: gstBill.document_number, document_type: gstBill.document_type,
-      payment_mode: payMode, status: payStatus,
-      ...(isInsurance && { payer_type: payerType })
-    } : {
-      patient_name: patient.name, total_amount: billTotal,
-      reg_fee: regFee, cons_fee: consFee, surcharge,
-      payment_mode: payMode, status: payStatus,
-      ...(isInsurance && { payer_type: payerType })
-    }, _ctx);
-
-    // 7a. Doctor alert for on-request
-    if (isOnReq && doctorId) {
-      await supabase.from('doctor_alerts').insert({
-        tenant_id: tenantId, doctor_id: doctorId, visit_id: visit.id,
-        patient_name: patient.name,
-        message: `On-request visit — Token #${nextToken}. ${complaint}`,
-        is_read: false
+    // Session 399b-P (T11 interim, owner OK 5 Dec 2026; the real fix = one server transaction, TODO §749 T11): the visit exists from here on.
+    // If its bill is refused, the page keeps THIS visit and the Register button becomes "Make the bill — Token #N": pressing it runs only
+    // the steps below again (fees and fee override re-read; same visit, same patient, same payment choice) -- never a second visit.
+    const finish = async () => {
+      // 6. Create bill -- priced on the server for EVERY organisation (Session 325, TODO §95): the
+      // browser sends fee ids, never an amount. A GST-live organisation also gets tax, a number and
+      // a finalised invoice (Session 323); a legacy one gets today's plain bill. The package, when
+      // used, is redeemed in the same transaction -- no under-billed bill if redemption is refused.
+      const feeIds = _opdFeeIds();
+      if (!feeIds.length) {
+        throw Object.assign(new Error('No registration / consultation fee is set up for this OPD in Fee Management, so no bill could be made. The visit is in the queue.'), { code: 'P0001' });
+      }
+      const opdBill = await createOpdBill({
+        supabase, visitId: visit.id, feeIds, payerType, paymentMode: payMode, paymentStatus: payStatus, paymentReference: payRef,
+        patientPackageId: _pkgInUse() ? _activePackage.id : null, regime: _opdGst ? 'gst_v1' : 'legacy',
+        overrideReason: _feeOverride ? _feeOverride.reason : null,   // Session 371B (B2): a changed consultation fee carries its reason
       });
-    }
+      if (opdBill.error) throw opdBill.error;
+      _setBillPending(null);   // Session 399b-P: the visit has its bill now -- a later step's error is not "no bill"
+      const gstBill = opdBill.regime === 'gst_v1' ? opdBill : null;
+      const bill = { id: opdBill.bill_id };
+      _lastPaymentId = opdBill.payment_id || null;      // set when money was received -- offers the Bill cum Receipt on the receipt card
+      _lastBillId = opdBill.bill_id || null;
+      const billTotal = Number(opdBill.final_amount) || 0;
+      if (!gstBill) {
+        regFee    = Number(opdBill.registration_fee)    || 0;
+        consFee   = Number(opdBill.consultation_fee)    || 0;
+        surcharge = Number(opdBill.on_request_surcharge) || 0;
+      }
+      await logAudit('create_bill', 'bills', bill.id, gstBill ? {
+        patient_name: patient.name, total_amount: billTotal, tax_total: Number(gstBill.tax_total) || 0,
+        document_number: gstBill.document_number, document_type: gstBill.document_type,
+        payment_mode: payMode, status: payStatus,
+        ...(isInsurance && { payer_type: payerType })
+      } : {
+        patient_name: patient.name, total_amount: billTotal,
+        reg_fee: regFee, cons_fee: consFee, surcharge,
+        payment_mode: payMode, status: payStatus,
+        ...(isInsurance && { payer_type: payerType })
+      }, _ctx);
 
-    // 7b. Doctor alert for tele visit with meeting link
-    if (isTele && doctorId && meetingUrl) {
-      await supabase.from('doctor_alerts').insert({
-        tenant_id: tenantId, doctor_id: doctorId, visit_id: visit.id,
-        patient_name: patient.name,
-        message: `🎥 Tele visit — Token #${nextToken}. Join: ${meetingUrl}`,
-        is_read: false
+      // 7a. Doctor alert for on-request
+      if (isOnReq && doctorId) {
+        await supabase.from('doctor_alerts').insert({
+          tenant_id: tenantId, doctor_id: doctorId, visit_id: visit.id,
+          patient_name: patient.name,
+          message: `On-request visit — Token #${nextToken}. ${complaint}`,
+          is_read: false
+        });
+      }
+
+      // 7b. Doctor alert for tele visit with meeting link
+      if (isTele && doctorId && meetingUrl) {
+        await supabase.from('doctor_alerts').insert({
+          tenant_id: tenantId, doctor_id: doctorId, visit_id: visit.id,
+          patient_name: patient.name,
+          message: `🎥 Tele visit — Token #${nextToken}. Join: ${meetingUrl}`,
+          is_read: false
+        });
+      }
+
+      // 8. Receipt
+      const doctorName = document.getElementById('doctor').selectedOptions[0]?.text || '—';
+      const opdName    = document.getElementById('opd').selectedOptions[0]?.text    || 'General';
+      const catLabel   = document.getElementById('visit-category').selectedOptions[0]?.text || visitCat;
+      _showReceipt({
+        token: nextToken, name: patient.name, phone: patient.phone || phone || '—',
+        uhid: uhidOf(patient), abha: abha || patient.abha_number || null,
+        abhaAddress: _pendingAbhaAddress || null,
+        opd: opdName, doctor: doctorName,
+        category: catLabel, complaint, regFee, consFee, surcharge,
+        total: billTotal, payMode, payStatus, meetingUrl, visitId: visit.id, paymentId: _lastPaymentId, receiptNo: opdBill.receipt_no || null,
+        isInsurance, payerType,
+        docNo: gstBill?.document_number || null, docType: gstBill?.document_type || null,
+        taxTotal: gstBill ? Number(gstBill.tax_total) || 0 : 0,
+        date: new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
       });
-    }
 
-    // 8. Receipt
-    const doctorName = document.getElementById('doctor').selectedOptions[0]?.text || '—';
-    const opdName    = document.getElementById('opd').selectedOptions[0]?.text    || 'General';
-    const catLabel   = document.getElementById('visit-category').selectedOptions[0]?.text || visitCat;
-    _showReceipt({
-      token: nextToken, name: patient.name, phone: patient.phone || phone || '—',
-      uhid: uhidOf(patient), abha: abha || patient.abha_number || null,
-      abhaAddress: _pendingAbhaAddress || null,
-      opd: opdName, doctor: doctorName,
-      category: catLabel, complaint, regFee, consFee, surcharge,
-      total: billTotal, payMode, payStatus, meetingUrl, visitId: visit.id, paymentId: _lastPaymentId, receiptNo: opdBill.receipt_no || null,
-      isInsurance, payerType,
-      docNo: gstBill?.document_number || null, docType: gstBill?.document_type || null,
-      taxTotal: gstBill ? Number(gstBill.tax_total) || 0 : 0,
-      date: new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-    });
+      const payMsg = payStatus === 'paid'
+        ? ` · ₹${billTotal.toLocaleString('en-IN')} received via ${payMode}${opdBill.receipt_no ? ' · receipt ' + opdBill.receipt_no : ''}`
+        : ` · Payment pending`;
+      _currentVisitId = visit.id;  // track for ABDM link token if ABHA verified later
 
-    const payMsg = payStatus === 'paid'
-      ? ` · ₹${billTotal.toLocaleString('en-IN')} received via ${payMode}${opdBill.receipt_no ? ' · receipt ' + opdBill.receipt_no : ''}`
-      : ` · Payment pending`;
-    _currentVisitId = visit.id;  // track for ABDM link token if ABHA verified later
+      // ABDM M2: care context — Scenario 1 (has ABHA) or Scenario 2 (no ABHA → SMS)
+      const _abhaForCC = abha || patient.abha_number || null;
+      // 5 Sep 2026 (Session 196/197) — HIP-Initiated Linking gap: a demographic-only
+      // patient never has _abhaForCC (an ABHA NUMBER), but may already have
+      // patient.abha_address on file from abdm-webhook's link-confirm backfill (once
+      // they've completed User-Initiated Linking once). Previously this fell straight
+      // to the SMS-notify-only branch forever, even after that address was known —
+      // the whole point of Vipul's (NHA) demo test #2 is that a SECOND care context
+      // for the same patient should push proactively, no re-pull needed.
+      const _abhaAddrForCC = patient.abha_address || null;
+      // Session 374B (plan B6 / E1 / E2): a visit at the Screening OPD gets NO VISIT-<id> care context -- the consultation's record is
+      // made on the specialty visit when the doctor completes it. The SMS notice (no ABHA) and the BILL-<id> Invoice record stay.
+      const _atScreening = _isScreeningVisitOpd(visit.opd_id || opdId);
+      if ((_abhaForCC || _abhaAddrForCC) && !_atScreening) {
+        _abdmLinkTokenAfterVerify(patient.id, { abhaNumber: _abhaForCC, abhaAddress: _abhaAddrForCC }, visit.id).catch(() => {});
+      } else if (!_abhaForCC && !_abhaAddrForCC && patient.phone) {
+        _abdmSmsNotifyNoAbha(patient.id, patient.phone, patient.name, visit.id, { skipVisitRecord: _atScreening }).catch(() => {});
+      }
+      // Session 183: separate Invoice care context, own ref (BILL-<id>), so it doesn't
+      // collide with this visit's OPConsultation/Prescription-tagged VISIT-<id> context.
+      _abdmCareContextInvoice(bill.id, patient.id, visit.id, { abhaNumber: _abhaForCC, abhaAddress: _abhaAddrForCC }).catch(() => {});
 
-    // ABDM M2: care context — Scenario 1 (has ABHA) or Scenario 2 (no ABHA → SMS)
-    const _abhaForCC = abha || patient.abha_number || null;
-    // 5 Sep 2026 (Session 196/197) — HIP-Initiated Linking gap: a demographic-only
-    // patient never has _abhaForCC (an ABHA NUMBER), but may already have
-    // patient.abha_address on file from abdm-webhook's link-confirm backfill (once
-    // they've completed User-Initiated Linking once). Previously this fell straight
-    // to the SMS-notify-only branch forever, even after that address was known —
-    // the whole point of Vipul's (NHA) demo test #2 is that a SECOND care context
-    // for the same patient should push proactively, no re-pull needed.
-    const _abhaAddrForCC = patient.abha_address || null;
-    // Session 374B (plan B6 / E1 / E2): a visit at the Screening OPD gets NO VISIT-<id> care context -- the consultation's record is
-    // made on the specialty visit when the doctor completes it. The SMS notice (no ABHA) and the BILL-<id> Invoice record stay.
-    const _atScreening = _isScreeningVisitOpd(visit.opd_id || opdId);
-    if ((_abhaForCC || _abhaAddrForCC) && !_atScreening) {
-      _abdmLinkTokenAfterVerify(patient.id, { abhaNumber: _abhaForCC, abhaAddress: _abhaAddrForCC }, visit.id).catch(() => {});
-    } else if (!_abhaForCC && !_abhaAddrForCC && patient.phone) {
-      _abdmSmsNotifyNoAbha(patient.id, patient.phone, patient.name, visit.id, { skipVisitRecord: _atScreening }).catch(() => {});
-    }
-    // Session 183: separate Invoice care context, own ref (BILL-<id>), so it doesn't
-    // collide with this visit's OPConsultation/Prescription-tagged VISIT-<id> context.
-    _abdmCareContextInvoice(bill.id, patient.id, visit.id, { abhaNumber: _abhaForCC, abhaAddress: _abhaAddrForCC }).catch(() => {});
-
-    _alert('success', `Token #${nextToken} — ${patient.name} added to queue${payMsg}.`);
-    _resetForm();
-    loadQueue();
+      _alert('success', `Token #${nextToken} — ${patient.name} added to queue${payMsg}.`);
+      _resetForm();
+      loadQueue();
+    };
+    await _runBillStep({ finish, visitId: visit.id, token: nextToken, name: patient.name });
 
   } catch (err) {
     console.error(err);
@@ -5267,37 +5323,53 @@ let _staleVisits = [];
 
 document.getElementById('btn-eod').addEventListener('click', _openEodModal);
 
+// Session 399b-P (T7, reproduced 5 Dec 2026): Close Day never reports a close that did not happen. Deleted visits are not listed (one of them
+// made the whole close fail); the write closes only visits still open and reads back how many it closed (a 0-row answer is not "done");
+// the result is shown in the dialog (no native alert); a cashier-only account (lab bills only; the server lets it close nothing) does
+// not get the banner at all.
 async function _checkStaleVisits() {
+  const banner = document.getElementById('stale-banner');
+  if (_eodHidden()) { _staleVisits = []; banner.classList.remove('show'); return; }
   const todayStart = new Date(istDayStartUTC(todayISTStr()));   // IST midnight, any device clock (TODO §59)
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('visits')
     .select('id, token_number, created_at, chief_complaint, doctor_id, patients(name)')
     .eq('tenant_id', tenantId)
     .in('status', ['waiting', 'in_progress'])
+    .eq('is_deleted', false)
     .lt('created_at', todayStart.toISOString())
     .order('created_at', { ascending: true });
+  if (error) { console.warn('[reception] stale-visit check failed:', error.message); return; }   // keep what is shown; the next check retries
 
   _staleVisits = data || [];
-  const banner = document.getElementById('stale-banner');
-  if (_staleVisits.length === 0) { banner.classList.remove('show'); return; }
-
-  const n = _staleVisits.length;
-  document.getElementById('stale-banner-text').textContent =
-    `⚠ ${n} visit${n > 1 ? 's' : ''} from previous day${n > 1 ? 's' : ''} still active in queue — please close out.`;
-  banner.classList.add('show');
+  _showStaleBanner();
 }
 
-function _openEodModal() {
-  if (!_staleVisits.length) return;
+// a cashier with no front-desk role uses this page for lab bills only (the same rule as _labBillsOnly below; a function, so the first
+// stale check, which runs before that line, can use it)
+function _eodHidden() {
+  const r = [profile?.role, profile?.secondary_role];
+  return r.includes('cashier') && !['receptionist', 'nurse', 'super_admin', 'dept_admin'].some(x => r.includes(x))
+    && (!r.includes('doctor') || HOSP_STAFFED_RECEPTION_TYPES.includes(tenant?.type));
+}
+
+function _eodMsg(kind, text) {
+  const m = document.getElementById('eod-msg');
+  m.className = `eod-msg ${kind}`;
+  m.textContent = text;
+  m.hidden = !text;
+}
+
+function _renderEodList() {
   const list = document.getElementById('eod-visit-list');
   list.innerHTML = _staleVisits.map(v => {
     const patName = v.patients?.name || '—';
     const doc     = _doctorMap?.[v.doctor_id] || '—';
     const dt      = new Date(v.created_at);
-    const dateStr = dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-    const timeStr = dt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    const dateStr = dt.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
+    const timeStr = dt.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
     return `<div class="eod-visit-row">
-      <input type="checkbox" class="eod-chk" value="${v.id}" checked>
+      <input type="checkbox" class="eod-chk" value="${_esc(v.id)}" checked aria-label="Close token ${_esc(v.token_number || '—')} — ${_esc(patName)}">
       <div style="flex:1">
         <div class="eod-visit-name">Token #${_esc(v.token_number || '—')} — ${_esc(patName)}</div>
         <div class="eod-visit-meta">${_esc(doc)} · ${_esc(v.chief_complaint || '—')}</div>
@@ -5305,46 +5377,77 @@ function _openEodModal() {
       <div class="eod-visit-date">${dateStr} ${timeStr}</div>
     </div>`;
   }).join('');
+}
+
+function _openEodModal() {
+  if (!_staleVisits.length || _eodHidden()) return;
+  _renderEodList();
+  _eodMsg('', '');
   document.getElementById('eod-modal').classList.add('open');
-  document.getElementById('eod-reason').addEventListener('change', function() {
-    document.getElementById('eod-other-row').style.display = this.value === 'Other' ? '' : 'none';
-  }, { once: false });
+  document.getElementById('eod-reason').focus();
 }
 
 function _closeEodModal() {
   document.getElementById('eod-modal').classList.remove('open');
+  _eodMsg('', '');
 }
 document.getElementById('btn-eod-cancel').addEventListener('click', _closeEodModal);
 document.getElementById('btn-eod-submit').addEventListener('click', _submitEod);
+// one listener each (was: added again at every opening)
+document.getElementById('eod-reason').addEventListener('change', function() {
+  document.getElementById('eod-other-row').style.display = this.value === 'Other' ? '' : 'none';
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('eod-modal').classList.contains('open')) _closeEodModal();
+});
+
+function _showStaleBanner() {
+  const banner = document.getElementById('stale-banner');
+  if (!_staleVisits.length) { banner.classList.remove('show'); return; }
+  const n = _staleVisits.length;
+  document.getElementById('stale-banner-text').textContent =
+    `⚠ ${n} visit${n > 1 ? 's' : ''} from previous day${n > 1 ? 's' : ''} still active in queue — please close out.`;
+  banner.classList.add('show');
+}
 
 async function _submitEod() {
   const reasonSel = document.getElementById('eod-reason').value;
-  const reasonText = reasonSel === 'Other'
-    ? (document.getElementById('eod-other-text').value.trim() || 'Other')
-    : reasonSel;
-  if (!reasonText) { alert('Please enter a reason.'); return; }
+  const reasonText = reasonSel === 'Other' ? document.getElementById('eod-other-text').value.trim() : reasonSel;
+  if (!reasonText) { _eodMsg('err', 'Write the reason in the box below "Other".'); document.getElementById('eod-other-text').focus(); return; }
 
   const selected = [...document.querySelectorAll('.eod-chk:checked')].map(c => c.value);
-  if (!selected.length) { alert('Select at least one visit to close.'); return; }
+  if (!selected.length) { _eodMsg('err', 'Tick at least one visit to close.'); return; }
 
   const btn = document.getElementById('btn-eod-submit');
   btn.disabled = true; btn.textContent = 'Closing…';
+  _eodMsg('', '');
 
-  const now = new Date().toISOString();
-  const { error } = await supabase.from('visits')
-    .update({ status: 'incomplete', incomplete_reason: reasonText, incomplete_at: now })
-    .in('id', selected);
+  // only visits that are still open and not deleted: one closed / deleted elsewhere is simply not matched (it no longer fails the batch)
+  const { data: closed, error } = await supabase.from('visits')
+    .update({ status: 'incomplete', incomplete_reason: reasonText, incomplete_at: new Date().toISOString() })
+    .in('id', selected)
+    .in('status', ['waiting', 'in_progress'])
+    .eq('is_deleted', false)
+    .select('id');
 
   btn.disabled = false; btn.textContent = 'Mark Selected as Incomplete';
 
-  if (error) { alert(safeErrorMessage(error)); return; }
+  if (error) { _eodMsg('err', safeErrorMessage(error, 'The visits could not be closed. Nothing was changed.')); return; }
 
-  _closeEodModal();
-  _staleVisits = _staleVisits.filter(v => !selected.includes(v.id));
-  if (_staleVisits.length === 0) document.getElementById('stale-banner').classList.remove('show');
-  else document.getElementById('stale-banner-text').textContent =
-    `⚠ ${_staleVisits.length} visit(s) from previous day(s) still active — please close out.`;
-
+  const n = (closed || []).length;
+  await _checkStaleVisits();   // what the server now says is still open (redraws the banner)
+  if (n === selected.length) {
+    _closeEodModal();
+    _alert('success', `${n} visit${n === 1 ? '' : 's'} closed as incomplete.`);
+  } else {
+    // some (or all) were not closed: say so -- never "done"
+    const left = selected.length - n;
+    const msg = n
+      ? `${n} of ${selected.length} visits closed. ${left} could not be closed — already closed or deleted at another desk, or your role cannot close visits.`
+      : `No visit was closed (${left} selected) — they were already closed or deleted at another desk, or your role cannot close visits.`;
+    if (_staleVisits.length) { _renderEodList(); _eodMsg(n ? 'warn' : 'err', msg + ' The list shows what is still open.'); }
+    else { _closeEodModal(); _alert(n ? 'warning' : 'error', msg); }   // nothing left to show in the dialog: the page notice carries it
+  }
   await loadQueue();
 }
 
@@ -6708,18 +6811,47 @@ supabase.channel('lab-orders-reception')
   .subscribe();
 
 // ── NABH Allergy System (Reception) ──────────────────────────
-let _receptionPatientId = null;
-let _receptionAllergies = [];
+// Session 399b-P (T1, SAFETY, reproduced 5 Dec 2026): the panel belongs to the patient on the form. It is hidden and its patient forgotten
+// whenever the form has no patient (_clearTag: ✕, a new search, after Register; a new family member), only the newest patient's answer
+// draws (the A→B race), and Add / Save act only while the panel's patient IS the patient on the form. (State declared at the top.)
+function _clearReceptionAllergies() {
+  _allergyLoadSeq++;
+  _receptionPatientId = null;
+  _receptionAllergies = [];
+  const panel = document.getElementById('allergy-panel');
+  if (panel) panel.style.display = 'none';
+  document.getElementById('reception-allergy-display')?.replaceChildren();
+  const modal = document.getElementById('rx-allergy-modal');
+  if (modal) modal.style.display = 'none';
+  const nw = document.getElementById('rx-new-allergen');
+  if (nw) nw.value = '';
+}
+// true only while the allergy panel's patient is the patient chosen on the form
+function _allergyPatientIsCurrent() {
+  return !!_receptionPatientId && _patient?.id === _receptionPatientId;
+}
 
 async function _loadReceptionAllergies(patientId) {
+  const seq = ++_allergyLoadSeq;
   _receptionPatientId = patientId;
+  _receptionAllergies = [];
   const panel   = document.getElementById('allergy-panel');
   const display = document.getElementById('reception-allergy-display');
   panel.style.display = '';
-  const { data } = await supabase.from('patient_allergies')
+  display.textContent = 'Loading allergies…';
+  const { data, error } = await supabase.from('patient_allergies')
     .select('id,allergen,allergen_type,severity,status')
     .eq('patient_id', patientId).eq('tenant_id', tenantId).eq('status','active')
     .order('created_at', { ascending: false });
+  if (seq !== _allergyLoadSeq || _receptionPatientId !== patientId) return;   // another patient was chosen meanwhile
+  if (error) {   // never "No allergies on record" when the list could not be read
+    display.replaceChildren();
+    const s = document.createElement('span');
+    s.style.color = 'var(--red, #c0392b)';
+    s.textContent = 'Could not load this patient\'s allergies — ask the patient and check the record before any treatment.';
+    display.appendChild(s);
+    return;
+  }
   _receptionAllergies = data || [];
   if (!_receptionAllergies.length) {
     display.innerHTML = '<span style="color:var(--text-muted)">No allergies on record — add if known</span>';
@@ -6734,7 +6866,7 @@ async function _loadReceptionAllergies(patientId) {
 }
 
 window.openReceptionAllergyModal = function() {
-  if (!_receptionPatientId) return;
+  if (!_allergyPatientIsCurrent()) return;   // Session 399b-P (T1)
   document.getElementById('rx-allergy-modal').style.display = 'flex';
   // Session 385a (§497, owner Q4): only a doctor, PG scholar, intern or nurse records an allergy (the server decides; this hides the form)
   const canAdd = canRecordClinical(getCurrentProfile(), 'allergy');
@@ -6758,16 +6890,24 @@ function renderReceptionAllergyList() {
 }
 window.saveReceptionAllergy = async function() {
   const allergen = document.getElementById('rx-new-allergen').value.trim();
-  if (!allergen || !_receptionPatientId) return;
+  if (!allergen) return;
+  // Session 399b-P (T1): only to the patient on the form -- the id is taken once, before any await
+  if (!_allergyPatientIsCurrent()) {
+    _alert('error', 'Choose the patient first — the allergy was not saved.');
+    window.closeReceptionAllergyModal();
+    return;
+  }
+  const pid = _receptionPatientId;
   const { error: alErr } = await supabase.from('patient_allergies').insert({
-    tenant_id: tenantId, patient_id: _receptionPatientId,
+    tenant_id: tenantId, patient_id: pid,
     allergen, allergen_type: document.getElementById('rx-new-type').value,
     severity: document.getElementById('rx-new-severity').value || null,
   });
   // Session 385a: never a silent failure (no false "saved")
   if (alErr) { _alert('error', safeErrorMessage(alErr, 'Could not save the allergy.')); return; }
-  await supabase.from('patients').update({ has_allergies: true }).eq('id', _receptionPatientId);
+  await supabase.from('patients').update({ has_allergies: true }).eq('id', pid);
   document.getElementById('rx-new-allergen').value = '';
-  await _loadReceptionAllergies(_receptionPatientId);
+  if (_receptionPatientId !== pid) return;   // the form moved on meanwhile: do not redraw another patient's panel
+  await _loadReceptionAllergies(pid);
   renderReceptionAllergyList();
 };
