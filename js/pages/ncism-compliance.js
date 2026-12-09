@@ -3,7 +3,7 @@ import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
-import { isNCISMType, SCHEDULE_IV, ncismRequiredBeds } from '../config/ncism.js';
+import { isNCISMType, SCHEDULE_IV, ncismRequiredBeds, bedDaysByDept as sharedBedDaysByDept, bedDayOccupancy, openAdmissionsByDept, OCC_DATA_CHECK } from '../config/ncism.js';
 import { localDateStr, todayLocalStr, istDayStartUTC } from '../utils/dateUtils.js';
 import {
   SCHEDULE_I_CODES, FACULTY_CONCURRENT_POSTS, buildDeptTree, _dedupById,
@@ -270,20 +270,9 @@ async function loadAll() {
   // Table-9 bed day occupancy formula: (bed_days_occupied / (beds × days)) × 100
   // Midnight rule: same-day admission+discharge = 0.5 bed day
   const periodDays = Math.round((new Date(to+'T00:00:00') - new Date(from+'T00:00:00')) / 86400000) + 1;
-  const bedDaysByDept = {};
-  (admRes.data || []).forEach(a => {
-    const pStart = new Date(from + 'T00:00:00+05:30');   // IST days (TODO §59)
-    const pEnd   = new Date(to   + 'T23:59:59.999+05:30');
-    const aStart = new Date(a.admitted_at);
-    const aEnd   = a.discharged_at ? new Date(a.discharged_at) : pEnd;
-    const start  = aStart > pStart ? aStart : pStart;
-    const end    = aEnd   < pEnd   ? aEnd   : pEnd;
-    if (end <= start) return;
-    const admDate = a.admitted_at.slice(0,10);
-    const disDate = a.discharged_at?.slice(0,10);
-    const days    = (admDate === disDate && disDate) ? 0.5 : (end - start) / 86400000;
-    bedDaysByDept[a.department_id] = (bedDaysByDept[a.department_id] || 0) + days;
-  });
+  // the shared Table-9 arithmetic (ncism.js, the same as the Dashboard / MS desk / Doctor band); identical to the copy that was here
+  const bedDaysByDept = sharedBedDaysByDept(admRes.data || [], from, to);
+  const openByDept = openAdmissionsByDept(admRes.data || []);
 
   // §21d + §21i — Institution-level OPD: exclude teleconsultation + preventive (Swasthya Rakshana) visits
   // NCISM Regulation 42 footnote: tele visits NOT counted in mandatory OPD minimum
@@ -318,20 +307,25 @@ async function loadAll() {
     // NCISM Table-9 bed day occupancy (60% non-PG, 80% PG)
     const occThreshold = dept.is_pg_dept ? 80 : 60;
     const bedDays      = bedDaysByDept[dept.id] || 0;
-    const occupancyPct = bedInfo.total > 0 && periodDays > 0
-      ? Math.round(bedDays / (bedInfo.total * periodDays) * 100)
-      : null;
+    // ONE occupancy rule (ncism.js bedDayOccupancy): over 100 % is never shown as a figure -- "data check needed" + the reason
+    const occ = bedInfo.total > 0 && periodDays > 0 ? bedDayOccupancy(bedDays, bedInfo.total, periodDays, openByDept[dept.id] || 0) : { pct: null, check: null };
+    const occupancyPct = occ.check ? null : occ.pct;
+    const occCheck = occ.check;
 
     return {
       dept,
       actualOpd, deptOpdShare,
       bedInfo, bedDays, periodDays, ugRequiredBeds, pgRequiredBeds, requiredBeds,
-      occThreshold, occupancyPct,
+      occThreshold, occupancyPct, occCheck,
       wdays,
     };
   });
 
-  renderStats(rows, totalActualOpd, instOpdTarget, instOpdPct, annualisedOpd, teleVisits.length, preventiveVisits.length);
+  // the hospital's occupancy = POOLED, exactly the Dashboard's figure (owner OK by name, 8 Dec 2026): all Table-9 bed days ÷ (all census
+  // beds × days), through the one shared rule -- not the average of the department percentages (a 1-bed department weighed as much as a ward)
+  const sumOf = o => Object.values(o).reduce((n, x) => n + x, 0);
+  const hospOcc = bedDayOccupancy(sumOf(bedDaysByDept), regularBeds.length, periodDays, sumOf(openByDept));
+  renderStats(rows, totalActualOpd, instOpdTarget, instOpdPct, annualisedOpd, teleVisits.length, preventiveVisits.length, hospOcc);
   renderViolations(rows, totalActualOpd, instOpdTarget, instOpdPct);
   renderTable(rows);
 
@@ -361,7 +355,7 @@ async function loadAll() {
 window.loadAll = loadAll;
 
 // ── Stats ─────────────────────────────────────────────────────────────────────
-function renderStats(rows, totalActualOpd, instOpdTarget, instOpdPct, annualisedOpd, teleCount, preventiveCount) {
+function renderStats(rows, totalActualOpd, instOpdTarget, instOpdPct, annualisedOpd, teleCount, preventiveCount, hospOcc = { pct: null, check: null }) {
   // OPD: institution-level (NCISM checks total, not per-dept)
   // §21d: excludes tele + preventive; shows 300-day annualised projection
   const exclusionNote = (teleCount + preventiveCount) > 0
@@ -372,11 +366,14 @@ function renderStats(rows, totalActualOpd, instOpdTarget, instOpdPct, annualised
     instOpdPct >= 90 ? 'ok' : instOpdPct >= 70 ? 'warn' : 'danger');
 
   // IPD occupancy: average across all depts that have beds
-  const occRows = rows.filter(r => r.occupancyPct !== null);
-  const avgOcc  = occRows.length
-    ? Math.round(occRows.reduce((s,r) => s + r.occupancyPct, 0) / occRows.length) : 0;
-  _setStatCard('sc-ipd', avgOcc + '%', `avg occupancy (min 60% non-PG, 80% PG)`,
-    avgOcc >= 70 ? 'ok' : avgOcc >= 50 ? 'warn' : 'danger');
+  // IPD occupancy: the hospital's POOLED figure (owner OK by name, 8 Dec 2026; the Dashboard's figure, ncism.js bedDayOccupancy). Over 100 %
+  // in the hospital or in any department is never shown as a figure: "data check needed" + which departments and why
+  const occChecks = rows.filter(r => r.occCheck);
+  if (hospOcc.check || occChecks.length) _setStatCard('sc-ipd', OCC_DATA_CHECK,
+    occChecks.length ? `occupancy over 100 % in ${occChecks.map(r => r.dept.name).join(' / ')}: ${occChecks[0].occCheck}` : `hospital occupancy over 100 %: ${hospOcc.check}`, 'warn');
+  else if (hospOcc.pct == null) _setStatCard('sc-ipd', '—', 'no census beds set up', 'danger');
+  else _setStatCard('sc-ipd', hospOcc.pct + '%', `hospital occupancy, all census beds (min 60% non-PG, 80% PG)`,
+    hospOcc.pct >= 70 ? 'ok' : hospOcc.pct >= 50 ? 'warn' : 'danger');
 
   // Beds: depts meeting total requirement
   const bedsMetRows = rows.filter(r => r.requiredBeds > 0 && r.bedInfo.total >= r.requiredBeds);
@@ -430,6 +427,10 @@ function _buildViolations(rows, totalActualOpd, instOpdTarget, instOpdPct) {
     } else if (r.requiredBeds > 0 && r.bedInfo.total < r.requiredBeds) {
       v.push({ dept:name, severity:'critical',
         msg:`Beds insufficient: ${r.bedInfo.total} allocated / ${r.requiredBeds} required (UG: ${r.ugRequiredBeds} + PG: ${r.pgRequiredBeds})` });
+    }
+    if (r.occCheck) {
+      v.push({ dept:name, severity:'warning',
+        msg:`IPD occupancy over 100 % — ${OCC_DATA_CHECK}: ${r.occCheck} (${r.bedDays.toFixed(1)} bed-days / ${r.bedInfo.total} beds × ${r.periodDays} days)` });
     }
     if (r.occupancyPct !== null && r.occupancyPct < r.occThreshold) {
       v.push({ dept:name, severity: r.occupancyPct < Math.round(r.occThreshold * 0.75) ? 'critical' : 'warning',
@@ -490,7 +491,7 @@ function renderTable(rows) {
 }
 
 function _row(r) {
-  const { dept, actualOpd, deptOpdShare, bedInfo, ugRequiredBeds, pgRequiredBeds, requiredBeds, occupancyPct, occThreshold } = r;
+  const { dept, actualOpd, deptOpdShare, bedInfo, ugRequiredBeds, pgRequiredBeds, requiredBeds, occupancyPct, occThreshold, occCheck } = r;
 
   // OPD
   const opdShareCell = `<span style="font-size:11px;color:var(--text-muted)">${deptOpdShare}%</span>`;
@@ -506,7 +507,9 @@ function _row(r) {
     : '<span class="chip na">—</span>';
 
   // Occupancy with correct threshold per dept type
-  const occCell = occupancyPct !== null
+  const occCell = occCheck
+    ? `<span class="chip warn" data-occ-check="dept">${OCC_DATA_CHECK}</span><div class="occ-reason">${_esc(occCheck)}</div>`
+    : occupancyPct !== null
     ? _prog(occupancyPct, occThreshold)
     : '<span class="chip na">No beds</span>';
 
@@ -514,6 +517,8 @@ function _row(r) {
   let overallCls = 'ok';
   if (requiredBeds > 0 && bedInfo.total < requiredBeds) {
     overallCls = 'danger';
+  } else if (occCheck) {
+    overallCls = 'warn';
   } else if (occupancyPct !== null && occupancyPct < occThreshold) {
     overallCls = occupancyPct < Math.round(occThreshold * 0.75) ? 'danger' : 'warn';
   }

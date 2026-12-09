@@ -57,6 +57,7 @@ const PRECACHE = [
   './css/fonts/cg-400-600_dm-300-400-500.css',
   './css/fonts/cg-600-700_dm-400-600-700.css',
   './css/fonts/cg-600_dm-400-500-600-700.css',
+  './css/fonts/pj-400-500-600-700-800.css',   // D3 (owner OD2, 6 Dec 2026): the one font of the D3 pages
   './vendor/supabase@2.110.0/supabase-js.min.js',
   './vendor/supabase@2.110.0/auth-js.min.js',
   './vendor/supabase@2.110.0/functions-js.min.js',

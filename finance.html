@@ -6,7 +6,7 @@
 <script src="js/core/authGate.js"></script>
 <title>Finance — AyurXpert</title>
 <link rel="icon" href="assets/icon.svg"/>
-<link rel="stylesheet" href="css/fonts/cg-400-600-i400_dm-300-400-500.css"/>
+<link rel="stylesheet" href="css/fonts/pj-400-500-600-700-800.css"/>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -156,8 +156,15 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--green-mi
 <link rel="stylesheet" href="css/credit-notes.css"/>
 <link rel="stylesheet" href="css/pharmacy-returns.css"/>
 <link rel="stylesheet" href="css/gst-returns.css"/>
+<link rel="stylesheet" href="css/d3.css"/>
+<link rel="stylesheet" href="css/finance-d3.css"/>
 </head>
-<body>
+<body class="d3">
+<!-- D3 (spec §2.1, owner OD4 / OD10): header (navbar.js) / [the Finance menu | main]. The menu runs the page's own Revenue sub-tabs (same
+     switchSub calls, same ids, the same hidden logic); Insurance and Expenses stay as tabs inside their group. finance.js arranges the rest. -->
+<div class="d3-shell">
+<nav class="d3-menu" id="d3-menu" aria-label="Finance menu"></nav>
+<div class="d3-main" id="d3-main">
 <div id="navbar-container"></div>
 
 <div class="page">
@@ -478,6 +485,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--green-mi
 
   </div><!-- /grp-expenses -->
 </div>
+</div><!-- /.d3-main -->
+</div><!-- /.d3-shell -->
 
 <!-- CA Audit modal -->
 <div class="modal-bg" id="audit-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;display:none;align-items:center;justify-content:center">

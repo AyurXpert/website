@@ -66,6 +66,9 @@ export async function openIpdRound(adm, ctx) {
   document.getElementById('c-history').style.display = 'none';
   document.getElementById('c-ipd').style.display = '';
   window.closeVhPanel?.();
+  // OD18 (owner, 8 Dec 2026): on a phone (<= 860 px) the round is a full-screen view over the list (the list keeps its place underneath)
+  { const v = document.getElementById('c-ipd'); v.classList.toggle('mobile-full', window.matchMedia('(max-width: 860px)').matches); v.scrollTop = 0; }
+  _pkToday = null; _renderRunning();
 
   const today = new Date();
   document.getElementById('ipdws-name').textContent = adm.patients?.name || '—';
@@ -86,6 +89,7 @@ export async function openIpdRound(adm, ctx) {
   _loadInvestigations(adm.id);
   _loadDietOrders(adm.id);
   _loadPkForAdm(adm.id);
+  _loadPkToday(adm.id);
   openDischarge(adm, ctx);
 
   const [nR, vR] = await Promise.all([
@@ -112,7 +116,7 @@ export function closeIpdRound() {
   closeDischarge();
   window.closeVhPanel?.();
   const el = document.getElementById('c-ipd');
-  if (el) el.style.display = 'none';
+  if (el) { el.style.display = 'none'; el.classList.remove('mobile-full'); }
 }
 // Session 399c-P (doctor inventory T8): a typed round note is never dropped silently -- the ✕, another IPD card, a queue-tab switch or a
 // search result asks first ("Keep writing" / "Close without saving"); the round note has no draft, so leaving loses it, and says so.
@@ -256,8 +260,11 @@ window.saveIpdRound = async function() {
     vitals_snapshot: _vitals,
   };
   const err = document.getElementById('ipdws-err');
+  // OD18: on the phone the bottom bar's Save may be far from the message -- it is scrolled into view
+  const showErr = () => { if (document.getElementById('c-ipd')?.classList.contains('mobile-full')) err.scrollIntoView({ block: 'center' }); };
   if (!note.subjective && !note.objective && !note.assessment && !note.plan) {
     err.textContent = 'Write at least one of Subjective, Objective, Assessment or Plan.';
+    showErr();
     return;
   }
   const btn = document.getElementById('ipdws-save');
@@ -265,7 +272,7 @@ window.saveIpdRound = async function() {
   const { data, error } = await _c.supabase.from('ward_round_notes').insert(note)
     .select('id, note_date, round_label, subjective, objective, assessment, plan, nadi, agni, mala, mutra, nidra, koshtha, improvement_pct, vitals_snapshot, author_is_trainee, countersigned_by, countersigned_at, created_at, doctor_id, profiles(full_name)').single();
   btn.disabled = false; btn.textContent = '✓ Save round note';
-  if (error) { err.textContent = 'Could not save: ' + error.message; return; }
+  if (error) { err.textContent = 'Could not save: ' + error.message; showErr(); return; }
   _notes.unshift(data);
   _lastSavedRoundId = data.id;   // new orders placed this visit get tagged to this round
   _renderRail();
@@ -421,6 +428,46 @@ async function _loadActiveOrders(admissionId) {
   if (token !== _token) return;
   _activeOrders = data || [];
   _renderActiveOrders();
+  _renderRunning();
+}
+
+// ── OD18: RUNNING TREATMENT (shown first on the phone) -- the active medicine orders + today's Panchakarma sessions; read-only here (the
+// orders are changed in 💊 Orders below, as before). Built from DOM nodes + textContent only.
+let _pkToday = null;
+async function _loadPkToday(admId) {
+  const token = _token;
+  const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);   // IST
+  const { data, error } = await _c.supabase.from('pk_therapy_sessions').select('therapy_name, scheduled_time, status')
+    .eq('tenant_id', _c.tenantId).eq('ipd_admission_id', admId).eq('scheduled_date', today).order('scheduled_time', { ascending: true });
+  if (token !== _token) return;
+  _pkToday = error ? 'error' : (data || []);
+  _renderRunning();
+}
+function _renderRunning() {
+  const box = document.getElementById('ipdws-running');
+  if (!box) return;
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const h = mk('h3', 'ipdws-running-h', 'Running treatment'); h.id = 'ipdws-running-h';
+  const meds = (_activeOrders || []).filter(m => m.status === 'active');
+  const medList = mk('ul', 'ipdws-running-list');
+  for (const m of meds) {
+    const li = mk('li', 'ipdws-running-item');
+    li.append(mk('div', 'ipdws-running-name', m.medicine_name || '—'),
+      mk('div', 'ipdws-running-meta', [m.dose, ROUTE_LABEL[m.route] || m.route, (m.frequency || '').replace(/_/g, ' '), m.timing].filter(Boolean).join(' · ')));
+    medList.append(li);
+  }
+  const pk = mk('ul', 'ipdws-running-list');
+  if (Array.isArray(_pkToday)) for (const p of _pkToday) {
+    const li = mk('li', 'ipdws-running-item');
+    li.append(mk('div', 'ipdws-running-name', '🌸 ' + (p.therapy_name || 'Panchakarma')),
+      mk('div', 'ipdws-running-meta', [p.scheduled_time ? String(p.scheduled_time).slice(0, 5) : null, String(p.status || '').replace(/_/g, ' ')].filter(Boolean).join(' · ')));
+    pk.append(li);
+  }
+  box.replaceChildren(h,
+    mk('div', 'ipdws-running-sub', 'Medicines'), meds.length ? medList : mk('div', 'ipdws-muted', 'No active medicine orders.'),
+    mk('div', 'ipdws-running-sub', 'Panchakarma today'),
+    _pkToday === null ? mk('div', 'ipdws-muted', 'Loading…') : _pkToday === 'error' ? mk('div', 'ipdws-muted', 'Could not load the sessions of today.')
+      : _pkToday.length ? pk : mk('div', 'ipdws-muted', 'No Panchakarma session today.'));
 }
 
 function _renderActiveOrders() {

@@ -297,3 +297,52 @@ a.rx-slim-btn{display:inline-flex;align-items:center;text-decoration:none}
 .aad-masked{margin:0 0 8px;font-size:14px;font-weight:600;color:var(--text-dark);letter-spacing:.04em}
 .aad-eye{position:absolute;right:0;top:50%;transform:translateY(-50%);width:44px;height:44px;background:none;border:none;cursor:pointer;font-size:15px;color:var(--text-muted);padding:0;line-height:1}
 .aad-eye:focus-visible{outline:3px solid var(--gold);outline-offset:-3px}
+
+/* ── D3 (spec §2.2, owner note rx, 7 Dec 2026): Reception inside the D3 frame (<body class="d3">) ── */
+.d3 .rx-shell{max-width:none;margin:0;padding:0}
+/* the group tabs, More and the sub-tab pills are now the left menu (coverage R94-R97); the buttons stay in the page and the menu runs them.
+   Only the tab rows are hidden -- the lists themselves sit in the same card (owner review 7 Dec: an empty Today's work) */
+.d3 #rx-wtabs,.d3 #rx-subs{display:none!important}
+/* the panes' sticky headers sit under the 64 px D3 header (was the old 60 px navbar) */
+.d3 .rx-pane-h{top:var(--d3-header-h)}
+/* the registration form follows its OWN pane width (owner review 7 Dec): 2 fields per row when the pane is narrower than 640 px,
+   so no label or value is cut (Date of birth, OPD / department, Age / DOB / Gender) */
+.d3 #rx-reg-pane{container:rxreg / inline-size}
+@container rxreg (max-width:640px){
+  .rx-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rx-span3{grid-column:1/-1}
+  .rx-pay-grid{grid-template-columns:1fr}
+  .field-row3{grid-template-columns:1fr 1fr}
+}
+/* the sticky "Total payable" bar sits at the pane bottom; a field taken into view (typing, Tab) stops ABOVE it, and below the sticky
+   headers (owner review 7 Dec) */
+html:has(body.d3 #rx-reg-pane){scroll-padding-top:140px;scroll-padding-bottom:190px}
+/* the duty line moved to the top of the menu (R6 / R7 / R14 / R15): light text on the dark menu */
+.d3 .d3-menu-status{display:flex;flex-direction:column;gap:8px;padding:10px 12px}
+.d3 .d3-menu-status:empty{display:none}
+/* nothing in it is shown (no duty system for this account): no empty block */
+.d3 .d3-menu-status:not(:has(> :not([hidden]):not([style*="display:none"]):not([style*="display: none"]))){display:none}
+.d3 .d3-menu #active-duty-bar{padding:0!important;background:transparent!important;flex-wrap:wrap;color:var(--d3-menu-text)!important}
+.d3 .d3-menu #reg-duty-row{flex-wrap:wrap;color:var(--d3-menu-text)}
+.d3 .d3-menu #btn-switch-duty,.d3 .d3-menu #btn-reg-duty-toggle{min-height:44px}
+/* "Close my shift" moved into the menu footer (R16): a menu item */
+.d3 .d3-menu-footer #tab-shiftclose{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;font-size:14px;border:0;border-radius:10px;background:transparent;color:var(--d3-menu-text);font-weight:600;text-decoration:none}
+.d3 .d3-menu-footer #tab-shiftclose:hover{background:var(--d3-menu-hover)}
+
+/* ── D3 (owner, 8 Dec 2026): the registration form on the D3 tokens, exactly as doctor.html's consultation (OD19 visual match): the sage
+   page behind ivory cards (#F3F4EE, the #AEBCAD border), white fields with the #7A8C7D border, text #0F172A 14 px / 600, placeholder
+   #5B6475, labels #475569, 44 px; a phone keeps 16 px in the fields (no zoom on focus). Only under body.d3, only #rx-reg-pane. ── */
+body.d3 #rx-reg-pane .rx-reg-body { background: var(--d3-page); }
+body.d3 #rx-reg-pane .rx-sec { background: var(--d3-card); border: 1px solid var(--d3-card-border); border-radius: var(--d3-radius-card); box-shadow: var(--d3-card-shadow); }
+body.d3 #rx-reg-pane .rx-sech { color: var(--d3-ink-strong); font-weight: 800; }
+body.d3 #rx-reg-pane .rx-lbl { color: var(--d3-ink-2); font-size: 12px; font-weight: 700; }
+body.d3 #rx-reg-pane .rx-hint, body.d3 #rx-reg-pane .rx-sech small { color: var(--d3-ink-3); }
+body.d3 #rx-reg-pane :is(input[type=text], input[type=tel], input[type=number], input[type=date], input[type=time], input[type=search], input[type=email], select, textarea) {
+  background: var(--d3-inset); border: 1px solid var(--d3-field-border); border-radius: var(--d3-radius-ctl); color: var(--d3-ink); font-size: 14px; font-weight: 600; min-height: var(--d3-ctl-h); }
+body.d3 #rx-reg-pane :is(input, textarea)::placeholder { color: var(--d3-ink-3); font-weight: 500; opacity: 1; }
+body.d3 #rx-reg-pane :is(input, select, textarea):focus { outline: 3px solid var(--d3-focus); outline-offset: 1px; border-color: var(--d3-primary); }
+body.d3 #rx-reg-pane :is(input[readonly], input:disabled, select:disabled) { background: var(--d3-card); color: var(--d3-ink-2); }
+body.d3 #rx-reg-pane .rx-prefix { border: 1px solid var(--d3-field-border); background: var(--d3-card); color: var(--d3-ink); font-size: 14px; font-weight: 600; border-radius: var(--d3-radius-ctl); }
+body.d3 #rx-reg-pane .rx-chip span { border: 1px solid var(--d3-field-border); background: var(--d3-inset); color: var(--d3-ink); }
+body.d3 #rx-reg-pane .rx-addr { border-top-color: var(--d3-card-border); }
+@media (max-width: 860px) { body.d3 #rx-reg-pane :is(input[type=text], input[type=tel], input[type=number], input[type=date], input[type=time], input[type=search], input[type=email], select, textarea) { font-size: 16px; } }

@@ -176,7 +176,9 @@ function _emptyQueue(text) {
 }
 
 async function _mountStrip(stats) {
-  await mountScreeningStrip({ supabase, root: $('scr-ncism-strip'), today, stats: stats || null,
+  // D3 (owner OD14 + B9, 7 Dec 2026): the department colours only for the MS, the Deputy MS and the Super Admin; the screener sees neutral
+  const colours = profile?.role === 'super_admin' || ['medical_superintendent', 'deputy_medical_superintendent'].includes(profile?.designation);
+  await mountScreeningStrip({ supabase, root: $('scr-ncism-strip'), today, stats: stats || null, colours, userId: profile?.id || '',
     onOpenRange: settings => openDeptRange({ supabase, today, settings, errorText: safeErrorMessage, tenantName: profile?.tenants?.name || '' }),
     onOpenDept: (settings, dept, index) => openDeptChart({ supabase, today, settings, dept, index, errorText: safeErrorMessage, tenantName: profile?.tenants?.name || '' }) });
 }

@@ -12,6 +12,7 @@
 import { stripModel, addDays } from '../reception/ncismStrip.js';
 import { MAX_DAYS, quickRanges } from '../reception/ncismRange.js';
 import { deptColour, deptLabel } from './deptColours.js';
+import { opdBand, opdFromDaily, pctClass } from '../admin/d3Dashboard.js';
 
 export const TARGET_NOTE = 'hospital target — not an NCISM rule';
 const oneDec = x => Math.round(x * 10) / 10;
@@ -83,8 +84,9 @@ function deptBar(b, i, onOpen) {
 }
 
 // root = <section id="scr-ncism-strip">. stats = screening_today_stats() (or null). Returns { settings } or null when hidden.
-export async function mountScreeningStrip({ supabase, root, today, stats, onOpenRange, onOpenDept }) {
+export async function mountScreeningStrip({ supabase, root, today, stats, onOpenRange, onOpenDept, colours = false, userId = '' }) {
   if (!root) return null;
+  if (document.body.classList.contains('d3')) return mountD3Card({ supabase, root, today, stats, onOpenRange, onOpenDept, colours, userId });
   const { data: settings, error: sErr } = await supabase.rpc('ncism_settings');
   if (sErr || !settings || !settings.ncism_type) { root.hidden = true; return null; }
   const [d, dd] = await Promise.all([
@@ -121,6 +123,73 @@ export async function mountScreeningStrip({ supabase, root, today, stats, onOpen
     bars.forEach((b, i) => depts.append(deptBar(b, i, onOpenDept ? (bb, ii) => onOpenDept(settings, bb, ii) : null)));
   }
   inner.append(top, depts, el('div', 'sd-note', `Department bars: patients seen today in that department's OPD(s) by a doctor · targets = ${TARGET_NOTE} (Admin → Feature Modules → OPD department targets).`));
+  return { settings };
+}
+
+// ── D3 (owner OD14, 7 Dec 2026): the NCISM compliance card at the top of Screening ────────────────────────────────────────────────────
+//   Hospital OPD today = the SAME band and the SAME source as the MS desk / Dashboard (opdBand + opdFromDaily on ncism_opd_daily, month
+//   start .. today: seen vs the day's target, the 75 % line, this month's average). Departments = ncism_opd_dept_daily today (the MS desk's
+//   "Departments today" source and counting -- the NCISM count, never visit rows): seen / target + %, compact, collapsible ("▾ Departments",
+//   remembered per user, closed by default so the queue stays in view). Colours green >= 75 / amber 50-74 / red < 50 ONLY for the MS,
+//   Deputy MS and Super Admin (owner, 7 Dec 2026: B9 stays for the screener -- neutral, the strip informs only). A failed read says
+//   "could not load", never 0. Each department still opens its own day-by-day chart; 📅 Date range + "Screened, not yet seen" kept.
+const DEPTS_KEY = uid => `ax:scr-depts-open:${uid || 'anon'}`;
+async function mountD3Card({ supabase, root, today, stats, onOpenRange, onOpenDept, colours, userId }) {
+  const { data: settings, error: sErr } = await supabase.rpc('ncism_settings');
+  if (sErr || !settings || !settings.ncism_type) { root.hidden = true; return null; }
+  const monthFrom = today.slice(0, 8) + '01';
+  const [d, dd] = await Promise.all([
+    supabase.rpc('ncism_opd_daily', { p_from: monthFrom, p_to: today }),
+    supabase.rpc('ncism_opd_dept_daily', { p_from: today, p_to: today }),
+  ]);
+  root.hidden = false;
+  root.classList.add('d3-card', 'scr-d3-ncism');
+  root.replaceChildren();
+  const okD = !d.error && Array.isArray(d.data);
+  const opd = okD ? opdFromDaily(d.data, today) : { seen: null, target: null, monthAvg: null };
+  const band = opdBand({ seen: opd.seen, target: opd.target, monthAvg: opd.monthAvg, scope: 'HOSPITAL' });
+  const tools = el('div', 'scr-d3-tools');
+  const extra = el('div', 'sd-extra');
+  if (stats && stats.screened_not_seen !== undefined && stats.screened_not_seen !== null) extra.textContent = `Screened, not yet seen by a department doctor: ${stats.screened_not_seen}`;
+  const toggle = el('button', 'd3-btn d3-btn-outline d3-btn-sm scr-dept-toggle');
+  toggle.type = 'button'; toggle.id = 'scr-dept-toggle';
+  const range = el('button', 'd3-btn d3-btn-outline d3-btn-sm nc-range-btn', '📅 Date range');
+  range.type = 'button'; range.id = 'scr-range-btn';
+  range.addEventListener('click', () => onOpenRange?.(settings));
+  tools.append(extra, toggle, range);
+  const depts = el('div', 'sd-depts scr-d3-depts'); depts.id = 'scr-d3-depts';
+  toggle.setAttribute('aria-controls', depts.id);
+  if (dd.error || !Array.isArray(dd.data)) depts.append(el('div', 'd3-kpi-error', 'The department figures could not load.'));
+  else {
+    const bars = deptTodayModel(dd.data);
+    if (!bars.length) depts.append(el('div', 'sd-note', 'No clinical department with an active OPD.'));
+    bars.forEach((b, i) => {
+      const chip = el('button', 'scr-d3-dept sd-dept');   // + sd-dept: the department bar's class (the older checks find it; D3 CSS wins)
+      chip.type = 'button';
+      chip.dataset.dept = b.id || '';
+      const p = b.pct;
+      const name = el('span', 'scr-d3-dept-name'); name.append(deptLabel(b.name, b.code, i));
+      const num = el('span', 'scr-d3-dept-num', !b.target ? `${b.seen} seen · no target` : `${b.seen} / ${b.target}`);
+      const pc = el('span', 'scr-d3-dept-pct' + (colours && p != null ? ' ' + pctClass(p) : ''), p == null ? '—' : p + '%');
+      if (colours && p != null) chip.classList.add('scr-d3-' + pctClass(p));
+      const said = !b.target ? `${b.seen} seen today, no hospital target set` : `${b.seen} of ${b.target} seen today, ${p}%, still needed ${b.stillNeeded}`;
+      chip.setAttribute('aria-label', `${b.name}: ${said}. Open the day-by-day chart`);
+      chip.title = `${b.name}: ${said} (hospital target, not an NCISM rule)`;
+      if (onOpenDept) chip.addEventListener('click', () => onOpenDept(settings, b, i)); else chip.disabled = true;
+      chip.append(name, num, pc);
+      depts.append(chip);
+    });
+  }
+  const note = el('div', 'sd-note', `Departments: patients seen today in that department's OPD(s) · targets = ${TARGET_NOTE}${colours ? ` · colours: green ≥ 75 % · amber 50–74 % · red < 50 %` : ''}`);
+  const deptWrap = el('div', 'scr-d3-dept-wrap'); deptWrap.append(depts, note);
+  let open = false;
+  try { open = localStorage.getItem(DEPTS_KEY(userId)) === '1'; } catch { open = false; }
+  const sync = () => { deptWrap.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); toggle.textContent = (open ? '▴' : '▾') + ' Departments'; };
+  toggle.addEventListener('click', () => { open = !open; try { localStorage.setItem(DEPTS_KEY(userId), open ? '1' : '0'); } catch { /* not remembered */ } sync(); });
+  sync();
+  // the 75 % line is the HOSPITAL's alert line, never an NCISM rule -- said in words on the card (owner OK, 7 Dec 2026, 373 B3)
+  const lineNote = el('div', 'sd-note scr-d3-line', '75 % = hospital alert line (not an NCISM rule)');
+  root.append(band, lineNote, tools, deptWrap);
   return { settings };
 }
 

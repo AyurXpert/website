@@ -10,7 +10,8 @@
 <link rel="icon" href="assets/icon.svg"/>
 <link rel="manifest" href="manifest.json"/>
 <meta name="theme-color" content="#1a4a2e"/>
-<link rel="stylesheet" href="css/fonts/cg-400-600_dm-300-400-500.css"/>
+<link rel="stylesheet" href="css/fonts/pj-400-500-600-700-800.css"/>
+<link rel="stylesheet" href="css/d3.css"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -354,12 +355,23 @@ tr:hover td{background:#fafff8}
 .ncism-zs.z-open .ncism-zb{display:block}
 .ncism-zs.z-open .ncism-arr{transform:rotate(180deg)}
 .ncism-arr{font-size:10px;color:var(--text-muted);transition:transform .2s;display:inline-block;margin-left:4px}
+
+/* ── D3 frame (spec §1.9): the dark menu (#d3-menu) replaces the icon rail; the sections sit in .d3-main ── */
+.d3 .admin-sidebar{display:none !important}
+.d3 .admin-shell{padding-top:0;min-height:0}
+.d3 .admin-content{margin-left:0;padding:0;background:transparent;min-height:0}
+.d3 .sec-hd-sticky{top:var(--d3-header-h);background:var(--d3-page)}
 </style>
 <link rel="stylesheet" href="css/notify.css"/>
 <link rel="stylesheet" href="css/pharmacy-returns.css"/>
 <link rel="stylesheet" href="css/print.css"/>
 </head>
-<body>
+<body class="d3">
+<!-- D3 (spec §1.9): header (navbar.js puts it first in .d3-shell) / [dark menu | main]. The old icon rail below stays in the
+     page, hidden: the D3 menu runs its buttons (same sections, same hash links, same ids). -->
+<div class="d3-shell">
+<nav class="d3-menu" id="d3-menu" aria-label="Super Admin menu"></nav>
+<div class="d3-main" id="d3-main">
 
 <!-- Sidebar icon rail — always visible, expands on hover -->
 <aside class="admin-sidebar" id="admin-sidebar">
@@ -466,23 +478,42 @@ tr:hover td{background:#fafff8}
 <div class="admin-shell" id="admin-shell" style="display:none">
 <main class="admin-content">
 
-    <!-- ── SECTION: STATISTICS ── -->
+    <!-- ── SECTION: STATISTICS = the D3 Dashboard (spec §2.6). Ids kept: section-stats, stats-date, stats6, sub-banner,
+         migration-banner, opd-compliance-banner, ipd-compliance-banner (replaced by the two bands, kept hidden), ncism-setup-checklist ── -->
     <div class="content-section active" id="section-stats">
-      <div class="sec-hd">
+      <div class="d3-crumb">Overview<span class="d3-sep" aria-hidden="true">›</span>Dashboard</div>
+      <div class="d3-titlebar">
         <div>
-          <div class="sec-title">Statistics</div>
-          <div class="sec-sub" id="stats-date"></div>
+          <h1 id="d3-dash-title">Dashboard</h1>
+          <div class="d3-infoline"><span id="stats-date"></span> · whole hospital</div>
         </div>
-        <button class="btn-outline" data-onclick="loadStats">↻ Refresh</button>
+        <div class="d3-actions">
+          <button type="button" class="d3-btn d3-btn-outline" data-onclick="loadStats">↻ Refresh</button>
+          <button type="button" class="d3-btn d3-btn-outline" data-onclick="d3Go" data-onclick-a0="monthly">📈 Monthly report</button>
+        </div>
       </div>
 
-      <div class="stats6" id="stats6"></div>
       <div id="sub-banner"></div>
       <div id="migration-banner"></div>
-      <div id="opd-compliance-banner"></div>
-      <div id="ipd-compliance-banner"></div>
-      <div id="ncism-setup-checklist"></div>
 
+      <section class="d3-card" id="d3-nmd" aria-label="Needs my decision"></section>
+      <section class="d3-card" aria-label="NCISM bands"><div class="d3-bands" id="d3-bands"></div></section>
+      <div class="d3-card d3-plain"><div id="stats6"></div></div>
+      <section class="d3-card" id="d3-depts" aria-label="Departments today"></section>
+      <div class="d3-card d3-plain"><div id="d3-small-cards"></div></div>
+
+      <section class="d3-card" id="d3-setup-wrap" aria-label="NCISM setup checklist" hidden>
+        <div class="d3-card-h"><span>NCISM setup — the full checklist</span></div>
+        <div id="ncism-setup-checklist"></div>
+      </section>
+      <div id="opd-compliance-banner" hidden></div>
+      <div id="ipd-compliance-banner" hidden></div>
+    </div>
+
+    <!-- ── SECTION: NABH (D3: Compliance & reports › NABH). The KPI shortcut + the accreditation card moved here from Statistics, ids kept ── -->
+    <div class="content-section" id="section-nabh">
+      <div class="d3-crumb">Compliance &amp; reports<span class="d3-sep" aria-hidden="true">›</span>NABH</div>
+      <div class="d3-titlebar"><h1>NABH</h1></div>
       <!-- NABH KPI Dashboard shortcut -->
       <div class="cc" style="margin-bottom:16px;background:linear-gradient(135deg,#fffdf0 60%,#fef9e7);border:1.5px solid #e8d08a">
         <div class="cc-hd">
@@ -1125,7 +1156,8 @@ tr:hover td{background:#fafff8}
 
   </main>
 </div>
-
+</div><!-- /.d3-main -->
+</div><!-- /.d3-shell -->
 
 <script type="module" src="./js/pwa/register-sw.js"></script>
 <script type="module" src="./js/pages/admin.js"></script>

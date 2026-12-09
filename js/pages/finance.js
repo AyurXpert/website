@@ -24,6 +24,7 @@ import { canSeeLabOutstanding, canWaiveLabBill } from '../utils/staffPowers.js';
 import { loadOpdUnpricedPanel } from '../modules/billing/opdProcedureBilling.js';                 // Session 386d-1 (L9)
 import { loadTreatmentFinance } from '../modules/billing/treatmentAccounts.js';                   // Session 392 T1b (B7, D10 c)
 import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
+import { renderD3Menu, setD3Active, setD3Count, d3MenuToggle } from '../components/d3Menu.js';   // D3 (spec §2.1)
 
 wireDelegatedEvents();
 
@@ -192,11 +193,12 @@ if (['cashier', 'accountant', 'finance_manager', 'dept_admin', 'super_admin'].in
   supabase.rpc('credit_note_refunds_due').then(({ data, error }) => {
     if (error || !data || !Number(data.overdue)) return;
     const banner = document.createElement('div');
-    banner.className = 'cn-note';
+    banner.className = 'cn-note fin-cn-overdue';
     banner.setAttribute('role', 'status');
     banner.style.margin = '12px 16px 0';
     banner.textContent = `⏳ ${data.overdue} cash refund(s) due for ${data.alert_days} days or more (₹${Number(data.overdue_amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}) — pay them out from 🧾 Credit notes → "Cash refunds due".`;
-    document.querySelector('.grp-nav')?.after(banner);
+    const top = document.getElementById('d3-fin-top');   // D3 (OD10 F16): the red alert card at the top of Finance
+    if (top) top.append(banner); else document.querySelector('.grp-nav')?.after(banner);
   });
 }
 const _PR_DECIDERS = ['dept_admin', 'super_admin', 'finance_manager', 'accountant'];
@@ -228,6 +230,7 @@ if (_role === 'receptionist') {
   if (insBtn) switchGrp('insurance', insBtn);
   const banner = document.createElement('div');
   banner.style.cssText = 'background:#f0f7ff;border-left:4px solid #4080c0;padding:10px 16px;margin:12px 16px 0;border-radius:6px;font-size:13px;color:#1a4080';
+  banner.className = 'fin-mode-line';   // D3 (OD10 F14): the slim info line under the title
   banner.textContent   = '🏥 Insurance Operations Mode — Revenue and expense data is not accessible from this role.';
   document.querySelector('.grp-nav')?.after(banner);
 }
@@ -237,6 +240,7 @@ if (_role === 'cashier') {
   if (expBtn) expBtn.style.display = 'none';
   const banner = document.createElement('div');
   banner.style.cssText = 'background:#f0f7ff;border-left:4px solid #4080c0;padding:10px 16px;margin:12px 16px 0;border-radius:6px;font-size:13px;color:#1a4080';
+  banner.className = 'fin-mode-line';   // D3 (OD10 F15)
   banner.textContent   = '🧾 Billing Mode — Expense and audit reports are not accessible from this role.';
   document.querySelector('.grp-nav')?.after(banner);
 }
@@ -982,4 +986,246 @@ window.saveInsuranceDetails = async function() {
 
 // ── Init ──────────────────────────────────────────────
 applyPreset();
+// ── D3 (spec §2.1, owner OD4 / OD10, coverage part 1f): the Finance frame ─────────────────────────────────────────────────────
+// The left menu = the Revenue sub-tabs (Collections · Tax & GST · Controls); each item clicks the page's OWN sub-tab button (same switchSub
+// call, same ids, same badges); a sub-tab hidden for this role = its menu item hidden. Insurance and Expenses stay as tabs in their group.
+// For a role with no Revenue group (receptionist) the menu holds the Insurance tabs. Nothing is read twice: counts are the page's own.
+const FIN_MENU = [
+  { label: 'Collections', items: [
+    { key: 'receipts', sub: 'receipts', label: 'All receipts', icon: '🧾' },
+    { key: 'outstanding', sub: 'outstanding', label: 'Outstanding', icon: '⏳' },
+    { key: 'daily', sub: 'daily', label: 'Daily cash', icon: '📅' },
+    { key: 'vbsearch', sub: 'vbsearch', label: 'Visits & bills', icon: '🔎' },
+    { key: 'creditnotes', sub: 'creditnotes', label: 'Credit notes', icon: '📄' },
+    { key: 'pharmreturns', sub: 'pharmreturns', label: 'Pharmacy returns', icon: '↩' },
+    { key: 'labowed', sub: 'labowed', label: 'Lab owed & waived', icon: '🧪' },
+    { key: 'depwaivers', sub: 'depwaivers', label: 'Deposit waivers', icon: '🛏️' },
+  ] },
+  { label: 'Tax & GST', items: [
+    { key: 'itemtax', sub: 'itemtax', label: 'Medicine tax', icon: '🏷' },
+    { key: 'gstreturns', sub: 'gstreturns', label: 'GST returns', icon: '📑' },
+    { key: 'taxsettings', sub: 'taxsettings', label: 'Tax settings', icon: '⚙' },
+  ] },
+  { label: 'Controls', items: [{ key: 'shift', label: 'Shift handovers', icon: '🤝', href: 'shift-close.html?tab=review' }] },
+];
+const FIN_INS_MENU = [{ label: 'Insurance cycles', items: [
+  { key: 'claims', grp: 'insurance', sub: 'claims', label: 'Claims register', icon: '🏥' },
+  { key: 'preauth', grp: 'insurance', sub: 'preauth', label: 'Pre-auth tracking', icon: '📋' }] }];
+// the count each item carries = the badge / figure the page already writes
+const FIN_BADGE = { pharmreturns: 'pharmreturns-badge', itemtax: 'itemtax-badge', taxsettings: 'taxsettings-badge' };
+const _d3SubBtn = (grp, sub) => document.querySelector(`#grp-${grp} .sub-tab[data-onclick-a1="${sub}"]`);
+const _d3Shown = e => !!e && !e.hidden && e.style.display !== 'none';
+const _d3RevenueOn = () => _d3Shown(document.querySelector('.grp-tab[data-grp="revenue"]'));
+const _d3Items = () => (_d3RevenueOn() ? FIN_MENU : FIN_INS_MENU).flatMap(g => g.items);
+let _d3FinActive = null;
+function _d3FinMenu() {
+  const menu = document.getElementById('d3-menu');
+  if (!menu) return;
+  const groups = (_d3RevenueOn() ? FIN_MENU : FIN_INS_MENU).map(g => ({ label: g.label,
+    items: g.items.filter(it => it.href || _d3Shown(_d3SubBtn(it.grp || 'revenue', it.sub))).map(({ key, label, icon, href }) => ({ key, label, icon, href })) }))
+    .filter(g => g.items.length);
+  renderD3Menu(menu, groups, { activeKey: _d3FinActive, label: 'Finance menu' });
+  _d3FinCounts();
+}
+function _d3FinCounts() {
+  const n = parseInt(document.getElementById('k-outstanding-sub')?.textContent || '', 10);
+  setD3Count('outstanding', Number.isFinite(n) ? n : 0);
+  for (const [k, id] of Object.entries(FIN_BADGE)) {
+    const b = document.getElementById(id);
+    setD3Count(k, b && !b.hidden ? parseInt(b.textContent, 10) || 0 : 0);
+  }
+}
+function _d3FinCrumb() {
+  const it = _d3Items().find(x => x.key === _d3FinActive);
+  const grp = document.querySelector('.grp-tab.active')?.textContent.replace(/^[^A-Za-z]+/, '').trim();
+  const c = document.getElementById('d3-fin-crumb-item');
+  if (c) c.textContent = it ? it.label : (grp || '');
+}
+window.d3MenuToggle = d3MenuToggle;
+window.d3Go = function (key) {
+  const it = _d3Items().find(x => x.key === key);
+  if (!it || it.href) return;
+  const grp = it.grp || 'revenue';
+  const gb = document.querySelector(`.grp-tab[data-grp="${grp}"]`);
+  if (gb && !gb.classList.contains('active')) window.switchGrp(grp, gb);
+  _d3SubBtn(grp, it.sub)?.click();   // the page's own sub-tab (switchSub + its lazy mount)
+};
+// the open item follows every sub-tab / group switch, whoever made it (a menu click, a link inside the page, a CN number search ...)
+{
+  const _sub = window.switchSub, _grp = window.switchGrp;
+  window.switchSub = function (grp, sub, el) {
+    _sub(grp, sub, el);
+    const k = _d3Items().find(x => (x.grp || 'revenue') === grp && x.sub === sub)?.key;
+    _d3FinActive = k || null; setD3Active(k || 'none'); _d3FinCrumb();
+  };
+  window.switchGrp = function (grp, el) {
+    _grp(grp, el);
+    const act = document.querySelector(`#grp-${grp} .sub-tab.active`)?.dataset.onclickA1;
+    const k = _d3Items().find(x => (x.grp || 'revenue') === grp && x.sub === act)?.key;
+    _d3FinActive = k || null; setD3Active(k || 'none'); _d3FinCrumb();
+  };
+}
+// a period chip sets the page's own Period select (Quarter / Year stay in that dropdown, OD10 F9); Apply still loads
+window.d3Period = function (val) {
+  const sel = document.getElementById('period-preset');
+  if (!sel) return;
+  sel.value = val;
+  window.applyPreset();
+  _d3SyncChips();
+  if (val === 'custom') document.getElementById('date-from')?.focus();
+};
+function _d3SyncChips() {
+  const v = document.getElementById('period-preset')?.value;
+  document.querySelectorAll('#d3-fin-chips .d3-chip-btn').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.onclickA0 === v)));
+  const more = document.getElementById('d3-fin-more');
+  if (more) more.value = v === 'quarter' || v === 'year' ? v : '';
+}
+// "More ▾": This quarter / This year (OD10 F9) -> the page's own select
+window.d3PeriodMore = function (val) { if (val === 'quarter' || val === 'year') window.d3Period(val); else _d3SyncChips(); };
+(function _d3FinFrame() {
+  if (!document.body.classList.contains('d3')) return;
+  const page = document.querySelector('.page'), h1 = page?.querySelector('h1'), sub = page?.querySelector('.subtitle');
+  if (!page || !h1) return;
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  // title row: crumb "Admin / Finance & Accounts / <item>", the h1, Export CSV (moved from the filter bar: the same button, OD10 F12)
+  const head = mk('div', 'd3-fin-title');
+  const crumb = mk('p', 'd3-crumb'); crumb.append('Admin / Finance & Accounts / ', mk('span', null, ''));
+  crumb.lastChild.id = 'd3-fin-crumb-item';
+  const left = mk('div', 'd3-fin-title-left'); left.append(crumb, h1);
+  const right = mk('div', 'd3-fin-title-right');
+  const exp = document.querySelector('.filter-bar [data-onclick="exportCSV"]');
+  if (exp) { exp.classList.add('d3-btn', 'd3-btn-outline'); right.append(exp); }
+  head.append(left, right);
+  page.prepend(head);
+  if (sub) sub.hidden = true;
+  // the receptionist / cashier info line under the title; the top alert area (OD10: OPD procedures with no price, refunds overdue)
+  const top = mk('div', 'd3-fin-top'); top.id = 'd3-fin-top';
+  head.after(top);
+  const unpriced = document.getElementById('opd-unpriced');
+  if (unpriced) {
+    const line = mk('div', 'd3-alert d3-up-card'); line.id = 'd3-up-card'; line.hidden = true;
+    const icon = mk('span', 'd3-alert-icon', '❓'); icon.setAttribute('aria-hidden', 'true');
+    const body = mk('div', 'd3-alert-body'); body.append(mk('div', 'd3-tm-title', 'OPD procedures with no price'),
+      mk('div', 'd3-tm-line', 'Reception cannot bill these until each one gets its fee or is cancelled'));
+    const n = mk('span', 'd3-tm-count', '0'); n.id = 'd3-up-count';
+    const open = mk('button', 'd3-pill-open', 'Open ›'); open.type = 'button'; open.id = 'd3-up-open'; open.dataset.onclick = 'd3ToggleUnpriced';
+    open.setAttribute('aria-expanded', 'false'); open.setAttribute('aria-controls', 'opd-unpriced');
+    line.append(icon, body, n, open);
+    top.append(line, unpriced);
+    unpriced.classList.add('d3-up-closed');
+    const sync = () => {
+      const h = document.getElementById('opd-unpriced-h');
+      const m = h && (h.textContent.match(/\((\d+)\)\s*$/) || [])[1];
+      // a load error (no heading) stays open so the message is seen; nothing to price = nothing shown
+      line.hidden = unpriced.hidden || !m;
+      if (!m && !unpriced.hidden) unpriced.classList.remove('d3-up-closed');
+      n.textContent = m || '0';
+    };
+    new MutationObserver(sync).observe(unpriced, { childList: true, attributes: true, attributeFilter: ['hidden'] });
+    sync();
+    if (location.hash === '#opd-unpriced') window.d3ToggleUnpriced?.(true);
+    window.addEventListener('hashchange', () => { if (location.hash === '#opd-unpriced') window.d3ToggleUnpriced(true); });
+  }
+  document.querySelectorAll('.fin-mode-line, .fin-cn-overdue').forEach(b => (b.classList.contains('fin-mode-line') ? head.after(b) : top.append(b)));
+  // the group buttons above the filter card (board)
+  const nav = document.querySelector('.grp-nav'), bar = document.querySelector('.filter-bar');
+  if (nav && bar) bar.before(nav);
+  // period chips (Today / This week / This month / Custom) -> the page's own select; Apply = saffron
+  if (bar) {
+    const chips = mk('div', 'd3-chips'); chips.id = 'd3-fin-chips'; chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Period');
+    for (const [v, t] of [['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['custom', 'Custom']]) {
+      const c = mk('button', 'd3-chip-btn', t); c.type = 'button'; c.dataset.onclick = 'd3Period'; c.dataset.onclickA0 = v; chips.append(c);
+    }
+    const sel = document.getElementById('period-preset');
+    sel?.before(chips);
+    if (sel) {
+      // owner review of d3_finance.png (7 Dec): no duplicate "Today" -- the visible dropdown is only "More ▾" (This quarter / This year);
+      // the page's own select stays (hidden) and is what applyPreset() reads
+      const more = mk('select', 'd3-fin-more'); more.id = 'd3-fin-more'; more.setAttribute('aria-label', 'More periods');
+      more.dataset.onchange = 'd3PeriodMore'; more.dataset.onchangeA0 = '@value';
+      for (const [v, t] of [['', 'More ▾'], ['quarter', 'This quarter'], ['year', 'This year']]) { const o = mk('option', null, t); o.value = v; more.append(o); }
+      chips.after(more);
+      sel.hidden = true;
+    }
+    bar.querySelector('[data-onclick="loadAll"]')?.classList.add('d3-btn', 'd3-btn-apply');
+    _d3SyncChips();
+  }
+  // 4 KPI tiles (board): Net revenue, Collected, Outstanding ("n bills — follow up →"), Bills · expenses (the expenses figure moves into the
+  // Bills tile: the same elements, ids kept)
+  const kb = document.getElementById('k-bills'), ke = document.getElementById('k-expenses');
+  if (kb && ke) {
+    const billsTile = kb.closest('.kpi'), expTile = ke.closest('.kpi');
+    billsTile.querySelector('.kpi-label').textContent = 'Bills · expenses';
+    const pair = mk('div', 'd3-kpi-pair'); kb.before(pair); pair.append(kb, mk('span', 'd3-kpi-dot', '·'), ke);   // "1 · ₹0" on one line
+    billsTile.append(document.getElementById('k-expenses-sub'));
+    expTile.remove();
+    billsTile.classList.add('d3-kpi-bills');
+  }
+  const ko = document.getElementById('k-outstanding-sub');
+  if (ko) {
+    const follow = mk('button', 'd3-link', 'follow up →'); follow.type = 'button'; follow.dataset.onclick = 'd3Go'; follow.dataset.onclickA0 = 'outstanding';
+    ko.after(follow);
+    new MutationObserver(_d3FinCounts).observe(ko, { childList: true, characterData: true, subtree: true });
+  }
+  // OPD treatment deposits held / Treatment refunds due: two compact terracotta cards (count + Open); Open shows the detail (OD10, board)
+  const tm = document.getElementById('treatment-money');
+  if (tm) {
+    const cards = mk('div', 'd3-tm-cards'); cards.id = 'd3-tm-cards'; cards.hidden = true;
+    const card = (key, title, emptyLine) => {
+      const c = mk('div', 'd3-alert d3-tm-card'); c.dataset.tm = key;
+      const icon = mk('span', 'd3-alert-icon', key === 'held' ? '🏠' : '↩'); icon.setAttribute('aria-hidden', 'true');
+      const body = mk('div', 'd3-alert-body'); body.append(mk('div', 'd3-tm-title', title), mk('div', 'd3-tm-line', emptyLine));
+      const n = mk('span', 'd3-tm-count', '0');
+      const open = mk('button', 'd3-pill-open', 'Open ›'); open.type = 'button'; open.dataset.onclick = 'd3OpenTreatmentMoney';
+      c.append(icon, body, n, open); return c;
+    };
+    cards.append(card('held', 'OPD treatment deposits held', "deposits are the patient's money, not revenue"), card('due', 'Treatment refunds due', 'waiting for a decision or the payout'));
+    tm.before(cards);
+    tm.classList.add('d3-tm-detail', 'd3-tm-closed');
+    const sync = () => {
+      const hs = [...tm.querySelectorAll('h2')].map(h => (h.textContent.match(/\((\d+)\)\s*$/) || [])[1]);
+      cards.hidden = tm.hidden;
+      [['held', hs[0]], ['due', hs[1]]].forEach(([k, v]) => {
+        const c = cards.querySelector(`[data-tm="${k}"]`);
+        c.querySelector('.d3-tm-count').textContent = v ?? '—';
+        if (v === '0') c.querySelector('.d3-tm-line').textContent = k === 'held' ? "None right now · deposits are the patient's money, not revenue" : 'None waiting';
+      });
+    };
+    new MutationObserver(sync).observe(tm, { childList: true, attributes: true, attributeFilter: ['hidden'] });
+    sync();
+    // on the revenue roles the cards sit under the KPI tiles (board); a role without the Revenue group keeps them at the top
+    const kpi = document.getElementById('kpi-row');
+    if (kpi && _d3RevenueOn()) kpi.after(cards, tm);
+  }
+  // the menu follows the sub-tabs' own hidden state (set by the role rules above / later) and their badges
+  for (const b of document.querySelectorAll('#grp-revenue .sub-tab, .grp-tab'))
+    new MutationObserver(_d3FinMenu).observe(b, { attributes: true, attributeFilter: ['hidden', 'style'] });
+  for (const id of Object.values(FIN_BADGE)) {
+    const b = document.getElementById(id);
+    if (b) new MutationObserver(_d3FinCounts).observe(b, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  }
+  _d3FinActive = _d3RevenueOn() ? (_d3Items().find(x => x.sub === document.querySelector('#grp-revenue .sub-tab.active')?.dataset.onclickA1)?.key || 'receipts')
+    : (_d3Items().find(x => x.sub === document.querySelector('#grp-insurance .sub-tab.active')?.dataset.onclickA1)?.key || 'claims');
+  _d3FinMenu();
+  _d3FinCrumb();
+  // ?open=<item> (e.g. the Super Admin / MS "Deposit waivers" link) opens that item when this role has it
+  const want = new URLSearchParams(location.search).get('open');
+  if (want && _d3Items().some(x => x.key === want)) window.d3Go(want);
+})();
+window.d3ToggleUnpriced = function (forceOpen) {
+  const sec = document.getElementById('opd-unpriced'), b = document.getElementById('d3-up-open');
+  if (!sec || !b) return;
+  const open = forceOpen === true ? true : sec.classList.contains('d3-up-closed');
+  sec.classList.toggle('d3-up-closed', !open);
+  b.setAttribute('aria-expanded', String(open));
+  b.textContent = open ? 'Close ‹' : 'Open ›';
+};
+if (location.hash === '#opd-unpriced') window.d3ToggleUnpriced(true);   // the 🔔 alert's link opens it (defined only now)
+window.d3OpenTreatmentMoney = function () {
+  const tm = document.getElementById('treatment-money');
+  if (!tm) return;
+  tm.classList.remove('d3-tm-closed');
+  tm.scrollIntoView({ block: 'start', behavior: 'smooth' });
+};
+
 await loadAll();

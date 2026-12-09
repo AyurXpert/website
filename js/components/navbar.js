@@ -1,7 +1,7 @@
 // js/components/navbar.js
 // White-label grouped-dropdown navbar — runs on every protected page.
 
-import { getCurrentProfile, getCurrentTenant, getCurrentRole, getCurrentSecondaryRole, getCurrentHasMonitoringAccess, logout, hasModule, isPageDeniedForDesignation, isPageClosedForDoctor, isReceptionClosedForDoctor } from '../core/auth.js';
+import { getCurrentProfile, getCurrentTenant, getCurrentRole, getCurrentSecondaryRole, getCurrentHasMonitoringAccess, logout, hasModule, isPageDeniedForDesignation, isPageClosedForDoctor, isReceptionClosedForDoctor, getHomePage } from '../core/auth.js';
 import { logoutChecked } from './shiftLogout.js';
 import { DESIG_MAP, ROLE_DUTY_FALLBACK } from '../config/designations.js';
 import '../utils/versionCheck.js';   // Session 357c (TODO §108 (c)): "AyurXpert has been updated — Reload" on every app page
@@ -9,6 +9,13 @@ import { escapeHtml } from '../utils/validators.js';
 import { isRuleDHod } from '../utils/hodAccess.js';   // Session 350 (TODO §231): "My Department" = rule D
 import { tenantTypeLabel } from '../utils/tenantTypeLabel.js';   // TODO §140: shared with admin.js
 import { roleLabel } from '../config/roleLabels.js';   // 386b-2b (F9)
+import { renderD3Menu, d3MenuToggle, setD3MenuContext, readD3MainCopy, setD3PageTitle } from './d3Menu.js';
+import { mountD3MainMenu } from './d3MainMenu.js';   // owner OD17: the two-level menu   // D3 Tier B (OD12): the light pages' dark menu
+// d3Menu.js names two click actions. Every page that uses this navbar therefore defines them (385b: a used name must be defined): the
+// narrow-screen "☰ Menu" toggle, and d3Go -- a menu item WITHOUT a link. A D3 page's own d3Go (set later, by the page) replaces this one;
+// on a light page every item is a link, so this default is never reached (it does nothing on purpose).
+if (typeof window.d3MenuToggle !== 'function') window.d3MenuToggle = d3MenuToggle;
+if (typeof window.d3Go !== 'function') window.d3Go = function () {};
 
 export function initNavbar() {
   const profile = getCurrentProfile();
@@ -20,7 +27,10 @@ export function initNavbar() {
   const designation = profile?.designation || null;
   if (!profile || !tenant) return;
   _injectStyles();
-  _injectNavbar(profile, tenant, role, secondaryRole, hasMonitoringAccess, isDeptScoped, designation);
+  // D3 (spec §1.1 / §1.3): a page with <body class="d3"> gets the D3 header (css/d3.css) and NO white admin rail -- its own dark
+  // left menu (js/components/d3Menu.js) replaces it. Every other page: unchanged.
+  if (document.body.classList.contains('d3')) _injectD3Header(profile, tenant, role, secondaryRole, hasMonitoringAccess, isDeptScoped, designation);
+  else _injectNavbar(profile, tenant, role, secondaryRole, hasMonitoringAccess, isDeptScoped, designation);
   _injectWatermark();
   _injectPopup();
   _injectDutiesModal(profile, role, designation);
@@ -377,8 +387,181 @@ function _injectNavbar(profile, tenant, role, secondaryRole, hasMonitoringAccess
   }
 }
 
+// D3 header (spec §1.3): org badge + name + type · the same top menu groups as today (+ Help) · 🔔 (mounted by alertBell.js into
+// .ax-right) · avatar initials, name + role / designation, Account, Log out. Same ids as the old navbar where other code finds them
+// (#ax-navbar .ax-right for the bell, #ax-logout-btn, #ax-dd-duties, #ax-dd-copycode). Built from DOM nodes + textContent.
+function _injectD3Header(profile, tenant, role, secondaryRole, hasMonitoringAccess, isDeptScoped, designation) {
+  const groups      = _buildGroups(role, tenant.type, secondaryRole, hasMonitoringAccess, isDeptScoped, designation);
+  const currentPage = window.location.pathname.split('/').pop() || 'admin.html';
+  const manualUrl = role ? `user-manual.html?role=${encodeURIComponent(role)}` : 'user-manual.html';
+  const _SHIFT_ROLES = ['receptionist', 'nurse', 'cashier', 'accountant', 'finance_manager', 'dept_admin', 'super_admin', 'lab_tech', 'pharmacist'];
+  const shiftOk = _SHIFT_ROLES.includes(role) || _SHIFT_ROLES.includes(secondaryRole);
+  const _dd = r => r === 'office_staff' || r === 'store_keeper';
+  const refShelfOk = NCISM.includes(tenant.type) && !(_dd(role) && (!secondaryRole || _dd(secondaryRole)));
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const link = (cls, href, text, newTab) => { const a = el('a', cls, text); a.href = href; if (newTab) { a.target = '_blank'; a.rel = 'noopener'; } return a; };
+
+  const header = el('header', 'd3-header');
+  header.id = 'ax-navbar';
+
+  // organisation
+  const org = el('div', 'd3-org');
+  const badge = el('div', 'd3-org-badge');
+  if (tenant.logo_url) { const img = el('img'); img.src = tenant.logo_url; img.alt = ''; badge.append(img); }
+  else badge.textContent = (tenant.name || '?').charAt(0).toUpperCase();
+  badge.setAttribute('aria-hidden', 'true');
+  const orgText = el('div');
+  orgText.style.minWidth = '0';
+  orgText.append(el('div', 'd3-org-name', tenant.name || ''),
+    el('div', 'd3-org-type', tenantTypeLabel(tenant.type) + (tenant.tenant_code ? ' · ' + tenant.tenant_code : '')));
+  org.append(badge, orgText);
+
+  // top menu: the same groups as today; the group holding this page = the white pill
+  const nav = el('nav', 'd3-topnav ax-groups');
+  nav.id = 'ax-groups';
+  nav.setAttribute('aria-label', 'Pages');
+  const group = (label, items, active) => {
+    const g = el('div', 'ax-group' + (active ? ' has-active' : ''));
+    const b = el('button', 'ax-group-btn', label + ' ▾');
+    b.type = 'button'; b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false');
+    const dd = el('div', 'ax-dropdown');
+    dd.append(...items);
+    g.append(b, dd);
+    return g;
+  };
+  for (const g of groups) {
+    const items = g.items.map(i => { const a = link('ax-dd-item' + (i.href === currentPage ? ' active' : ''), i.href, i.label); if (i.href === currentPage) a.setAttribute('aria-current', 'page'); return a; });
+    nav.append(group(`${g.icon} ${g.label}`, items, g.items.some(i => i.href === currentPage)));
+  }
+  const duties = el('button', 'ax-dd-item', '📌 My Duties & Responsibilities'); duties.type = 'button'; duties.id = 'ax-dd-duties';
+  const copy = el('button', 'ax-dd-item', '📋 Copy Organisation Code'); copy.type = 'button'; copy.id = 'ax-dd-copycode';
+  nav.append(group('🧾 Help', [duties, ...(shiftOk ? [link('ax-dd-item', 'shift-close.html', '🤝 Shift Close & Handover')] : []), copy,
+    link('ax-dd-item', manualUrl, '📖 User Guide', true), ...(refShelfOk ? [link('ax-dd-item', 'reference-documents.html', '📚 Reference Documents')] : [])], false));
+
+  // user
+  const user = el('div', 'd3-user ax-right');
+  const initials = (profile.full_name || 'U').replace(/^dr\.?\s+/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+  const av = el('div', 'd3-avatar', initials); av.setAttribute('aria-hidden', 'true');
+  const who = el('div', 'd3-who');
+  who.append(el('div', 'd3-user-name', profile.full_name || 'User'), el('div', 'd3-user-role', _userRoleLine(profile, role)));
+  const acct = link('d3-logout d3-account', 'account-settings.html', 'Account'); acct.id = 'ax-account-link';
+  const out = el('button', 'd3-logout', 'Log out'); out.type = 'button'; out.id = 'ax-logout-btn';
+  // narrow / compact header (owner browser check, 8 Dec 2026): logo + ☰ (the page groups) + bell + ONE account button holding Account and
+  // Log out. The same Account / Log out elements in both layouts (wide: shown in the bar; compact: inside the account panel).
+  const acctBtn = el('button', 'd3-iconbtn d3-acct-btn', initials); acctBtn.type = 'button'; acctBtn.id = 'd3-acct-btn';
+  acctBtn.setAttribute('aria-haspopup', 'true'); acctBtn.setAttribute('aria-expanded', 'false'); acctBtn.setAttribute('aria-controls', 'd3-acct-panel');
+  acctBtn.setAttribute('aria-label', 'Account menu: ' + (profile.full_name || 'User'));
+  const acctPanel = el('div', 'd3-acct-panel'); acctPanel.id = 'd3-acct-panel';
+  const panelWho = el('div', 'd3-acct-who');
+  panelWho.append(el('div', 'd3-acct-name', profile.full_name || 'User'), el('div', 'd3-acct-role', _userRoleLine(profile, role)));
+  acctPanel.append(panelWho, acct, out);
+  user.append(av, who, acctBtn, acctPanel);
+  const navToggle = el('button', 'd3-iconbtn d3-navtoggle', '☰'); navToggle.type = 'button'; navToggle.id = 'd3-nav-toggle';
+  navToggle.setAttribute('aria-label', 'Pages menu'); navToggle.setAttribute('aria-expanded', 'false'); navToggle.setAttribute('aria-controls', 'ax-groups');
+
+  header.append(navToggle, org, nav, user);
+  const shell = document.querySelector('.d3-shell');
+  if (shell) shell.insertBefore(header, shell.firstChild); else document.body.insertBefore(header, document.body.firstChild);
+
+  out.addEventListener('click', _handleLogout);
+  _wireDropdowns(nav, { single: true });
+  _d3TwoLevelMenus(profile, role, groups, currentPage, { shiftOk, manualUrl, refShelfOk });
+  _wireD3Compact(header, nav, user, navToggle, acctBtn);
+  duties.addEventListener('click', _showDutiesModal);
+  copy.addEventListener('click', () => _copyOrgCode(tenant));
+
+}
+
+// D3 two-level menu (owner OD17, 8 Dec 2026, Supabase style), on every D3 and Tier B page:
+//   column 1 = the MAIN menu = the signed-in role's own home menu (getHomePage): on a Tier A home page (admin / ms-desk / doctor / reception /
+//     finance) the menu that page draws (kept for this user by d3Menu.js on the home page, links only); on another home page (nursing, POS,
+//     lab, therapist ...) the role's page groups (the header's OPD / IPD / ... + Help's page links). The same on every page; pulled in by
+//     default (d3MainMenu.js). Not drawn on the home page itself: there the page's own menu IS the main menu, expanded.
+//   column 2 = the page's own menu as today (#d3-menu of a Tier A page). A Tier B (light) page has no menu of its own: no column 2 (its
+//     pages stay in the header's dropdowns). The page's own menu never gets the main menu's items (OD17: the "Admin tools" stacking is gone).
+// No copy of the home menu yet (the home page not opened in this browser by this user): column 1 = a link to the home page + the page
+// groups (data-d3-main-source="fallback"); the next visit to the home page saves the real one.
+const D3_TIER_A_HOMES = ['admin.html', 'ms-desk.html', 'doctor.html', 'reception.html', 'finance.html'];
+function _d3TwoLevelMenus(profile, role, groups, currentPage, { shiftOk, manualUrl, refShelfOk }) {
+  const shell = document.querySelector('.d3-shell');
+  const pageMenu = document.getElementById('d3-menu');
+  if (!shell) return;
+  const home = getHomePage(profile);
+  const isHome = currentPage === home;
+  const roleKey = `${role || ''}+${profile.secondary_role || '-'}`;   // the copy is keyed to the user AND the role (owner, 8 Dec 2026)
+  setD3MenuContext({ uid: profile.id, home, isHome, roleKey });
+  const light = document.body.classList.contains('d3-light');
+  // the role's page groups as menu items (links), the current page marked
+  const seen = new Set();
+  const toItem = (href, label, icon, newTab) => { if (!href || seen.has(href)) return null; seen.add(href); return { key: 'pg:' + href, label, icon, href, newTab }; };
+  const pageGroups = groups.map(g => ({ label: g.label, items: g.items.map(i => toItem(i.href, i.label, g.icon)) }));
+  pageGroups.push({ label: 'Help', items: [shiftOk && toItem('shift-close.html', 'Shift Close & Handover', '🤝'),
+    toItem(manualUrl, 'User Guide', '📖', true), refShelfOk && toItem('reference-documents.html', 'Reference Documents', '📚')] });
+  if (isHome) {
+    // the home page: its own menu is the main menu (a Tier B home: the page groups, as before)
+    if (light && pageMenu && !pageMenu.querySelector('[data-d3-item]')) {
+      const here = groups.flatMap(g => g.items).find(i => i.href === currentPage);
+      renderD3Menu(pageMenu, pageGroups, { activeKey: here ? 'pg:' + here.href : null, label: 'Main menu' });
+    }
+    return;
+  }
+  // column 2: a light page has none; a Tier A page's menu gets the page's title at its top (OD17, owner 8 Dec 2026)
+  if (light && pageMenu) { pageMenu.hidden = true; shell.classList.add('d3-no-menu'); }
+  else if (pageMenu) setD3PageTitle((groups.flatMap(g => g.items).find(i => i.href === currentPage) || {}).label || document.title.split(/[|·–—-]/)[0].trim());
+  // column 1
+  const homeName = (groups.flatMap(g => g.items).find(i => i.href === home) || {}).label || 'Home';
+  let main, source;
+  if (D3_TIER_A_HOMES.includes(home)) {
+    const copy = readD3MainCopy(profile.id, home, roleKey);
+    if (copy) { main = copy.groups; source = 'home-copy'; }
+    else {
+      main = [{ label: 'Home', items: [{ key: 'home', label: homeName, icon: '🏠', href: home }] }, ...pageGroups];
+      source = 'fallback';
+    }
+  } else {
+    main = pageGroups; source = 'page-groups';
+  }
+  const plain = main.map(g => ({ label: g.label, items: (g.items || []).filter(Boolean) })).filter(g => g.items.length);
+  mountD3MainMenu({ shell, uid: profile.id, groups: plain, label: source === 'page-groups' ? 'Pages' : 'Main menu', source,
+    onChange: () => window.dispatchEvent(new Event('d3:side-change')) });
+}
+
 function _isAdminHtml() {
   return (window.location.pathname.split('/').pop() || '') === 'admin.html';
+}
+
+// The admin icon rail's items (one list): the rail on the older pages AND the "Admin" section of the light D3 menu (owner OD12, 7 Dec
+// 2026: a light-D3 page has no rail -- its entries move into the dark menu, nothing lost)
+const ADMIN_RAIL_ITEMS = [
+  { group:'Operations' },
+  { ico:'📊', label:'Statistics',       href:'admin.html#stats' },
+  { ico:'💰', label:'Accounts',         href:'admin.html#accounts' },
+  // Session 357c (f): the admission deposit-waiver report (the top card of Accounts) -- the Super Admin / the Medical Superintendent
+  { ico:'🛏️', label:'Deposit waivers',  href:'admin.html#accounts', overseer:true },
+  { group:'Organisation' },
+  { ico:'👥', label:'Human Resources',  href:'admin.html#hr' },
+  // Session 337 (TODO §132): hr.html (Credentials = Reg. No. verification) had no rail link -- the two
+  // "HR" places were being confused. Same module gate as the top navbar's HR item.
+  // Session 352 (owner 19 Oct): opens the staff list (Staff Directory → View Profile); 🏅 Credentials is a tab on the same page.
+  { ico:'🏅', label:'HR & Credentials', href:'hr.html', module:'hr' },
+  { ico:'🏥', label:'Departments',      href:'admin.html#departments' },
+  { ico:'🏗️', label:'Infrastructure',   href:'admin.html#infrastructure' },
+  { group:'Account' },
+  { ico:'💳', label:'Subscription',     href:'admin.html#subscription' },
+  { ico:'🔧', label:'Feature Modules',  href:'admin.html#modules' },
+  { ico:'🏛️', label:'ABDM Bridge',      href:'admin.html#abdm-bridge' },
+  { group:'Quick Links' },
+  { ico:'⚙️', label:'OPD Setup',        href:'opd-admin.html' },
+  { ico:'🛏️', label:'Dept & Beds',      href:'bed-admin.html' },
+  { ico:'📋', label:'NCISM Compliance', href:'ncism-compliance.html' },
+  { ico:'💵', label:'Finance',          href:'finance.html' },
+  { ico:'🏥', label:'Reception',        href:'reception.html' },
+  { ico:'📐', label:'Fee Admin',        href:'fee-admin.html' },
+  { ico:'🏠', label:'Dashboard',        href:'admin.html' },
+];
+function _adminRailItems(profile, role) {
+  const isOverseer = profile?.status === 'active' && (role === 'super_admin' || profile?.designation === 'medical_superintendent');
+  return ADMIN_RAIL_ITEMS.filter(it => (!it.module || hasModule(it.module)) && (!it.overseer || isOverseer));
 }
 
 function _injectAdminSidebarOverlay(tenant, profile, role) {
@@ -434,36 +617,8 @@ function _injectAdminSidebarOverlay(tenant, profile, role) {
   `;
   document.head.appendChild(s);
 
-  const ITEMS = [
-    { group:'Operations' },
-    { ico:'📊', label:'Statistics',       href:'admin.html#stats' },
-    { ico:'💰', label:'Accounts',         href:'admin.html#accounts' },
-    // Session 357c (f): the admission deposit-waiver report (the top card of Accounts) -- the Super Admin / the Medical Superintendent
-    { ico:'🛏️', label:'Deposit waivers',  href:'admin.html#accounts', overseer:true },
-    { group:'Organisation' },
-    { ico:'👥', label:'Human Resources',  href:'admin.html#hr' },
-    // Session 337 (TODO §132): hr.html (Credentials = Reg. No. verification) had no rail link -- the two
-    // "HR" places were being confused. Same module gate as the top navbar's HR item.
-    // Session 352 (owner 19 Oct): opens the staff list (Staff Directory → View Profile); 🏅 Credentials is a tab on the same page.
-    { ico:'🏅', label:'HR & Credentials', href:'hr.html', module:'hr' },
-    { ico:'🏥', label:'Departments',      href:'admin.html#departments' },
-    { ico:'🏗️', label:'Infrastructure',   href:'admin.html#infrastructure' },
-    { group:'Account' },
-    { ico:'💳', label:'Subscription',     href:'admin.html#subscription' },
-    { ico:'🔧', label:'Feature Modules',  href:'admin.html#modules' },
-    { ico:'🏛️', label:'ABDM Bridge',      href:'admin.html#abdm-bridge' },
-    { group:'Quick Links' },
-    { ico:'⚙️', label:'OPD Setup',        href:'opd-admin.html' },
-    { ico:'🛏️', label:'Dept & Beds',      href:'bed-admin.html' },
-    { ico:'📋', label:'NCISM Compliance', href:'ncism-compliance.html' },
-    { ico:'💵', label:'Finance',          href:'finance.html' },
-    { ico:'🏥', label:'Reception',        href:'reception.html' },
-    { ico:'📐', label:'Fee Admin',        href:'fee-admin.html' },
-    { ico:'🏠', label:'Dashboard',        href:'admin.html' },
-  ];
 
-  const isOverseer = profile?.status === 'active' && (role === 'super_admin' || profile?.designation === 'medical_superintendent');
-  const navHTML = ITEMS.filter(it => (!it.module || hasModule(it.module)) && (!it.overseer || isOverseer)).map(it => {
+  const navHTML = _adminRailItems(profile, role).map(it => {
     if (it.group) return `<div class="axsb-group">${it.group}</div>`;
     const isActive = it.href === currentPage || (it.href.startsWith(currentPage) && currentPage !== '');
     return `<a class="axsb-lnk${isActive ? ' active' : ''}" href="${it.href}">
@@ -494,6 +649,9 @@ function _injectWatermark() {
   wm.id = 'ax-watermark';
   wm.innerHTML = `Powered by <strong>AyurXpert</strong>`;
   wm.addEventListener('click', _showPopup);
+  // D3 (owner, 7 Dec 2026): at the bottom of the page, in the flow -- not a floating badge over the content
+  const d3Main = document.body.classList.contains('d3') && document.querySelector('.d3-main');
+  if (d3Main) { wm.classList.add('d3-powered'); d3Main.appendChild(wm); return; }
   document.body.appendChild(wm);
   // Session 295 -- the watermark is pinned bottom-right on every page, so it could sit on
   // top of a page's own fixed bottom bar and swallow clicks (found on doctor.html: it
@@ -634,7 +792,10 @@ function _toggleMenu() {
 
 // TODO §543 (Session 386b-2c): a dropdown also opens on a click / Enter (touch screens, keyboard) and stays open while the user scrolls
 // inside it (it is never taller than the screen -- CSS max-height + its own scroll); a click outside or Esc closes it.
+// D3 header (owner browser check, 8 Dec 2026): { single: true } = only ONE dropdown is ever open -- pointing at another group closes the
+// open one (css/d3.css shows a hovered group only while none is open), and a group closes when the keyboard focus leaves it.
 function _wireDropdowns(nav) {
+  const single = arguments[1]?.single === true;   // the D3 header passes { single: true }
   const groups = [...nav.querySelectorAll('.ax-group')];
   const closeAll = except => groups.forEach(g => {
     if (g === except) return;
@@ -651,6 +812,12 @@ function _wireDropdowns(nav) {
       g.classList.toggle('ax-open', open);
       btn.setAttribute('aria-expanded', String(open));
     });
+    if (single) {
+      g.addEventListener('mouseenter', () => { if (!nav.closest('.d3-hdr-compact') && groups.some(x => x !== g && x.classList.contains('ax-open'))) closeAll(g); });
+      // full header only: in the compact panel the groups are an accordion -- closing one on focus-out would move the next button away
+      // from under the pointer before the click (the click itself already keeps one open)
+      g.addEventListener('focusout', e => { if (!nav.closest('.d3-hdr-compact') && e.relatedTarget && !g.contains(e.relatedTarget)) { g.classList.remove('ax-open'); btn.setAttribute('aria-expanded', 'false'); } });
+    }
   });
   document.addEventListener('click', e => { if (!nav.contains(e.target)) closeAll(null); });
   document.addEventListener('keydown', e => {
@@ -659,6 +826,112 @@ function _wireDropdowns(nav) {
     closeAll(null);
     if (openG && openG.contains(document.activeElement)) document.activeElement.blur();
   });
+}
+
+// D3 compact header (owner browser check, 8 Dec 2026): when the full header does not fit (always at 1024 px and narrower; wider only when a
+// role's groups + name do not fit), it becomes logo + ☰ + bell + one account button. ☰ opens the page groups as a panel under the bar
+// (each group opens like an accordion, one at a time); the account button opens Account + Log out. One panel open at a time; Esc or a
+// click outside closes it and Esc returns the focus to its button.
+function _wireD3Compact(header, nav, user, navToggle, acctBtn) {
+  // OD17 (owner, 8 Dec 2026): the ☰ drawer = labelled sections -- below 1024 px the two menu columns (Main menu, This page) move into it
+  // (the same elements: ids, counts and handlers stay); whenever the header is compact the page groups ("All pages") are in it too
+  const drawer = document.createElement('div');
+  drawer.className = 'd3-drawer'; drawer.id = 'd3-drawer';
+  drawer.setAttribute('role', 'region'); drawer.setAttribute('aria-label', 'Menus');
+  const section = (key, title) => {
+    const sec = document.createElement('section'); sec.className = 'd3-drawer-sec'; sec.dataset.d3Drawer = key;
+    const h = document.createElement('div'); h.className = 'd3-drawer-h'; h.textContent = title; h.id = 'd3-drawer-h-' + key;
+    const slot = document.createElement('div'); slot.className = 'd3-drawer-slot';
+    sec.setAttribute('aria-labelledby', h.id);
+    sec.append(h, slot); drawer.append(sec);
+    return { sec, h, slot };
+  };
+  const secMain = section('main', 'Main menu'), secPage = section('page', 'This page'), secAll = section('all', 'All pages');
+  navToggle.after(drawer);   // right after ☰: Enter opens it, Tab goes straight into the menus (keyboard order)
+  navToggle.setAttribute('aria-controls', 'd3-drawer');
+  const shell = header.closest('.d3-shell');
+  const setNav = open => { header.classList.toggle('d3-nav-open', open); navToggle.setAttribute('aria-expanded', String(open)); };
+  const setAcct = open => { user.classList.toggle('d3-acct-open', open); acctBtn.setAttribute('aria-expanded', String(open)); };
+  const placeMenus = narrow => {
+    const mainMenu = document.getElementById('d3-main-menu'), pageMenu = document.getElementById('d3-menu');
+    const mainCol = shell?.querySelector(':scope > .d3-main');
+    if (narrow) {
+      if (mainMenu && mainMenu.parentElement !== secMain.slot) secMain.slot.append(mainMenu);
+      if (pageMenu && pageMenu.parentElement !== secPage.slot) secPage.slot.append(pageMenu);
+    } else if (shell && mainCol) {
+      if (mainMenu && mainMenu.parentElement !== shell) shell.insertBefore(mainMenu, pageMenu && pageMenu.parentElement === shell ? pageMenu : mainCol);
+      if (pageMenu && pageMenu.parentElement !== shell) shell.insertBefore(pageMenu, mainCol);
+    }
+    // the home page has no column 1: its own menu IS the main menu
+    secPage.h.textContent = mainMenu ? 'This page' : 'Main menu';
+    secMain.sec.hidden = !secMain.slot.querySelector('#d3-main-menu');
+    secPage.sec.hidden = !secPage.slot.querySelector('#d3-menu:not([hidden])');
+    secAll.sec.hidden = !secAll.slot.contains(nav);
+    header.classList.toggle('d3-drawer-menus', narrow);
+  };
+  // the side columns' widths for fixed layouts that start after them: --d3-main-col-w = the main menu column (doctor.html adds it to its own
+  // 252 px), --d3-side-w = everything left of the page (the POS bar)
+  const sideVars = () => {
+    const mainMenu = document.getElementById('d3-main-menu');
+    const mainCol = shell?.querySelector(':scope > .d3-main');
+    const inShell = mainMenu && mainMenu.parentElement === shell;
+    const root = document.documentElement.style;
+    root.setProperty('--d3-main-col-w', (inShell ? Math.round(mainMenu.getBoundingClientRect().width) : 0) + 'px');
+    const pm = document.getElementById('d3-menu');   // OD18: the page menu's real width (252, or 60 when pulled in; doctor.html's layout)
+    root.setProperty('--d3-page-col-w', (pm && pm.parentElement === shell && !pm.hidden ? Math.round(pm.getBoundingClientRect().width) : 0) + 'px');
+    root.setProperty('--d3-side-w', (mainCol && window.innerWidth >= 1024 ? Math.max(0, Math.round(mainCol.getBoundingClientRect().left)) : 0) + 'px');
+  };
+  const fit = () => {
+    const was = header.classList.contains('d3-hdr-compact');
+    // measure the full header with the groups in the bar
+    if (nav.parentElement !== header) header.insertBefore(nav, user);
+    header.classList.remove('d3-hdr-compact');
+    // measured on the controls themselves (a hidden dropdown panel hangs outside the bar and must not count): the group buttons inside the
+    // bar, the bar's three parts side by side, the user part inside the header
+    const hr = header.getBoundingClientRect(), nr = nav.getBoundingClientRect(), ur = user.getBoundingClientRect();
+    const org = header.querySelector('.d3-org')?.getBoundingClientRect();
+    const btns = [...nav.querySelectorAll('.ax-group-btn')].map(b => b.getBoundingClientRect());
+    const over = window.innerWidth <= 1024 || btns.some(b => b.left < nr.left - 1 || b.right > nr.right + 1) || ur.right > hr.right + 1
+      || nr.right > ur.left + 1 || (org && org.right > nr.left + 1) || header.scrollWidth > header.clientWidth + 1 && ur.right > hr.right - 1;
+    header.classList.toggle('d3-hdr-compact', over);
+    if (over) secAll.slot.append(nav);
+    placeMenus(window.innerWidth < 1024);
+    if (was !== over) { setNav(false); setAcct(false); }
+    sideVars();
+  };
+  navToggle.addEventListener('click', () => {
+    const open = !header.classList.contains('d3-nav-open');
+    setAcct(false); setNav(open);
+    if (open) drawer.scrollTop = 0;
+    if (open && !secAll.sec.hidden) setTimeout(() => {   // the group of the open page starts open (after this click's "click outside" round)
+      const g = nav.querySelector('.ax-group.has-active') || nav.querySelector('.ax-group');
+      if (g && !g.classList.contains('ax-open')) g.querySelector('.ax-group-btn')?.click();
+    }, 0);
+  });
+  acctBtn.addEventListener('click', () => {
+    const open = !user.classList.contains('d3-acct-open');
+    setNav(false);
+    nav.querySelectorAll('.ax-group.ax-open').forEach(g => { g.classList.remove('ax-open'); g.querySelector('.ax-group-btn')?.setAttribute('aria-expanded', 'false'); });
+    setAcct(open);
+  });
+  nav.addEventListener('click', e => { if (e.target.closest('.ax-group-btn')) setAcct(false); });
+  // a section of THIS page chosen in the drawer: the drawer closes so the page shows (a link leaves the page anyway)
+  drawer.addEventListener('click', e => { if (e.target.closest('button[data-d3-item]')) setNav(false); });
+  document.addEventListener('click', e => {
+    if (!header.contains(e.target)) { setNav(false); setAcct(false); }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (user.classList.contains('d3-acct-open')) { setAcct(false); acctBtn.focus(); }
+    else if (header.classList.contains('d3-nav-open')) { setNav(false); navToggle.focus(); }
+  });
+  let raf = 0;
+  const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); };
+  window.addEventListener('resize', schedule);
+  window.addEventListener('d3:side-change', () => requestAnimationFrame(() => requestAnimationFrame(sideVars)));
+  new MutationObserver(schedule).observe(user, { childList: true });   // the bell arrives later
+  document.fonts?.ready?.then(schedule);
+  fit();
 }
 
 function _roleLabel(role) { return roleLabel(role); }   // 386b-2b (F9): the shared names (js/config/roleLabels.js), never a raw code

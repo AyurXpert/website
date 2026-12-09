@@ -207,8 +207,11 @@ export function mountAlertBell({ supabase, userId }) {
       btn.append(dot);
       right.prepend(btn);
       // Session 371B (Q9): on a page with the bell, the navbar's Logout moves right beside it and turns gold (same button, same action)
+      // D3 header (css/d3.css): the bell is a .d3-iconbtn and Log out stays at the end, as the design places it
+      const d3 = right.classList.contains('d3-user');
+      if (d3) { btn.classList.add('d3-iconbtn'); btn.style.cssText = ''; dot.className = 'ax-bell-dot d3-count'; dot.style.cssText = 'position:absolute;top:-4px;right:-4px;display:none'; }
       const lo = right.querySelector('#ax-logout-btn');
-      if (lo) { lo.classList.add('ax-logout-gold'); btn.after(lo); }
+      if (lo && !d3) { lo.classList.add('ax-logout-gold'); btn.after(lo); }
       resolve(initAlertBell({ supabase, userId, button: btn, badge: dot }));
     };
     tick();

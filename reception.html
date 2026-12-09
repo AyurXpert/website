@@ -14,7 +14,7 @@
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
-<link rel="stylesheet" href="css/fonts/cg-400-600-i400_dm-300-400-500.css"/>
+<link rel="stylesheet" href="css/fonts/pj-400-500-600-700-800.css"/>
 <script src="vendor/qrcodejs@1.0.0/qrcode.min.js" integrity="sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -808,6 +808,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
 <link rel="stylesheet" href="css/credit-notes.css"/>
 <link rel="stylesheet" href="css/print.css"/>
 <link rel="stylesheet" href="css/reception.css"/>
+<link rel="stylesheet" href="css/d3.css"/>
 <style>
 /* Session 363: the walk-in lab booking panel (js/modules/lab/walkinPanel.js) */
 /* B3: the cashier's Lab Bills-only view -- the registration panel and every other tab hidden */
@@ -830,7 +831,12 @@ body.lab-bills-only #rx-work-pane{flex:1 1 600px!important;display:block!importa
 .wk-tests{max-height:320px;overflow-y:auto}
 </style>
 </head>
-<body>
+<body class="d3">
+<!-- D3 (spec §2.2, owner note rx): header (navbar.js) / [the Reception menu | main]. The menu changes only Today's work; the registration
+     form is never reset by it. The duty line and "Close my shift" are MOVED into the menu by reception.js (same elements, same ids). -->
+<div class="d3-shell">
+<nav class="d3-menu" id="d3-menu" aria-label="Reception menu"></nav>
+<div class="d3-main" id="d3-main">
 
 <div id="navbar-root"></div>
 
@@ -865,16 +871,12 @@ body.lab-bills-only #rx-work-pane{flex:1 1 600px!important;display:block!importa
 
   <div class="rx-layout" id="rx-layout" data-pane="both">
 
-    <button type="button" class="rx-rail" id="rx-reg-rail" aria-label="Bring back the registration pane (push in)">
-      <span class="rx-rail-t">Registration ›</span><span style="font-size:12px">push in</span>
-    </button>
 
     <!-- ══ Registration (teal) ══ -->
     <main class="rx-pane" id="rx-reg-pane" aria-labelledby="panel-title">
       <div class="rx-pane-h">
         <h1 id="panel-title">New Patient Visit</h1>
         <span id="panel-sub" class="rx-sr-only">Register a patient and add them to today's queue</span>
-        <button type="button" class="rx-pull" id="rx-reg-pull">Pull out ⤢</button>
       </div>
       <div class="rx-reg-body form-body" id="reg-form-body">
         <div class="rx-ltabs" role="tablist" aria-label="Registration">
@@ -1633,7 +1635,7 @@ body.lab-bills-only #rx-work-pane{flex:1 1 600px!important;display:block!importa
     <aside class="rx-pane" id="rx-work-pane" aria-labelledby="rx-work-title">
       <div class="rx-pane-h">
         <h2 id="rx-work-title">Today's work · <span id="queue-date"></span></h2>
-        <button type="button" class="rx-pull" id="rx-work-pull">⤢ Pull out</button>
+        <button type="button" class="d3-btn d3-btn-outline d3-btn-sm" id="rx-back-both" data-onclick="rxBackBoth" hidden>← Back to side by side</button>
       </div>
       <div class="rx-work-body">
         <div class="rx-counters" aria-label="Today's counts">
@@ -1753,13 +1755,10 @@ body.lab-bills-only #rx-work-pane{flex:1 1 600px!important;display:block!importa
       </div>
     </aside>
 
-    <button type="button" class="rx-rail" id="rx-work-rail" aria-label="Bring back today's work (push in)">
-      <span style="font-size:12px">‹ push in</span>
-      <span class="rx-rail-t">Today's work</span>
-      <span class="rx-rail-n"><span><b id="rx-rail-q">0</b>queue</span><span><b id="rx-rail-b">0</b>bills</span><span><b id="rx-rail-a">0</b>admit</span></span>
-    </button>
   </div>
 </div>
+</div><!-- /.d3-main -->
+</div><!-- /.d3-shell -->
 
 <!-- ── Queue Edit Modal ── -->
 <div id="queue-edit-modal" role="dialog" aria-modal="true" aria-labelledby="qe-title">

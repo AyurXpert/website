@@ -1,0 +1,441 @@
+/* =====================================================================================================================
+   Doctor in the D3 frame (spec docs/handoff/d3_build_spec_2026-12-06.md §2.3; owner review of d3_doctor.png, 7 Dec 2026: "match the
+   approved board 'Doctor — proposed'"). The page's OWN elements restyled (every id / handler kept; nothing moved in the markup):
+   sage page, ivory queue card with token tiles, the patient header as a card with the red allergy and blue screening banners, tabs as
+   separate buttons in visit order (gated ones dashed), each section an ivory card with its heading, white fields with the #7A8C7D
+   border (44 px -- the D3 minimum, as Reception's form), the dark green action bar. Loaded after doctor.html's own <style>; only
+   under body.d3.
+   ===================================================================================================================== */
+
+/* ── the page: sage, cards spaced 16 px, right of the dark menu ── */
+.d3 .page { background: var(--d3-page); padding: 16px; gap: 16px; grid-template-columns: 320px minmax(0, 1fr); }
+.d3 .page.q-collapsed { grid-template-columns: 0 minmax(0, 1fr); }
+.d3 .q-collapse-toggle { left: 336px; background: var(--d3-primary); border-color: var(--d3-header); }
+.d3 .page.q-collapsed .q-collapse-toggle { left: 16px; }
+
+/* ── the NCISM band of the doctor's department (doctor.js _d3DrBand, in #ncism-opd-banner): full width above the queue + consultation ── */
+.d3 #ncism-opd-banner.d3-dr-band { grid-column: 1 / -1; grid-row: 1; display: block; padding: 0; text-align: left; font-size: 14px; font-weight: 400; }
+.d3 #ncism-opd-banner.d3-dr-band .d3-bands { gap: 16px; }
+.d3 #ncism-opd-banner.d3-dr-band .d3-band { background: var(--d3-card); border-color: var(--d3-card-border); box-shadow: var(--d3-card-shadow); }
+/* OD18 (owner, 8 Dec 2026): the band collapsed to ONE slim strip by default (a button: aria-expanded; the full cards below it when open) */
+.d3 .d3-dr-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; width: 100%; min-height: 44px; padding: 6px 16px; margin: 0;
+  border: 0; border-bottom: 1px solid var(--d3-card-border); background: var(--d3-card); color: var(--d3-ink-strong);
+  font: inherit; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+.d3 .d3-dr-strip > span:not(:last-child):not(:nth-last-child(2))::after { content: '·';   /* no dot before "▾ Details" (it sits apart, right) */
+ margin-left: 14px; color: var(--d3-ink-3); font-weight: 400; }
+.d3 .d3-dr-strip .d3-dr-strip-warn { color: var(--d3-amber-ink); }
+.d3 .d3-dr-strip .d3-dr-strip-more { margin-left: auto; color: var(--d3-primary); }
+.d3 .d3-dr-strip:hover { background: var(--d3-ok-bg); }
+.d3 #d3-dr-cards[hidden] { display: none; }
+.d3 #d3-dr-cards { padding: 12px 16px; }
+.d3 #promo-banner:empty { display: none; }   /* no promotion: no empty row */
+
+/* ── the queue column: the alert cards on top, then the queue as an ivory card (doctor.js _d3DrAlerts wraps the same elements) ── */
+.d3 .q-panel { background: transparent; border: 0; box-shadow: none; overflow: visible; }
+.d3 .q-panel-inner { width: 100%; min-width: 0; gap: 12px; }
+.d3 .d3-q-card { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden;
+  background: var(--d3-card); border: 1px solid var(--d3-card-border); border-radius: var(--d3-radius-card); box-shadow: var(--d3-card-shadow); }
+.d3 .d3-dr-alerts { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
+.d3 .d3-dr-alerts:not(:has(> :not([hidden]))) { display: none; }
+.d3 .q-hdr { border-bottom: 1px solid var(--d3-divider); padding: 14px 16px 10px; }
+.d3 .q-hdr-left .panel-title { font-size: 16px; font-weight: 800; color: var(--d3-ink-strong); }
+.d3 .q-hdr-left .panel-sub { font-size: 12px; color: var(--d3-ink-3); }
+.d3 .q-count { background: var(--d3-primary); color: var(--d3-on-primary); font-weight: 800; }
+.d3 #q-search { min-height: var(--d3-ctl-h); border: 1px solid var(--d3-field-border); border-radius: var(--d3-radius-ctl); background: #FFFFFF; }
+.d3 .q-list { padding: 10px; }
+/* queue cards: white inset, token tile (gold = in progress, red = emergency, blue = tele), chips; lift on hover */
+.d3 .q-card { background: #FFFFFF; border: 1px solid var(--d3-page); border-radius: 12px; transition: transform .12s, box-shadow .12s, border-color .12s; }
+.d3 .q-card:hover { transform: translateY(-2px); border-color: var(--d3-primary); background: #FFFFFF; box-shadow: var(--d3-lift-shadow); }
+.d3 .q-card.active, .d3 .q-card.in-progress { border: 2px solid var(--d3-primary); background: #FFFFFF; }
+.d3 .q-token { width: 38px; height: 38px; border-radius: 10px; font-weight: 800; background: var(--d3-inset); color: var(--d3-ink-strong); }
+.d3 .q-token.gold { background: var(--d3-saffron); color: var(--d3-on-saffron); }
+.d3 .q-token.red { background: var(--d3-danger); color: #FFFFFF; }
+.d3 .q-token.tele, .d3 .q-token.blue { background: var(--d3-info-bg); color: var(--d3-info-ink); }
+@media (prefers-reduced-motion: reduce) { .d3 .q-card:hover { transform: none; } }
+.d3 .q-name { font-size: 14px; font-weight: 800; color: var(--d3-ink-strong); }
+.d3 .q-wait { font-size: 12px; color: var(--d3-ink-3); }
+.d3 .q-complaint { font-size: 12px; color: var(--d3-ink-2); }
+/* the badges as D3 chips (12 px, words in capitals -- never colour alone) */
+.d3 .q-card .badge { font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: var(--d3-radius-pill); letter-spacing: .03em; border: 0; }
+.d3 .q-card .badge-paid, .d3 .q-card .badge-fu, .d3 .q-card .badge-tri-routine { background: var(--d3-ok-bg); color: var(--d3-ok-ink); }
+.d3 .q-card .badge-pending, .d3 .q-card .badge-onreq, .d3 .q-card .badge-active, .d3 .q-card .badge-tri-urgent { background: var(--d3-amber-bg); color: var(--d3-amber-ink); }
+.d3 .q-card .badge-emerg, .d3 .q-card .badge-tri-emergency { background: var(--d3-danger-ink); color: #FFFFFF; }
+.d3 .q-card .badge-new, .d3 .q-card .badge-cat, .d3 .q-card .badge-tri-semi_urgent { background: var(--d3-info-bg); color: var(--d3-info-ink); }
+
+/* the queue's alert boxes (emergency to confirm, deposits waiting, reports ready ...): compact terracotta cards ABOVE the queue (board),
+   a title with the count badge on the right, one click opens the list; shown only when they have rows (the page hides an empty box) */
+.d3 .d3-dr-alert { margin: 0; padding: 0 !important; max-height: none !important; overflow: visible !important;
+  border: 1px solid var(--d3-terra-border) !important; border-left-width: 1px !important; border-bottom-width: 1px !important;
+  border-radius: 12px; background: var(--d3-terra-bg) !important; color: var(--d3-terra-ink); }
+.d3 .d3-dr-alert-hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px;
+  padding: 8px 12px; background: none; border: 0; border-radius: 12px; cursor: pointer; text-align: left; color: var(--d3-terra-ink); }
+.d3 .d3-dr-alert-hd:focus-visible { outline: 3px solid var(--d3-primary); outline-offset: 2px; }
+.d3 .d3-dr-alert-title { font-size: 13px; font-weight: 800; line-height: 1.25; }
+.d3 .d3-dr-alert-count { flex: 0 0 auto; min-width: 24px; height: 24px; padding: 0 7px; display: inline-grid; place-items: center;
+  border-radius: var(--d3-radius-pill); background: var(--d3-terra-ink); color: #FFFFFF; font-size: 12px; font-weight: 800; }
+.d3 .d3-dr-alert.d3-collapsed > :not(.d3-dr-alert-hd) { display: none; }
+.d3 .d3-dr-alert > [id$="-list"] { padding: 0 12px 10px; max-height: 220px; overflow: auto; color: var(--d3-ink); }
+/* urgent: the emergency admissions to confirm (24 h) -- red, with the words in the title */
+.d3 #er-confirm-box.d3-dr-alert { background: var(--d3-urgent-bg) !important; border-color: var(--d3-urgent-border) !important; }
+.d3 #er-confirm-box .d3-dr-alert-hd { color: var(--d3-urgent-ink); }
+.d3 #er-confirm-box .d3-dr-alert-count { background: var(--d3-danger-ink); }
+.d3 #aw-reassign-panel, .d3 #dep-waiver-report { border-radius: 12px; border: 1px solid var(--d3-card-border) !important; background: var(--d3-card) !important; }
+/* ✓ on a finished tab (OD6): the mark + aria-label "done", never colour alone */
+.d3 .d3-tab-done { margin-right: 6px; font-weight: 800; }
+/* Next patient ›: outline on the dark bar; after a Complete the welcome pane offers it */
+.d3 .btn-next-patient { min-height: 44px; padding: 0 16px; border-radius: var(--d3-radius-ctl); border: 2px solid rgba(255, 255, 255, .85);
+  background: transparent; color: #FFFFFF; font-weight: 700; cursor: pointer; }
+.d3 .btn-next-patient:hover:not(:disabled) { background: rgba(255, 255, 255, .12); }
+.d3 .btn-next-patient:disabled { opacity: .55; cursor: not-allowed; }
+.d3 .welcome-next { margin-top: 18px; }
+
+/* ── the consultation side ── */
+.d3 .c-panel { background: transparent; border: 0; }
+.d3 .c-active { gap: 12px; overflow-x: hidden; overflow-y: auto; }   /* a short screen (1366 x 768): header, tabs and form scroll together -- the area ends above the bar */
+.d3 .c-active > * { flex-shrink: 0; }
+.d3 .c-active > .tab-body { flex: 1 1 auto; min-height: 260px; }   /* the form never squashed to nothing */
+/* the patient header: a card */
+.d3 .pt-hdr { background: var(--d3-card); border: 1px solid var(--d3-card-border); border-radius: var(--d3-radius-card); box-shadow: var(--d3-card-shadow); padding: 14px 18px; }
+.d3 .pt-name { font-size: 22px; font-weight: 800; color: var(--d3-ink-strong); letter-spacing: -0.01em; }
+/* the known-allergy line: a red banner; the screening findings: a blue banner (text + icon, never colour alone) */
+.d3 #allergy-banner { margin: 0; border: 1px solid var(--d3-urgent-border) !important; border-radius: 12px; background: var(--d3-urgent-bg) !important; padding: 10px 14px !important; }
+.d3 #allergy-banner strong, .d3 #allergy-banner span { color: var(--d3-urgent-ink) !important; }
+.d3 .scr-findings { border: 1px solid var(--d3-info-bg); border-radius: 12px; background: var(--d3-info-bg); color: var(--d3-info-ink); padding: 10px 14px; }
+
+/* OD19 (owner, 8 Dec 2026): ONE header row; "▾ More" opens the rest (phone, ABHA, Prakriti, last visit / diagnosis) -- the rules are in the
+   OD19 block at the end of this file. (Was, 7 Dec: the line under the name always shown; the banners in a row of their own.) */
+.d3 .pt-meta { font-size: 13px; color: var(--d3-ink-2); }
+.d3 .d3-vh-btn { margin-left: 8px; }
+.d3 .vh-rail.d3-vh-closed { display: none; }
+
+/* tabs: separate buttons in visit order (owner OD6 ✓ comes from the page), gated tabs dashed and only when they apply */
+.d3 .tabs { display: flex; flex-wrap: wrap; gap: var(--d3-gap); padding: 0; border: 0; background: transparent; overflow: visible; }
+.d3 .tabs .tab {
+  min-height: var(--d3-ctl-h); padding: 0 16px; margin: 0;
+  border: 1px solid var(--d3-tab-border); border-radius: var(--d3-radius-ctl); background: var(--d3-card);
+  color: var(--d3-ink); font-size: 14px; font-weight: 700;
+}
+.d3 .tabs .tab:hover { border-color: var(--d3-primary); color: var(--d3-ink-strong); }
+.d3 .tabs .tab.active { background: var(--d3-primary); border-color: var(--d3-primary); color: var(--d3-on-primary); }
+.d3 .tabs .tab.gated, .d3 .tabs .tab[data-tab="proforma"], .d3 .tabs .tab[data-tab="abdm"] { border-style: dashed; }   /* gated: only when they apply */
+.d3 .tabs .tab[data-tab="hist"]     { order: 1; }
+.d3 .tabs .tab[data-tab="exam"]     { order: 2; }
+.d3 .tabs .tab[data-tab="assess"]   { order: 3; }
+.d3 .tabs .tab[data-tab="diag"]     { order: 4; }
+.d3 .tabs .tab[data-tab="proc"]     { order: 5; }
+.d3 .tabs .tab[data-tab="rx"]       { order: 6; }
+.d3 .tabs .tab[data-tab="advice"]   { order: 7; }
+.d3 .tabs .tab[data-tab="disp"]     { order: 8; }
+.d3 .tabs .tab[data-tab="pk"]       { order: 10; }
+.d3 .tabs .tab[data-tab="adm"]      { order: 11; }
+.d3 .tabs .tab[data-tab="proforma"] { order: 12; }
+.d3 .tabs .tab[data-tab="visha"]    { order: 13; }
+.d3 .tabs .tab[data-tab="abdm"]     { order: 14; }
+
+/* each section of a tab = an ivory card with its heading */
+.d3 .tab-body { padding: 0 0 16px; background: transparent; scroll-padding-bottom: 16px; }
+.d3 .c-panel { padding-bottom: calc(var(--d3-bar-h, 76px) + 16px); }   /* the bar (fixed, bottom 16 px) sits in this room: it never covers a field */
+.d3 .tab-body .section { background: var(--d3-card); border: 1px solid var(--d3-card-border); border-radius: var(--d3-radius-card); box-shadow: var(--d3-card-shadow); padding: 16px 18px; margin-bottom: 12px; }
+.d3 .tab-body .section-title { font-size: 16px; font-weight: 800; color: var(--d3-ink-strong); border-bottom: 1px solid var(--d3-divider); padding-bottom: 10px; margin-bottom: 12px; }
+/* fields: label above (12 / 700), white box, the #7A8C7D border, 44 px */
+.d3 .field label { font-size: 12px; font-weight: 700; color: var(--d3-ink-2); text-transform: none; letter-spacing: 0; }
+.d3 .field input:not([type=radio]):not([type=checkbox]):not([type=range]), .d3 .field select {
+  height: var(--d3-ctl-h); background: #FFFFFF; border: 1px solid var(--d3-field-border); border-radius: var(--d3-radius-ctl); color: var(--d3-ink-strong);
+}
+.d3 .field textarea { background: #FFFFFF; border: 1px solid var(--d3-field-border); border-radius: var(--d3-radius-ctl); color: var(--d3-ink-strong); }
+.d3 .field input:focus, .d3 .field select:focus, .d3 .field textarea:focus { outline: 3px solid var(--d3-focus); outline-offset: 1px; border-color: var(--d3-primary); }
+
+/* ── the action bar: dark green, rounded, at the bottom of the consultation side ── */
+.d3 .action-bar {
+  left: calc(var(--ax-rail-w, 0px) + 352px); right: 16px; bottom: 16px;
+  border: 0; border-radius: var(--d3-radius-card); background: var(--d3-header); padding: 10px 14px; gap: var(--d3-gap); align-items: center;
+}
+/* a panel above the bar (final-mode banner, reminders, confirmations) sits on the bar's REAL height (--d3-bar-h, measured by doctor.js): the
+   bar grows a reason line, and a fixed 86 px let the final-mode banner cover Complete (found by check-358, 7 Dec 2026) */
+.d3 .action-bar-panel { left: calc(var(--ax-rail-w, 0px) + 352px); right: 16px; bottom: calc(16px + var(--d3-bar-h, 70px) + 8px); border-radius: 12px; }
+.d3 .page.q-collapsed ~ * .action-bar { left: calc(var(--ax-rail-w, 0px) + 16px); }
+.d3 .btn-complete { flex: 0 0 auto; padding: 0 20px; white-space: nowrap; background: var(--d3-go); color: var(--d3-on-go); font-weight: 800; font-size: 15px; border-radius: var(--d3-radius-ctl); min-height: var(--d3-ctl-h); }
+.d3 .btn-complete:hover:not(:disabled) { background: var(--d3-go); filter: brightness(.95); }
+/* why Complete is not possible yet: its own line under the buttons (only while it applies), never squeezing them */
+.d3 .action-bar { flex-wrap: wrap; }
+.d3 .action-bar .complete-why { order: 99; flex: 1 0 100%; max-width: none; font-size: 12px; line-height: 1.35; }
+.d3 .action-bar .complete-why:empty { display: none; }
+.d3 .action-bar .d3-why-row { order: 99; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 2px 18px; }
+.d3 .action-bar .d3-why-row .complete-why { order: 0; flex: 0 1 auto; }
+.d3 .action-bar .d3-why-row:not(:has(> :not([hidden]))) { display: none; }
+.d3 .action-bar .btn-complete { max-width: 200px; white-space: normal; line-height: 1.2; }   /* the bar stays one row */
+.d3 .action-bar .btn-print-rx, .d3 .action-bar .btn-swasthya-card, .d3 .action-bar #btn-close { flex: 0 0 auto; }
+.d3 .action-bar .complete-why, .d3 .action-bar .complete-why .link-btn { color: var(--d3-header-sub); }
+.d3 .action-bar .btn-print-rx, .d3 .action-bar .btn-swasthya-card {
+  min-height: var(--d3-ctl-h); height: auto; background: transparent; color: #FFFFFF; border: 1.5px solid var(--d3-header-btn-border); border-radius: var(--d3-radius-ctl); font-weight: 700;
+}
+.d3 .action-bar .btn-print-rx:hover { background: var(--d3-menu-hover); }
+.d3 .action-bar #btn-close.btn-close-consult { background: var(--d3-danger); color: #FFFFFF; border: 0; border-radius: var(--d3-radius-ctl); min-height: var(--d3-ctl-h); font-weight: 800; }
+.d3 .action-bar :focus-visible { outline-color: var(--d3-focus-dark); }
+
+@media (max-width: 1023px) {   /* OD17 (8 Dec 2026): one column below 1024 px (was 900) */
+  .d3 .page { padding: 0; gap: 0; }
+  .d3 .action-bar, .d3 .action-bar-panel { left: 0; right: 0; bottom: 0; border-radius: 0; }
+  .d3 .action-bar-panel { bottom: var(--d3-bar-h, 70px); }   /* above the bar, never over it */
+}
+
+/* the bar stays ONE row of buttons on a 1366 px screen (+ the reason line when Complete is greyed): compact secondary buttons, 8 px gaps,
+   long labels wrap inside their button (board: "Next patient ›", "Med cert" on two lines) */
+.d3 .action-bar { column-gap: 8px; }
+.d3 .action-bar .btn-print-rx, .d3 .action-bar .btn-swasthya-card, .d3 .action-bar .btn-next-patient { padding: 4px 12px; white-space: normal; line-height: 1.15; max-width: 96px; }
+.d3 .action-bar .btn-next-patient { margin-right: auto; }   /* Complete + Next patient on the left, the rest on the right (board) */
+.d3 .action-bar #btn-close.btn-close-consult { padding: 0 16px; width: auto; height: auto; min-width: 96px; white-space: nowrap; font-size: 15px; line-height: 1.2; }
+
+/* ── My admitted patients / IPD ward round (spec §2.4, DoctorIPD board) ── */
+.d3 .ipd-card { border-color: var(--d3-page); }
+.d3 .q-token.ipd-token { background: var(--d3-info-bg); color: var(--d3-info-ink); font-size: 12px; }
+.d3 .ipd-card .q-meta, .d3 .ipd-card .q-complaint { display: none; }   /* the one line below carries ward · day · diagnosis */
+.d3 .d3-ipd-line { font-size: 12px; color: var(--d3-ink-2); margin-top: 2px; }
+.d3 .ipd-card .q-wait.ipd-day { display: none; }
+.d3 .ipd-flag { font-size: 12px; font-weight: 800; letter-spacing: .03em; border: 0; border-radius: var(--d3-radius-pill); padding: 2px 8px; text-transform: uppercase; }
+.d3 .ipd-flag.crit { background: var(--d3-urgent-bg); color: var(--d3-urgent-ink); }
+.d3 .ipd-flag.abn, .d3 .ipd-flag.pk, .d3 .ipd-flag.due { background: var(--d3-amber-bg); color: var(--d3-amber-ink); }
+.d3 .ipd-flag.dis { background: var(--d3-ok-bg); color: var(--d3-ok-ink); }
+.d3 .ipd-foot { font-size: 12px; color: var(--d3-ink-3); }
+.d3 .c-ipd { background: transparent; gap: 12px; }
+.d3 .ipdws-hdr { background: var(--d3-card); border: 1px solid var(--d3-card-border); border-radius: var(--d3-radius-card); box-shadow: var(--d3-card-shadow); padding: 16px 18px; }
+.d3 .ipdws-name { font-size: 20px; font-weight: 800; color: var(--d3-ink-strong); }
+.d3 .ipdws-meta { font-size: 13px; color: var(--d3-ink-2); }
+.d3 .ipdws-actions { flex-wrap: wrap; justify-content: flex-end; }
+.d3 .ipdws-next { min-height: 44px; padding: 0 14px; border-radius: var(--d3-radius-ctl); border: 2px solid var(--d3-primary); background: var(--d3-card); color: var(--d3-primary); font-weight: 700; cursor: pointer; }
+.d3 .ipdws-next:hover { background: var(--d3-ok-bg); }
+.d3 .ipdws-close { width: auto; padding: 0 14px; background: var(--d3-danger); color: #FFFFFF; border: 0; font-weight: 800; }
+.d3 .ipdws-close:hover, .d3 .ipdws-close:focus-visible { background: var(--d3-danger-ink); }
+.d3 .ipdws-save { min-height: 44px; border-radius: var(--d3-radius-ctl); background: var(--d3-go); color: var(--d3-on-go); border: 0; font-weight: 800; }
+
+/* ── My stats (spec §2.5, the cut-down board): over the working area; the patient stays underneath ── */
+.d3 .c-panel.d3-stats-open > :not(#c-stats) { display: none !important; }
+.d3 .d3-stats { display: flex; flex-direction: column; gap: 16px; overflow-y: auto; height: 100%; padding-bottom: 16px; }
+.d3 .d3-stats[hidden] { display: none; }
+.d3 .d3-stats-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 14px; }
+.d3 .d3-stats-head .d3-h2 { margin: 0; font-size: 22px; font-weight: 800; color: var(--d3-ink-strong); }
+.d3 .d3-stats-sub { font-size: 13px; color: var(--d3-ink-2); }
+.d3 #c-stats-back { margin-left: auto; }
+.d3 .d3-stats-card { padding: 0; }
+.d3 .d3-stats-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--d3-divider); }
+.d3 .d3-stats-card-head h3 { margin: 0; font-size: 16px; font-weight: 800; color: var(--d3-ink-strong); }
+.d3 .d3-stats-card-head span { font-size: 12px; color: var(--d3-ink-3); }
+.d3 .d3-stats-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; padding: 16px; }
+.d3 .d3-stats-pending { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px; }
+.d3 .d3-pending-chip { min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--d3-terra-border); background: var(--d3-terra-bg); color: var(--d3-terra-ink); font-weight: 800; cursor: pointer; }
+.d3 .d3-pending-chip:hover { border-color: var(--d3-terra-ink); }
+.d3 .d3-stats-note { margin: 0; font-size: 12px; color: var(--d3-ink-3); }
+.d3 .c-panel.d3-stats-open { padding-bottom: 16px; }   /* no action bar behind My stats */
+
+/* owner review of d3_doctor_v3 (7 Dec): every action-bar button on ONE line at 1366 and 1440 px -- no label wraps; the labels keep their words
+   (older checks read them): 14 px Complete, 13 px secondary buttons, tighter padding, the queue column 288 px below 1500 px */
+.d3 .action-bar > button, .d3 .action-bar > a { white-space: nowrap !important; max-width: none !important; }
+.d3 .action-bar .btn-complete { font-size: 14px; padding: 0 14px; }
+.d3 .action-bar .btn-print-rx, .d3 .action-bar .btn-swasthya-card, .d3 .action-bar .btn-next-patient, .d3 .action-bar .btn-escalate-emg { font-size: 13px; padding: 0 10px; }
+.d3 .action-bar #btn-close.btn-close-consult { min-width: 0; padding: 0 12px; font-size: 14px; }
+@media (max-width: 1500px) {
+  .d3 .page { grid-template-columns: 288px minmax(0, 1fr); }
+  .d3 .q-collapse-toggle { left: 304px; }
+  .d3 .action-bar, .d3 .action-bar-panel { left: calc(var(--ax-rail-w, 0px) + 320px); }
+}
+@media (max-width: 1500px) { .d3 .action-bar .d3-bi { display: none; } }   /* the words stay; the icon goes where room is short */
+
+/* owner review of d3_doctor_v3 (7 Dec): a WAITING token is a grey tile (in progress gold, emergency red, tele blue) */
+.d3 .q-token { background: var(--d3-wait-bg); }
+/* ... and no magenta control on the doctor page: D3 green primary / outline. (The purple MHA headings and the pediatric reference panels are
+   the semantic "special flag" tag colour, not controls -- they stay.) */
+.d3 .ipd-scope { gap: 8px; }
+.d3 .ipd-scope-btn { min-height: 44px; border: 2px solid var(--d3-primary); background: var(--d3-card); color: var(--d3-primary); font-family: inherit; font-size: 13px; font-weight: 700; }
+.d3 .ipd-scope-btn.active { background: var(--d3-primary); border-color: var(--d3-primary); color: var(--d3-on-primary); }
+.d3 .ipd-scope-btn:disabled { opacity: .55; }
+.d3 .ipd-open { min-height: 44px; padding: 0 14px; background: var(--d3-card); color: var(--d3-primary); border: 2px solid var(--d3-primary); border-radius: var(--d3-radius-ctl); font-size: 13px; font-weight: 700; }
+.d3 .ipd-open:hover { background: var(--d3-ok-bg); }
+.d3 .ipd-badge { background: var(--d3-info-bg); color: var(--d3-info-ink); }
+.d3 .ipd-day { color: var(--d3-ink-2); }
+.d3 #order-img-btn, .d3 [data-onclick="openMhaFlag"], .d3 [data-onclick="openMhaConsent"], .d3 [data-onclick="saveMhaConsent"][data-onclick-a0="@true"] {
+  background: var(--d3-card) !important; color: var(--d3-primary) !important; border: 2px solid var(--d3-primary) !important; border-radius: var(--d3-radius-ctl) !important; font-weight: 700 !important; }
+.d3 [data-onclick="saveMhaFlag"], .d3 [data-onclick="submitImgOrder"], .d3 [data-onclick="saveMhaConsent"][data-onclick-a0="@false"] {
+  background: var(--d3-primary) !important; color: var(--d3-on-primary) !important; border: 0 !important; border-radius: var(--d3-radius-ctl) !important; font-weight: 700 !important; }
+/* the narrow layout's queue-tab row: the IPD tab's active look in green like the others (the page writes it inline) */
+.d3 #q-tab-ipd[style*="252, 231, 243"] { background: var(--d3-ok-bg) !important; color: var(--d3-primary) !important; border-bottom-color: var(--d3-primary) !important; }
+
+/* ── OD18 (owner, 8 Dec 2026): the MOBILE WARD ROUND (<= 860 px, the page's own phone layout) ─────────────────────────────────────────
+   the list scrolls with the whole page (no fixed box, no inner scroll), the header stays on top; a patient opens as ONE full-screen view
+   (wardRounds.js adds .mobile-full): "← Back to list", the patient, RUNNING TREATMENT first, then today's round note (S / O / A / P) and
+   the orders; a fixed bottom bar Save round · Next patient › · Back that never covers a field (the view keeps room under it + scroll-padding) */
+.d3 .ipdws-phone-back, .d3 .ipdws-phonebar, .d3 .ipdws-running { display: none; }
+@media (max-width: 860px) {
+  .d3 .d3-shell { position: sticky; top: 0; z-index: 150; }
+  .d3 .page { position: static; height: auto; overflow: visible; margin-top: 0; }
+  .d3 .q-panel, .d3 .q-panel-inner { height: auto !important; overflow: visible; }
+  .d3 .q-list { overflow: visible; height: auto; max-height: none; }
+  .d3 .c-ipd.mobile-full {
+    position: fixed; top: var(--d3-header-h); left: 0; right: 0; bottom: 0; z-index: 140;
+    display: block !important; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+    padding: 8px 10px calc(var(--d3-pb-h, 68px) + 16px); background: var(--d3-page);
+    scroll-padding-bottom: calc(var(--d3-pb-h, 68px) + 12px); scroll-padding-top: 8px;
+  }
+  .d3 .c-ipd.mobile-full .ipdws-phone-back { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; margin: 0 0 8px; padding: 0 14px;
+    border: 0; border-radius: var(--d3-radius-ctl); background: var(--d3-header); color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+  .d3 .c-ipd.mobile-full .ipdws-hdr { flex-direction: column; align-items: stretch; padding: 12px 14px; }
+  .d3 .c-ipd.mobile-full .ipdws-next, .d3 .c-ipd.mobile-full .ipdws-close { display: none; }   /* in the bottom bar */
+  .d3 .c-ipd.mobile-full .ipdws-actions { justify-content: flex-start; }
+  .d3 .c-ipd.mobile-full .ipd-open { min-height: 44px; display: inline-flex; align-items: center; }
+  .d3 .c-ipd.mobile-full .c-work, .d3 .c-ipd.mobile-full .c-main, .d3 .c-ipd.mobile-full .tab-body {
+    display: flex; flex-direction: column; height: auto; min-height: 0; overflow: visible; padding-bottom: 0; }
+  .d3 .c-ipd.mobile-full .c-main { order: 1; }
+  .d3 .c-ipd.mobile-full .vh-rail { order: 2; width: auto; border: 0; }   /* the earlier rounds AFTER today's note */
+  .d3 .c-ipd.mobile-full .vh-list { flex-direction: column; overflow: visible; padding: 0; }
+  .d3 .c-ipd.mobile-full .vh-item { min-width: 0; max-width: none; }
+  .d3 .c-ipd.mobile-full .section { padding: 12px; }
+  .d3 .c-ipd.mobile-full .ipdws-running { display: block; order: -1; margin-bottom: 10px; padding: 12px 14px; background: var(--d3-card);
+    border: 1px solid var(--d3-card-border); border-left: 4px solid var(--d3-primary); border-radius: var(--d3-radius-card); }
+  .d3 .ipdws-running-h { margin: 0 0 6px; font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--d3-primary); }
+  .d3 .ipdws-running-sub { margin: 8px 0 4px; font-size: 12px; font-weight: 800; color: var(--d3-ink-2); }
+  .d3 .ipdws-running-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .d3 .ipdws-running-item { padding: 8px 10px; background: var(--d3-inset); border: 1px solid var(--d3-divider); border-radius: 10px; }
+  .d3 .ipdws-running-name { font-weight: 800; color: var(--d3-ink-strong); overflow-wrap: anywhere; }
+  .d3 .ipdws-running-meta { font-size: 13px; color: var(--d3-ink-2); overflow-wrap: anywhere; }
+  /* every control a 44 px tap target; nothing wider than the screen */
+  .d3 .c-ipd.mobile-full :is(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), select, textarea) { min-height: 44px; max-width: 100%; font-size: 16px; }
+  .d3 .c-ipd.mobile-full :is(button, a.ordm-btn, .ordm-btn, .ordt-tab, .prog-clear, .vh-btn) { min-height: 44px; }
+  .d3 .c-ipd.mobile-full input[type="range"] { min-height: 44px; }
+  .d3 .c-ipd.mobile-full .ipdws-grid { grid-template-columns: 1fr; }
+  .d3 .c-ipd.mobile-full .ipdws-row { flex-wrap: wrap; }
+  .d3 .c-ipd.mobile-full .ordm-row > .rx-col { flex: 1 1 100%; min-width: 0; }
+  .d3 .c-ipd.mobile-full .ordm-active-row { flex-wrap: wrap; }
+  .d3 .c-ipd.mobile-full .prog-row { flex-wrap: wrap; }
+  .d3 .c-ipd.mobile-full * { min-width: 0; }
+  .d3 .c-ipd.mobile-full .ipdws-save { width: 100%; }
+  /* the bottom bar */
+  .d3 .c-ipd.mobile-full .ipdws-phonebar { display: flex; gap: 8px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 145;
+    padding: 10px; background: var(--d3-header); border-top: 3px solid var(--d3-header-stripe); }
+  .d3 .ipdws-phonebar button { flex: 1 1 0; min-height: 48px; padding: 0 8px; border-radius: var(--d3-radius-ctl); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+  .d3 .ipdws-pb-save { background: var(--d3-go); color: var(--d3-on-go); border: 0; }
+  .d3 .ipdws-pb-next { background: var(--d3-card); color: var(--d3-primary); border: 2px solid var(--d3-card); }
+  .d3 .ipdws-pb-back { background: transparent; color: #FFFFFF; border: 2px solid var(--d3-header-btn-border); }
+}
+
+/* ── OD19 (owner, 8 Dec 2026): vertical space on the consultation -- ONE header row, ONE tab row, ONE action-bar line; the form gets
+   >= 65 % of a 1366 x 768 window (both menus pulled in, the NCISM strip collapsed). Every element, id and handler kept: doctor.js
+   _d3DrOneRowHeader / _d3DrTabsRow / the ⓘ beside Complete move and wrap the same elements. ── */
+/* the page: the NCISM strip right under the header, edge to edge; small gaps */
+.d3 .page { padding: 0 12px; row-gap: 3px; }
+.d3 #ncism-opd-banner.d3-dr-band { margin: 0 -12px; }
+.d3 .c-panel { padding-bottom: 0; position: relative; }
+.d3 .c-active { gap: 4px; overflow: hidden; padding-top: 3px; padding-bottom: var(--d3-bar-h, 56px); }
+.d3 .c-active > .tab-body { min-height: 0; overflow-y: auto; }
+.d3 .c-work { min-height: 0; flex: 1 1 auto; }
+/* the patient header: ONE row */
+.d3 .pt-hdr.d3-one-row { padding: 4px 12px; border-radius: 12px; }
+.d3 .pt-hdr.d3-one-row .pt-hdr-row1 { flex-wrap: nowrap; gap: 10px; margin: 0; min-height: 38px; color: var(--d3-ink-strong); }
+.d3 .pt-hdr.d3-one-row .pt-name-block, .d3 .pt-hdr.d3-one-row .pt-name-line { display: contents; }
+.d3 .pt-hdr.d3-one-row .pt-token { min-width: 38px; height: 38px; font-size: 18px; border-radius: 10px; }
+.d3 .pt-hdr.d3-one-row .pt-name { font-size: 18px; white-space: nowrap; flex: 0 0 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.d3 .pt-hdr.d3-one-row .pt-age-gender { font-size: 13px; color: var(--d3-ink-2); white-space: nowrap; flex: 0 0 auto; }
+.d3 .pt-hdr.d3-one-row .pt-visit-badge { flex: 0 0 auto; white-space: nowrap; font-size: 11px; }
+.d3 .pt-hdr.d3-one-row .pt-abha-line { display: none; }   /* ABHA: under "▾ More" (owner OD19) */
+.d3 .pt-hdr.d3-one-row .d3-pt-uhid { flex: 0 0 auto; white-space: nowrap; font-size: 13px; color: var(--d3-ink-2); }
+.d3 .pt-hdr.d3-one-row .d3-pt-uhid span { color: var(--d3-ink-strong); font-weight: 700; }
+.d3 .pt-hdr.d3-one-row .pt-complaint { flex: 1 1 0; min-width: 40px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--d3-ink); }
+.d3 .pt-hdr.d3-one-row .pt-complaint::before { content: '·'; margin-right: 8px; color: var(--d3-ink-3); }
+.d3 .pt-hdr.d3-one-row .pt-detail-toggle, .d3 .pt-hdr.d3-one-row .d3-vh-btn { flex: 0 0 auto; min-height: 36px; margin: 0; font-size: 12px; color: var(--d3-ink-strong); }
+/* the alert chips in the same row (text + icon, never colour alone) */
+.d3 .d3-pt-chips { display: flex; flex-wrap: nowrap; gap: 6px; flex: 0 0 auto; align-items: center; }
+/* room is shared: the complaint gives way first (the whole of it on hover), then the chips; the allergy chip keeps its words longest */
+.d3 .d3-pt-chips > .d3-chip { flex: 0 0 auto; }
+.d3 .pt-hdr.d3-one-row .pt-hdr-row1 { overflow: hidden; padding: 2px; margin: -2px; }   /* never wider than the card (the focus ring keeps 2 px) */
+.d3 .d3-chips-compact .d3-pt-chips > .d3-chip:not(#allergy-banner) { padding: 0 8px; gap: 2px; }
+.d3 .d3-chips-compact .d3-pt-chips > .d3-chip:not(#allergy-banner) .d3-chip-txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.d3 .d3-pt-chips > #allergy-banner.d3-chip { flex-shrink: 0; min-width: 0; }
+.d3 .d3-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; max-width: 300px; padding: 0 10px; margin: 0;
+  border-radius: var(--d3-radius-pill); font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; flex: 0 1 auto; min-width: 0; }
+.d3 .d3-chip[hidden] { display: none; }
+.d3 .d3-chip .d3-chip-txt { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.d3 .d3-chip-caret { font-size: 11px; }
+.d3 .d3-chip[aria-expanded="true"] .d3-chip-caret { transform: rotate(180deg); }
+.d3 .d3-chip-red { background: var(--d3-urgent-bg); color: var(--d3-urgent-ink); border: 1px solid var(--d3-urgent-border); }
+.d3 .d3-chip-blue { background: var(--d3-info-bg); color: var(--d3-info-ink); border: 1px solid var(--d3-info-ink); }
+.d3 .d3-chip-gold { background: var(--d3-amber-bg); color: var(--d3-amber-ink); border: 1px solid var(--d3-amber-ink); }
+.d3 .d3-chip:focus-visible { outline: 3px solid var(--d3-focus); outline-offset: 2px; }
+/* the allergy banner IS the red chip: "⚠ <allergen> (severity)"; "KNOWN ALLERGIES:" and "Manage →" stay for screen readers; click = Manage */
+.d3 #allergy-banner.d3-chip { padding: 0 10px !important; border: 1px solid var(--d3-urgent-border) !important; border-radius: var(--d3-radius-pill) !important;
+  background: var(--d3-urgent-bg) !important; flex-wrap: nowrap !important; gap: 6px !important; font-size: 13px !important; }
+.d3 #allergy-banner.d3-chip > span:first-child { font-size: 14px !important; }
+.d3 #allergy-banner.d3-chip > strong, .d3 #allergy-banner.d3-chip > span:last-child {
+  position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; margin: 0 !important; }
+.d3 #allergy-banner.d3-chip #allergy-banner-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-weight: 700; }
+.d3 .d3-pt-chips .pt-abdm-link { margin: 0; white-space: nowrap; font-size: 12px; }
+/* the full banners + "▾ More" open UNDER the row, one at a time (the page's own show / hide still decides whether they exist) */
+.d3 .d3-pt-pops > .d3-pt-pop:not(.d3-pop-open) { display: none !important; }
+.d3 .d3-pt-pops > .d3-pt-pop.d3-pop-open { margin: 6px 0 2px; border-radius: 10px; }
+.d3 #ref-banner.d3-pop-open, .d3 #anc-risk-banner.d3-pop-open { display: flex !important; padding: 8px 12px; border: 1px solid var(--d3-card-border); }
+.d3 #ref-banner.d3-pop-open .ref-banner-accept { min-height: 36px; }
+.d3 .pt-hdr.d3-one-row .pt-hdr-detail { max-height: 0; opacity: 0; overflow: hidden; margin: 0; }
+.d3 .pt-hdr.d3-one-row .pt-hdr-detail.open { max-height: 160px; opacity: 1; margin-top: 6px; }
+.d3 .pt-hdr.d3-one-row .pt-hdr-row2, .d3 .pt-hdr.d3-one-row .pt-hdr-row3 { border-top: 0; padding-top: 0; margin-top: 2px; gap: 6px 14px; font-size: 13px; color: var(--d3-ink-2); }
+/* the tabs: ONE row, 40 px, the ‹ › arrows only when they do not fit (the row scrolls; every tab stays reachable) */
+.d3 .d3-tabs-wrap { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 0 0 auto; }
+.d3 .d3-tabs-wrap .tabs { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; gap: 6px; scrollbar-width: none; scroll-padding: 0 4px; }
+.d3 .d3-tabs-wrap .tabs::-webkit-scrollbar { display: none; }
+.d3 .d3-tabs-wrap .tabs .tab { min-height: 40px; height: 40px; padding: 0 12px; font-size: 13px; flex: 0 0 auto; white-space: nowrap; }
+.d3 .d3-tabs-wrap .tabs .tab:focus-visible { outline: 3px solid var(--d3-focus); outline-offset: -3px; }
+.d3 .d3-tabs-arrow { flex: 0 0 auto; width: 32px; height: 40px; border: 1px solid var(--d3-tab-border); border-radius: var(--d3-radius-ctl); background: var(--d3-card);
+  color: var(--d3-ink-strong); font-size: 20px; font-weight: 800; line-height: 1; cursor: pointer; }
+.d3 .d3-tabs-arrow[hidden] { display: none; }
+.d3 .d3-tabs-arrow:disabled { opacity: .4; cursor: default; }
+.d3 .d3-tabs-arrow:focus-visible { outline: 3px solid var(--d3-focus); outline-offset: 1px; }
+/* the action bar: ONE line (~56 px), across the whole consultation side, at the bottom of the window */
+@media (min-width: 1024px) {
+  .d3 .action-bar { position: absolute; left: 0 !important; right: 0 !important; bottom: 0; padding: 6px 12px; flex-wrap: nowrap; border-radius: 12px 12px 0 0; }
+  .d3 .action-bar-panel { position: absolute; left: 0 !important; right: 0 !important; bottom: calc(var(--d3-bar-h, 56px) + 6px); }
+  body.d3.vh-split .action-bar, body.d3.vh-split .action-bar-panel { right: 0 !important; }
+}
+.d3 .action-bar .btn-complete, .d3 .action-bar > button, .d3 .action-bar > a, .d3 .action-bar #btn-close.btn-close-consult { min-height: 44px; height: 44px; }
+.d3 .d3-complete-wrap { position: relative; display: inline-flex; flex: 0 0 auto; }
+.d3 .d3-complete-catch { display: none; position: absolute; inset: 0; background: transparent; border: 0; padding: 0; cursor: help; }
+.d3 .d3-complete-wrap:has(#btn-complete:disabled) .d3-complete-catch { display: block; }
+.d3 .d3-complete-info { flex: 0 0 auto; width: 36px; min-height: 36px; height: 36px; padding: 0; margin-left: -4px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .85);
+  background: transparent; color: #FFFFFF; font-size: 18px; font-weight: 800; line-height: 1; cursor: pointer; }
+.d3 .action-bar > .d3-complete-info { min-height: 36px; height: 36px; }
+.d3 .d3-complete-info[hidden] { display: none; }
+.d3 .d3-complete-info:hover, .d3 .d3-complete-info[aria-expanded="true"] { background: rgba(255, 255, 255, .16); }
+.d3 .action-bar .d3-why-row, .d3 .action-bar .d3-why-row:not(:has(> :not([hidden]))) { display: none; }
+.d3 .action-bar.d3-why-open .d3-why-row:has(> :not([hidden])) { display: flex; flex-direction: column; gap: 6px; position: absolute; left: 12px; bottom: calc(100% + 6px);
+  max-width: min(560px, calc(100% - 24px)); padding: 10px 14px; background: var(--d3-header); border-radius: 12px; box-shadow: var(--d3-lift-shadow); z-index: 2; }
+.d3 .action-bar.d3-why-open .d3-why-row .complete-why { order: 0; flex: 0 0 auto; font-size: 13px; color: #FFFFFF; }
+.d3 .action-bar.d3-why-open .d3-why-row .complete-why .link-btn { color: #FFFFFF; min-height: 32px; }
+@media (max-width: 1023px) {   /* a narrow window: the row may wrap; the bar stays the page's fixed bar */
+  .d3 .pt-hdr.d3-one-row .pt-hdr-row1 { flex-wrap: wrap; }
+  .d3 .d3-pt-chips { flex-wrap: wrap; }
+  .d3 .action-bar { flex-wrap: wrap; }
+}
+.d3 .d3-complete-wrap .btn-complete { white-space: nowrap !important; max-width: none !important; }
+.d3 .action-bar.d3-why-open .d3-why-row .complete-why { align-self: flex-start; text-align: left; max-width: none; }
+/* OD19 decision 2 (owner, 8 Dec 2026): 40 px tabs for a mouse / fine pointer; on a touch screen the tabs and the ‹ › arrows are 44 px */
+@media (pointer: coarse) {
+  .d3 .d3-tabs-wrap .tabs .tab { min-height: 44px; height: 44px; }
+  .d3 .d3-tabs-arrow { width: 44px; height: 44px; }
+}
+
+/* ── OD19 visual match (owner browser check, 8 Dec 2026): the consultation's fields on the D3 field tokens (as .d3-field, css/d3.css 1.5):
+   white box, the #7A8C7D border, 44 px, value text #0F172A 14 px / 600, placeholder #5B6475; labels #475569 -- and the pain score / progress
+   sliders clearly visible: a drawn track (#7A8C7D, 3.2:1 on the card), a green thumb (white with a border while "Not recorded"), the 0–10
+   numbers and the end words in #475569 (were #8A9E90 at 55 % opacity) ── */
+.d3 .c-panel .field input:not([type=radio]):not([type=checkbox]):not([type=range]), .d3 .c-panel .field select, .d3 .c-panel .field textarea {
+  background: var(--d3-inset); border: 1px solid var(--d3-field-border); color: var(--d3-ink); font-size: 14px; font-weight: 600; min-height: var(--d3-ctl-h); }
+.d3 .c-panel .field input::placeholder, .d3 .c-panel .field textarea::placeholder { color: var(--d3-ink-3); font-weight: 500; opacity: 1; }
+.d3 .c-panel .field label { color: var(--d3-ink-2); }
+.d3 .c-panel input[type=range] { -webkit-appearance: none; appearance: none; height: 44px; min-height: 44px; padding: 0; margin: 0; background: transparent !important;
+  border: 0 !important; box-shadow: none; opacity: 1 !important; cursor: pointer; }
+.d3 .c-panel input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: var(--d3-field-border); }
+.d3 .c-panel input[type=range]::-moz-range-track { height: 8px; border-radius: 4px; background: var(--d3-field-border); }
+.d3 .c-panel input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; margin-top: -8px; border-radius: 50%;
+  background: var(--d3-primary); border: 3px solid #FFFFFF; box-shadow: 0 0 0 1px var(--d3-primary); }
+.d3 .c-panel input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--d3-primary); border: 3px solid #FFFFFF; box-shadow: 0 0 0 1px var(--d3-primary); }
+.d3 .c-panel input[type=range].unset::-webkit-slider-thumb { background: #FFFFFF; border: 3px solid var(--d3-field-border); box-shadow: none; }
+.d3 .c-panel input[type=range].unset::-moz-range-thumb { background: #FFFFFF; border: 3px solid var(--d3-field-border); box-shadow: none; }
+.d3 .c-panel input[type=range]:focus-visible { outline: 3px solid var(--d3-focus); outline-offset: 2px; }
+.d3 #tab-hist .field:has(#h-pain-score) span:not(#pain-score-display), .d3 .prog-ticks span { color: var(--d3-ink-2) !important; font-size: 12px !important; }
+.d3 #tab-hist .field:has(#h-pain-score.unset) #pain-score-display { color: var(--d3-ink-3) !important; }
+@media (max-width: 860px) { .d3 .c-ipd.mobile-full .field :is(input, select, textarea) { font-size: 16px; } }   /* a phone keeps 16 px (no zoom on focus, OD18) */

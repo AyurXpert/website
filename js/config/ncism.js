@@ -172,6 +172,60 @@ export function ncismRequiredBeds(ratio, ugIntake, { isPgDept = false, pgSeats =
   return { ug, pg, total: ug + pg };
 }
 
+// ── IPD occupancy: ONE rule (owner, 7 Dec 2026, docs/handoff/d3_ipd_occupancy_rule_proposal.md) ──────────────────────────────
+// NCISM MSR Table-9: average bed occupancy over the CALENDAR YEAR, at least 60 % (a PG department 80 %). Only an AVERAGE is ever
+// compared with it (never a one-day snapshot), and it is always labelled "yearly average". 75 % is the hospital's OWN target line
+// (D3 bands, the green / amber / red department colours) -- not a regulation. A regulation number, not an organisation setting.
+export const NCISM_IPD_OCCUPANCY_MIN = Object.freeze({ ug: 60, pg: 80 });
+export const ncismOccupancyMin = dept => (dept?.is_pg_dept ? NCISM_IPD_OCCUPANCY_MIN.pg : NCISM_IPD_OCCUPANCY_MIN.ug);
+export const HOSPITAL_OCCUPANCY_TARGET = 75;
+// the NCISM IPD census: observation beds and ICU beds are not counted (as NCISM Compliance, ncism-compliance.js)
+export const isCensusBed = b => b?.bed_type !== 'observation' && b?.bed_type !== 'icu';
+// Table-9 bed days per department over [from, to] (IST days, inclusive) from admissions overlapping the period
+// ({ department_id, admitted_at, discharged_at }); same-day admission + discharge = 0.5 bed day. The arithmetic of
+// ncism-compliance.js (Session 59 / TODO §59), shared so the Dashboard's "this month's average" cannot drift from it.
+export function bedDaysByDept(admissions, from, to) {
+  const pStart = new Date(from + 'T00:00:00+05:30');
+  const pEnd   = new Date(to   + 'T23:59:59.999+05:30');
+  const out = {};
+  for (const a of admissions || []) {
+    if (!a?.admitted_at) continue;
+    const aStart = new Date(a.admitted_at);
+    const aEnd   = a.discharged_at ? new Date(a.discharged_at) : pEnd;
+    const start  = aStart > pStart ? aStart : pStart;
+    const end    = aEnd   < pEnd   ? aEnd   : pEnd;
+    if (end <= start) continue;
+    const admDate = a.admitted_at.slice(0, 10);
+    const disDate = a.discharged_at?.slice(0, 10);
+    const days    = (admDate === disDate && disDate) ? 0.5 : (end - start) / 86400000;
+    out[a.department_id] = (out[a.department_id] || 0) + days;
+  }
+  return out;
+}
+export const periodDaysInclusive = (from, to) => Math.round((new Date(to + 'T00:00:00') - new Date(from + 'T00:00:00')) / 86400000) + 1;
+
+// ONE bed-day occupancy rule (owner browser check, 8 Dec 2026) for the Super Admin Dashboard, the MS desk, the Doctor department band and
+// NCISM Compliance: Table-9 bed days ÷ (census beds × days of the period), rounded. Above 100 % cannot be true -- it is never shown as a
+// figure: `check` then carries the reason (no comma: the NCISM CSV export) and the page says "data check needed" with it. openNow = admissions of the same scope still
+// open (no discharge time), counted from the admissions the page already read.
+export const OCC_DATA_CHECK = 'data check needed';
+export function bedDayOccupancy(bedDays, beds, nDays, openNow = null) {
+  if (bedDays == null || !beds || !nDays) return { pct: null, check: null };
+  const pct = Math.round(bedDays / (beds * nDays) * 100);
+  if (pct <= 100) return { pct, check: null };
+  const bedsTxt = `${beds} bed${beds === 1 ? '' : 's'}`;
+  const check = openNow != null && openNow > beds
+    ? `${openNow} admissions are still open on ${bedsTxt} — some were never closed or share a bed`
+    : `more bed days than ${bedsTxt} could hold — the bed count may have changed during the period or an admission has a wrong date`;
+  return { pct, check };
+}
+// admissions still open (no discharge time) per department, from rows { department_id, discharged_at }
+export function openAdmissionsByDept(admissions) {
+  const out = {};
+  for (const a of admissions || []) if (a && !a.discharged_at) out[a.department_id] = (out[a.department_id] || 0) + 1;
+  return out;
+}
+
 // Session 206: snaps a tenant's real ug_intake to the nearest of the 4 tiers every *_COUNT
 // table on this page is keyed by (60/100/150/200) -- extracted from nursing-admin.js's own
 // inline copy of this exact ternary so new consumers (therapist.js, the treatment-room

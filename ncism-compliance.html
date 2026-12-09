@@ -8,7 +8,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"/>
 <meta http-equiv="X-Content-Type-Options" content="nosniff"/>
 <link rel="icon" href="assets/icon.svg"/>
-<link rel="stylesheet" href="css/fonts/cg-400-600-700_dm-300-400-500-600.css"/>
+<link rel="stylesheet" href="css/fonts/pj-400-500-600-700-800.css"/>
 <style>
 :root{
   --green-deep:#1a4a2e;--green-mid:#2d7a4f;--green-light:#e8f5ee;
@@ -161,6 +161,8 @@ table.ct{width:100%;border-collapse:collapse;background:var(--white);font-size:1
 .chip.ok{background:var(--success-bg);color:var(--success-text);border:1px solid var(--success-border)}
 .chip.warn{background:var(--warn-bg);color:var(--warn-text);border:1px solid var(--warn-border)}
 .chip.danger{background:var(--red-light);color:var(--red);border:1px solid var(--red-border)}
+/* an occupancy over 100 % (owner, 8 Dec 2026): "data check needed" + the reason under it */
+.occ-reason{margin-top:4px;font-size:12px;font-weight:600;color:var(--warn-text);max-width:240px;white-space:normal;line-height:1.3}
 .chip.na{background:#f0f0f0;color:#888}
 
 /* ── Period range display ── */
@@ -183,8 +185,15 @@ table.ct{width:100%;border-collapse:collapse;background:var(--white);font-size:1
 </style>
 <link rel="stylesheet" href="css/notify.css"/>
 <link rel="stylesheet" href="css/print.css"/>
+<!-- D3 Tier B (owner OD12, 7 Dec 2026; this page added 8 Dec 2026): light D3 -- the frame + the look only, no layout change -->
+<link rel="stylesheet" href="css/d3.css"/>
+<link rel="stylesheet" href="css/d3-light.css"/>
 </head>
-<body>
+<body class="d3 d3-light">
+<!-- D3 Tier B: header (navbar.js) / [the dark menu of this role's pages | the page, unchanged] -->
+<div class="d3-shell">
+<nav class="d3-menu" id="d3-menu" aria-label="Pages"></nav>
+<div class="d3-main" id="d3-main">
 <div id="navbar-placeholder"></div>
 
 <div class="page-wrap">
@@ -397,5 +406,7 @@ table.ct{width:100%;border-collapse:collapse;background:var(--white);font-size:1
 </div><!-- page-wrap -->
 
 <script type="module" src="js/pages/ncism-compliance.js"></script>
+</div><!-- /.d3-main -->
+</div><!-- /.d3-shell -->
 </body>
 </html>

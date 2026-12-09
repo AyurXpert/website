@@ -8,7 +8,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"/>
 <meta http-equiv="X-Content-Type-Options" content="nosniff"/>
 <link rel="icon" href="assets/icon.svg"/>
-<link rel="stylesheet" href="css/fonts/cg-400-600-700_dm-300-400-500-600.css"/>
+<link rel="stylesheet" href="css/fonts/pj-400-500-600-700-800.css"/>
 <style>
 :root{
   --green-deep:#1a4a2e;--green-mid:#2d7a4f;--green-light:#e8f5ee;
@@ -137,8 +137,15 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
 </style>
 <link rel="stylesheet" href="css/notify.css"/>
 <link rel="stylesheet" href="css/print.css"/>
+<!-- D3 Tier B (owner OD12, 7 Dec 2026): light D3 -- the frame + the look only, no layout change -->
+<link rel="stylesheet" href="css/d3.css"/>
+<link rel="stylesheet" href="css/d3-light.css"/>
 </head>
-<body>
+<body class="d3 d3-light">
+<!-- D3 Tier B: header (navbar.js) / [the dark menu of this role's pages | the page, unchanged] -->
+<div class="d3-shell">
+<nav class="d3-menu" id="d3-menu" aria-label="Pages"></nav>
+<div class="d3-main" id="d3-main">
 <div id="navbar-placeholder"></div>
 <div class="page-wrap">
 
@@ -235,5 +242,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
 </div>
 
 <script type="module" src="js/pages/purchase-order.js"></script>
+</div><!-- /.d3-main -->
+</div><!-- /.d3-shell -->
 </body>
 </html>

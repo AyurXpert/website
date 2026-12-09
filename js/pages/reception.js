@@ -18,6 +18,7 @@ import { canCollectOpd, canReprintDocs, canPrintOwnDocs, isCollectableOpdBill, o
 import { mountVisitsBillsSearch } from '../modules/billing/visitsBillsSearch.js';
 import { billCategory } from '../modules/billing/billCategory.js';
 import { renderPromoBanner } from '../components/promoBanner.js';
+import { renderD3Menu, setD3Active, setD3Count, d3MenuToggle } from '../components/d3Menu.js';   // D3 (spec §2.2)
 import { getOpdWorkflow, screeningOpdId } from '../modules/opd/screeningOpd.js';
 import { localDateStr, todayLocalStr, todayISTStr, istDayStartUTC } from '../utils/dateUtils.js';
 import { uhidOf } from '../utils/uhid.js';
@@ -2233,8 +2234,8 @@ function _setPane(p, save = true) {
   _pane = _labBillsOnly ? 'work' : normalisePane(p);
   document.getElementById('rx-layout').dataset.pane = _pane;
   document.querySelectorAll('.rx-layout-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pane === _pane)));
-  document.getElementById('rx-reg-pull').textContent = _pane === 'form' ? '⇤ Push in' : 'Pull out ⤢';
-  document.getElementById('rx-work-pull').textContent = _pane === 'work' ? 'Push in ⇥' : '⤢ Pull out';
+  const back = document.getElementById('rx-back-both');   // D3 (spec §2.2): Today's work full -> "← Back to side by side"
+  if (back) back.hidden = _pane !== 'work' || _labBillsOnly;
   if (!save || _labBillsOnly) return;
   clearTimeout(_paneSaveTimer);
   _paneSaveTimer = setTimeout(async () => {
@@ -2275,6 +2276,7 @@ function _renderWorkTabs() {
   menu.append(shift);
   document.getElementById('rx-more-btn').hidden = _labBillsOnly;
   _refreshCounts();
+  _d3RenderMenu();
 }
 function _openGroup(k) {
   _group = k;
@@ -2299,10 +2301,85 @@ function _refreshCounts() {
   const q = _num('queue-count'), b = _num('labbills-count') + _num('procbills-count'), a = _num('admreq-count');   // 386d-1 L6: + OPD procedures
   document.getElementById('rx-cnt-bills').textContent = b;
   document.getElementById('rx-cnt-adm').textContent = a;
-  document.getElementById('rx-rail-q').textContent = q;
-  document.getElementById('rx-rail-b').textContent = b;
-  document.getElementById('rx-rail-a').textContent = a;
+  void q; void a;
+  _d3Counts();
 }
+// ── D3 Reception menu (spec §2.2, owner note rx; coverage part 1a) ──
+// Registration · the arranged groups (Patients · Billing · Admissions · Lab Reports by default) · More (the un-pinned ones) · footer.
+// mode: 'side' = the right pane (keeps side by side) | 'full' = Today's work full + "← Back to side by side"
+const RX_ITEMS = [
+  { key: 'queue', group: 'patients', sub: 'tab-queue', mode: 'side', label: 'Queue', icon: '🕐' },
+  { key: 'appts', group: 'patients', sub: 'tab-appts', mode: 'side', label: 'Appointments', icon: '📅' },
+  { key: 'incomplete', group: 'patients', sub: 'tab-incomplete', mode: 'side', label: 'Incomplete registrations', icon: '⚠' },
+  { key: 'vbsearch', group: 'billing', sub: 'tab-vbsearch', mode: 'full', label: 'Visits & Bills', icon: '🔎' },
+  { key: 'labbills', group: 'billing', sub: 'tab-labbills', mode: 'side', label: 'Lab & Imaging Bills', icon: '💰' },
+  { key: 'procbills', group: 'billing', sub: 'tab-procbills', mode: 'full', label: 'Procedures', icon: '🩹' },
+  { key: 'admreq', group: 'admissions', sub: 'tab-admreq', mode: 'full', label: 'Admission Requests', icon: '🛏️' },
+  { key: 'pending', group: 'reports', sub: 'tab-pending', mode: 'side', label: 'Waiting for reports', icon: '🔬' },
+  { key: 'regqueue', group: 'regqueue', sub: 'tab-regqueue', mode: 'side', label: 'ABHA Req. Queue', icon: '📋' },
+  { key: 'pkplans', group: 'pkplans', sub: 'tab-pkplans', mode: 'full', label: 'PK Care Plans', icon: '🌸' },
+];
+// Admission / Discharge billing = IPD in a NEW tab (spec §2.2, fixes T45)
+const RX_LINKS = [
+  { key: 'admbill', label: 'Admission billing', icon: '🛏️', href: 'ipd.html', newTab: true, external: true },
+  { key: 'disbill', label: 'Discharge billing', icon: '🧾', href: 'ipd.html', newTab: true, external: true },
+];
+const RX_ITEM = Object.fromEntries(RX_ITEMS.map(i => [i.key, i]));
+const RX_GROUP_ITEMS = { patients: ['queue', 'appts', 'incomplete'], billing: ['vbsearch', 'labbills', 'procbills', 'admbill', 'disbill'],
+  admissions: ['admreq'], reports: ['pending'], regqueue: ['regqueue'], pkplans: ['pkplans'] };
+// the count each item carries = the count its own list writes (the old rail's queue / bills / admissions counts included, R161)
+const RX_COUNT = { queue: 'queue-count', appts: 'appt-count', incomplete: 'incomplete-count', labbills: 'labbills-count', procbills: 'procbills-count',
+  admreq: 'admreq-count', pending: 'pending-count', regqueue: 'regqueue-count', pkplans: 'pkplans-count' };
+let _d3Active = 'queue';
+function _d3Item(k) {
+  // Admission / Discharge billing = IPD in a NEW tab (spec §2.2, fixes T45); not for a Lab-bills-only cashier (R4)
+  const link = RX_LINKS.find(l => l.key === k);
+  if (link) return _labBillsOnly ? null : link;   // not for a Lab-bills-only cashier (R4)
+  const d = RX_ITEM[k];
+  return d && _subShown(d.sub) ? { key: k, label: d.label, icon: d.icon } : null;
+}
+function _d3RenderMenu() {
+  const menu = document.getElementById('d3-menu');
+  if (!menu) return;
+  const { bar, more } = splitTabs(_tabs, _availableGroups());
+  const groups = [];
+  if (!_labBillsOnly) groups.push({ label: 'Registration', items: [{ key: 'new-visit', label: 'New patient visit', icon: '➕' },
+    { key: 'abha', label: 'ABHA / ABDM', icon: '🪪', soon: abdmOn() ? null : 'soon' }] });
+  for (const g of bar) if (RX_GROUP_ITEMS[g]) groups.push({ label: TAB_LABEL[g], items: RX_GROUP_ITEMS[g].map(_d3Item).filter(Boolean) });
+  const moreItems = more.flatMap(g => (RX_GROUP_ITEMS[g] || []).map(_d3Item)).filter(Boolean);
+  if (moreItems.length) groups.push({ label: 'More', items: moreItems });
+  renderD3Menu(menu, groups, { activeKey: _d3Active, label: 'Reception menu',
+    // R6 / R7 / R14 / R15: the duty line ("● On duty" / Active duty + Switch duty / Go On / End) at the top; R16 Close my shift in the footer
+    statusNodes: [document.getElementById('active-duty-bar'), document.getElementById('reg-duty-row')],
+    footerNodes: [document.getElementById('tab-shiftclose')],
+    footer: _labBillsOnly ? [] : [{ key: 'arrange', label: 'Arrange this menu', icon: '⚙' }] });
+  _d3Counts();
+}
+function _d3Counts() {
+  if (!document.querySelector('#d3-menu [data-d3-item]')) return;
+  for (const [k, id] of Object.entries(RX_COUNT)) if (document.getElementById(id)) setD3Count(k, _num(id));
+}
+window.d3MenuToggle = d3MenuToggle;
+// the menu changes only Today's work: it NEVER resets the registration form (a page check types into the form, clicks every item, re-reads it)
+window.d3Go = function (key) {
+  if (key === 'arrange') { document.getElementById('rx-arrange-btn')?.click(); return; }
+  if (key === 'new-visit') {   // bring the form back (Registration full when that is the saved choice), focus Find patient
+    if (_pane === 'work') _setPane(_ownPrefs?.pane === 'form' ? 'form' : 'both', false);
+    window._rxPickRegTab?.('form');
+    document.getElementById('rx-find')?.focus();
+    _d3Active = key; setD3Active(key); return;
+  }
+  if (key === 'abha') { _showRegistration('abha'); _d3Active = key; setD3Active(key); return; }
+  const d = RX_ITEM[key];
+  if (!d || !_subShown(d.sub)) return;
+  const { group, sub, mode } = d;
+  if (mode === 'full') _setPane('work', false);
+  else if (_pane === 'form') _setPane('both', false);
+  if (_group !== group) { _lastSub[group] = sub; _openGroup(group); } else document.getElementById(sub)?.click();
+  _d3Active = key; setD3Active(key);
+};
+window.rxBackBoth = () => _setPane('both');
+
 function _closeMore() {
   document.getElementById('rx-more-menu').hidden = true;
   document.getElementById('rx-more-btn').setAttribute('aria-expanded', 'false');
@@ -2313,13 +2390,11 @@ async function _initLayout() {
   _tabs = effectiveTabs(_ownPrefs?.tabs, _hospitalTabs);
   _setPane(_ownPrefs?.pane || 'both', false);
   document.querySelectorAll('.rx-layout-btn').forEach(b => b.addEventListener('click', () => _setPane(b.dataset.pane)));
-  document.getElementById('rx-reg-rail').addEventListener('click', () => _setPane('both'));
-  document.getElementById('rx-work-rail').addEventListener('click', () => _setPane('both'));
-  document.getElementById('rx-reg-pull').addEventListener('click', () => _setPane(_pane === 'form' ? 'both' : 'form'));
-  document.getElementById('rx-work-pull').addEventListener('click', () => _setPane(_pane === 'work' ? 'both' : 'work'));
   document.querySelectorAll('#rx-subs .rx-sub').forEach(b => b.addEventListener('click', () => {
     const g = Object.keys(_GROUP_SUBS).find(k => _GROUP_SUBS[k].includes(b.id));
     if (g) _lastSub[g] = b.id;
+    const mk = RX_ITEMS.find(i => i.sub === b.id)?.key;
+    if (mk) { _d3Active = mk; setD3Active(mk); }
     document.querySelectorAll('#rx-subs .rx-sub').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   }));
   const moreBtn = document.getElementById('rx-more-btn');
@@ -2352,6 +2427,8 @@ async function _initLayout() {
   _openGroup(_labBillsOnly ? 'billing' : splitTabs(_tabs, _availableGroups()).bar[0]);
   // Session 386d-1 (L6 / L10): the 🔔 "OPD procedure ordered" link opens reception.html#procbills = Billing → 🩹 Procedures
   if (location.hash === '#procbills') { _openGroup('billing'); document.getElementById('tab-procbills')?.click(); }
+  // D3 (owner, 7 Dec 2026): "Deposits due" (Super Admin / MS menus) opens reception.html#admreq = Admissions → 🛏️ Admission Requests
+  if (location.hash === '#admreq' && _availableGroups().includes('admissions')) { _openGroup('admissions'); document.getElementById('tab-admreq')?.click(); }
 }
 
 // ── NCISM strip (B1 + owner answer 1) ──
@@ -6798,6 +6875,7 @@ _initRegistrationQueue();
 _initAdmissionRequests();
 _initPkPlanRequests();
 renderPromoBanner('promo-banner', { supabase, tenantId });
+_d3RenderMenu();   // D3: once more after start-up -- tabs shown late (ABHA Req. Queue for a receptionist, Visits & Bills) join the menu
 setInterval(loadQueue, 30_000);
 setInterval(loadTodaysAppointments, 30_000);
 setInterval(loadPendingLabBills, 30_000);

@@ -13,7 +13,7 @@
 <meta name="theme-color" content="#1a4a2e"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
-<link rel="stylesheet" href="css/fonts/cg-400-600-i400_dm-300-400-500.css"/>
+<link rel="stylesheet" href="css/fonts/pj-400-500-600-700-800.css"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -248,8 +248,15 @@ tr:hover td{background:rgba(232,245,238,.4)}
 @keyframes slideUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
 </style>
 <link rel="stylesheet" href="css/notify.css"/>
+<!-- D3 Tier B (owner OD12, 7 Dec 2026): light D3 -- the frame + the look only, no layout change -->
+<link rel="stylesheet" href="css/d3.css"/>
+<link rel="stylesheet" href="css/d3-light.css"/>
 </head>
-<body>
+<body class="d3 d3-light">
+<!-- D3 Tier B: header (navbar.js) / [the dark menu of this role's pages | the page, unchanged] -->
+<div class="d3-shell">
+<nav class="d3-menu" id="d3-menu" aria-label="Pages"></nav>
+<div class="d3-main" id="d3-main">
 
 <div id="navbar-root"></div>
 
@@ -531,5 +538,7 @@ tr:hover td{background:rgba(232,245,238,.4)}
 
 <script type="module" src="./js/pwa/register-sw.js"></script>
 <script type="module" src="./js/pages/fee-admin.js"></script>
+</div><!-- /.d3-main -->
+</div><!-- /.d3-shell -->
 </body>
 </html>

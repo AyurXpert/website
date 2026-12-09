@@ -12,7 +12,8 @@
 <meta name="theme-color" content="#1a4a2e"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
-<link rel="stylesheet" href="css/fonts/cg-400-600-i400_dm-300-400-500.css"/>
+<link rel="stylesheet" href="css/fonts/pj-400-500-600-700-800.css"/>
+<link rel="stylesheet" href="css/d3.css"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -1189,11 +1190,24 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
 .pedi-ref-tbl td{padding:5px 8px;border-bottom:1px solid #f0dfc0;color:#4a2800}
 .pedi-ref-tbl tr:last-child td{border-bottom:none}
 .pedi-ref-tbl tr.pedi-hl td{background:#fff3e0;font-weight:600;color:#7a3800}
+
+/* ── D3 frame (spec §2.3): the dark menu (252 px) left of the fixed consultation layout; below 900 px the page's own queue tabs ── */
+/* OD17 (8 Dec 2026): + the main menu column when this is not the role's home page (navbar.js sets --d3-main-col-w: 0 / 60 / 252 px) */
+.d3{--ax-rail-w:calc(var(--d3-page-col-w, 252px) + var(--d3-main-col-w, 0px))}   /* OD18: the page menu may be pulled in to 60 px */
+.d3 #q-tabs-row{display:none!important}
+.d3 .d3-shell{min-height:0}
+.d3 .d3-main{display:none}
+/* below 1024 px (OD17): one column -- the menus are in the header's ☰ drawer (shown there), the page's own queue tabs on the page */
+@media(max-width:1023px){.d3{--ax-rail-w:0px}.d3 .d3-shell > #d3-menu{display:none}.d3 #q-tabs-row{display:flex!important}}
 </style>
 <link rel="stylesheet" href="css/notify.css"/>
 <link rel="stylesheet" href="css/print.css"/>
+<link rel="stylesheet" href="css/doctor-d3.css"/>   <!-- D3 (spec §2.3): after the page's own <style> -->
 </head>
-<body>
+<body class="d3">
+<!-- D3 (spec §2.3, owner note dr): the D3 header (navbar.js puts it first in .d3-shell) + the dark menu. The consultation layout (.page) stays
+     fixed as before, right of the menu (--ax-rail-w = 252 px). "The menu changes the queue list only; the open patient stays open." -->
+<div class="d3-shell" id="d3-shell"><nav class="d3-menu" id="d3-menu" aria-label="Doctor menu"></nav><div class="d3-main" id="d3-main"></div></div>
 
 <div id="navbar-root"></div>
 
@@ -1267,8 +1281,8 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
         data-oninput="onQueueSearch" data-oninput-a0="@value">
     </div>
 
-    <!-- Queue tabs: OPD | Tele | IPD | Review | ABDM -->
-    <div style="display:flex;gap:0;border-bottom:1px solid var(--border);background:var(--white);flex-shrink:0">
+    <!-- Queue tabs: OPD | Tele | IPD | Review | ABDM (D3: the left menu runs them; this row shows below 900 px only) -->
+    <div id="q-tabs-row" style="display:flex;gap:0;border-bottom:1px solid var(--border);background:var(--white);flex-shrink:0">
       <button id="q-tab-opd" data-onclick="switchQueueTab" data-onclick-a0="opd" style="flex:1;padding:8px 2px;font-size:10.5px;font-weight:600;border:none;background:var(--green-light);color:var(--green-deep);cursor:pointer;border-bottom:2px solid var(--green-mid)">OPD</button>
       <button id="q-tab-tele" data-onclick="switchQueueTab" data-onclick-a0="tele" style="flex:1;padding:8px 2px;font-size:10.5px;font-weight:500;border:none;background:none;color:var(--text-muted);cursor:pointer;border-bottom:2px solid transparent">🎥 Tele <span id="q-tele-count" style="background:#dbeafe;color:#1d4ed8;font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:8px;margin-left:2px">0</span></button>
       <button id="q-tab-ipd" data-onclick="switchQueueTab" data-onclick-a0="ipd" style="flex:1;padding:8px 2px;font-size:10.5px;font-weight:500;border:none;background:none;color:var(--text-muted);cursor:pointer;border-bottom:2px solid transparent">🏥 IPD <span id="q-ipd-count" style="background:#fce7f3;color:#be185d;font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:8px;margin-left:2px">0</span></button>
@@ -1308,12 +1322,36 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
 
   <!-- ── Consultation Panel ─────────────────────── -->
   <main class="c-panel">
+    <!-- D3 (spec §2.5, owner OD2 / OD3 / OD11): the cut-down "My stats" -- today / this month, OPD and IPD, only numbers with a source;
+         shown OVER the working area: an open patient stays open underneath (nothing cleared, the autosave keeps running) -->
+    <section class="d3-stats" id="c-stats" hidden aria-labelledby="c-stats-title">
+      <div class="d3-stats-head">
+        <h2 class="d3-h2" id="c-stats-title">My stats</h2>
+        <span class="d3-stats-sub" id="c-stats-sub">only your own patients</span>
+        <button type="button" class="d3-btn d3-btn-outline" id="c-stats-back" data-onclick="d3CloseStats" hidden>‹ Back to the patient</button>
+      </div>
+      <div class="d3-card d3-stats-card">
+        <div class="d3-stats-card-head"><h3>OPD</h3><span>your consultations (not the NCISM count)</span></div>
+        <div class="d3-stats-tiles" id="c-stats-opd"></div>
+      </div>
+      <div class="d3-card d3-stats-card">
+        <div class="d3-stats-card-head"><h3>IPD</h3><span>patients admitted under you</span></div>
+        <div class="d3-stats-tiles" id="c-stats-ipd"></div>
+      </div>
+      <div class="d3-card d3-stats-card">
+        <div class="d3-stats-card-head"><h3>Pending on me</h3></div>
+        <div class="d3-stats-pending" id="c-stats-pending"></div>
+      </div>
+      <p class="d3-stats-note">A doctor sees only their own figures. The OPD figure counts your completed consultations by visit date (IST); the NCISM OPD count is the band above.</p>
+    </section>
 
     <!-- Welcome state -->
     <div class="welcome" id="welcome">
       <div class="welcome-icon"><img src="assets/AyurXpert_Tree_Only.png" alt="AyurXpert"></div>
       <div class="welcome-title">Ready for Consultations</div>
       <div class="welcome-sub">Select a patient from the queue on the left to begin</div>
+      <!-- D3: after a Complete, one click opens the next waiting token (never opened by itself) -->
+      <button type="button" class="d3-btn d3-btn-primary welcome-next" id="welcome-next" data-onclick="d3NextPatient" hidden>Next patient ›</button>
     </div>
 
     <!-- Patient History (read-only) -->
@@ -1321,6 +1359,8 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
 
     <!-- Session 295 -- doctor IPD part 2: ward rounds (js/modules/ipd/wardRounds.js) -->
     <div class="c-ipd" id="c-ipd" style="display:none">
+      <!-- OD18 (owner, 8 Dec 2026): the phone ward round (<= 860 px) is a full-screen view: back to the list at the top, a bottom bar -->
+      <button type="button" class="ipdws-phone-back" data-onclick="closeIpdRound">← Back to list</button>
       <div class="ipdws-hdr">
         <div class="ipdws-id">
           <div class="ipdws-name" id="ipdws-name"></div>
@@ -1329,7 +1369,9 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
         </div>
         <div class="ipdws-actions">
           <a id="ipdws-open" class="ipd-open" target="_blank" rel="noopener">🏥 Open in IPD →</a>
-          <button type="button" class="ipdws-close" data-onclick="closeIpdRound" aria-label="Close ward round">✕</button>
+          <!-- D3 (spec §2.4, DoctorIPD board): the next row of the list; a typed round note asks first (399c-P T8 guard) -->
+          <button type="button" class="ipdws-next" id="ipdws-next" data-onclick="d3NextAdmitted">Next admitted patient ›</button>
+          <button type="button" class="ipdws-close" data-onclick="closeIpdRound" aria-label="Close ward round">✕ Close</button>
         </div>
       </div>
       <!-- Session 399c-P (T8): a typed round note is never dropped silently -->
@@ -1337,6 +1379,11 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
         <div id="ipd-leave-text" style="font-size:12.5px;margin-bottom:6px">Leave this ward round? The round note you typed is NOT saved — press “✓ Save round note” first to keep it.</div>
         <button type="button" id="ipd-leave-keep" data-onclick="ipdLeaveKeep" style="min-height:44px;padding:0 14px;background:var(--green-deep);color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer">Keep writing</button>
         <button type="button" data-onclick="ipdLeaveGo" style="min-height:44px;padding:0 14px;background:#fff;border:1px solid var(--border);border-radius:6px;cursor:pointer">Leave without saving</button>
+      </div>
+      <div class="ipdws-phonebar" id="ipdws-phonebar" role="group" aria-label="Ward round actions">
+        <button type="button" class="ipdws-pb-save" data-onclick="saveIpdRound">✓ Save round</button>
+        <button type="button" class="ipdws-pb-next" data-onclick="d3NextAdmitted">Next patient ›</button>
+        <button type="button" class="ipdws-pb-back" data-onclick="closeIpdRound">← Back</button>
       </div>
       <div class="c-work">
         <aside class="vh-rail" aria-label="Ward rounds">
@@ -1348,6 +1395,8 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
         </aside>
         <div class="c-main">
           <div class="tab-body">
+            <!-- OD18: RUNNING TREATMENT first on the phone -- the active medicine orders (dose, route, times) + today's Panchakarma sessions -->
+            <section class="ipdws-running" id="ipdws-running" aria-labelledby="ipdws-running-h"></section>
             <div class="section">
               <div class="ipdws-row">
                 <div class="section-title" style="margin:0;border:none;padding:0">Today's round</div>
@@ -1538,6 +1587,8 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
             <div id="pt-abdm-link" class="pt-abdm-link" role="status" hidden></div>
           </div>
           <button type="button" class="pt-detail-toggle" id="pt-detail-toggle" data-onclick="togglePatientDetail" title="Show more patient details">▾ More</button>
+          <!-- D3 (board "Doctor — proposed"): opens / closes the visit-history rail (shown only when there are earlier visits) -->
+          <button type="button" class="d3-btn d3-btn-outline d3-vh-btn" id="pt-vh-btn" data-onclick="d3ToggleVisitHistory" aria-controls="vh-rail" aria-expanded="true" hidden>🗂 Visit history</button>
         </div>
         <div class="pt-hdr-detail" id="pt-hdr-detail">
           <div class="pt-hdr-row2">
@@ -1615,6 +1666,7 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
         <button class="tab" data-tab="proforma" id="tab-btn-proforma" style="display:none">📋 Proforma</button>
         <button class="tab" data-tab="assess">🔬 Investigations</button>
         <button class="tab" data-tab="diag">📋 Assessment &amp; Diagnosis</button>
+        <button class="tab" data-tab="proc" id="tab-btn-proc" style="display:none">🩹 Procedures</button>
         <button class="tab gated" data-tab="pk" id="tab-btn-pk">🌸 Panchakarma</button>
         <button class="tab" data-tab="rx">💊 Prescription</button>
         <button class="tab" data-tab="advice">🌿 Advice</button>
@@ -3282,9 +3334,7 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
             </div>
             <!-- Session 386d-1 (§602): OPD procedure orders (js/modules/opd/opdProcedureOrders.js) -->
             <div id="opd-proc-orders"></div>
-            <!-- Session 391 T1a-2: department procedures as treatment orders (js/modules/scheduler/deptProcedures.js) -->
-            <div id="dept-proc-planner" hidden></div>
-            <div id="dept-proc-orders" style="margin-top:8px"></div>
+            <!-- D3 (owner D91): the department procedures box moved to its own 🩹 Procedures tab (after Assessment & Diagnosis) -->
             <div class="field">
               <label>Ayurveda Assessments</label>
               <input id="as-inv-ayurveda" type="text" placeholder="Roga Bala, Rogi Bala, specific Dosha assessment…"/>
@@ -3317,6 +3367,17 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
         <!-- ═══════════════════════════════════════════ -->
         <!-- TAB 4: DIAGNOSIS                            -->
         <!-- ═══════════════════════════════════════════ -->
+        <!-- D3 (spec §2.3, owner D91): 🩹 Procedures -- the department procedures box (Session 391 T1a-2, js/modules/scheduler/deptProcedures.js),
+             out of Investigations into its own tab; the tab shows only when this visit's OPD offers procedures (procedure_box_choices gives
+             any choice -- the box then shows itself; doctor.js follows it). Investigations keeps lab + imaging. -->
+        <div id="tab-proc" hidden>
+          <div class="section">
+            <div class="section-title">Procedures</div>
+            <div id="dept-proc-planner" hidden></div>
+            <div id="dept-proc-orders" style="margin-top:8px"></div>
+          </div>
+        </div>
+
         <div id="tab-diag" hidden>
 
           <div class="section">
@@ -4376,15 +4437,19 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
       </div>
       <!-- Action bar -->
       <div class="action-bar" id="c-active-action-bar">
-        <button class="btn-complete" id="btn-complete" aria-describedby="complete-why">✓ Complete &amp; Send to Pharmacy</button>
+        <button class="btn-complete" id="btn-complete" aria-describedby="complete-why complete-why-diag">✓ Complete &amp; Send to Pharmacy</button>
+        <!-- D3 (spec §2.3, board "Doctor — proposed"): the next waiting token; opening it asks first when typed work is unsaved (399c-P guard) -->
+        <button type="button" class="btn-next-patient" id="btn-next-patient" data-onclick="d3NextPatient">Next patient ›</button>
+        <!-- D3 (owner T33, page rule; the server rule is post-demo): Complete needs at least one provisional diagnosis -->
+        <span id="complete-why-diag" class="complete-why" hidden>Complete needs a provisional diagnosis: <button type="button" class="link-btn" data-onclick="d3GoDiagnosis">add it in Assessment &amp; Diagnosis →</button></span>
         <span id="complete-why" class="complete-why" hidden>Add a medicine, or <button type="button" class="link-btn" data-onclick="chooseNoPrescription">finish without a prescription →</button></span>
         <a class="btn-print-rx" id="btn-join-call" href="#" target="_blank" rel="noopener" style="display:none;background:#2563eb;color:#fff;border-color:#2563eb">🎥 Join Call</a>
         <button class="btn-escalate-emg" id="btn-escalate-emg" style="display:none" data-onclick="escalateToEmergency">⚠ Escalate to Emergency</button>
         <button class="btn-swasthya-card" id="btn-swasthya-card" style="display:none" data-onclick="printSwasthyaCard">🌿 Swasthya Card</button>
-        <button class="btn-print-rx" id="btn-med-cert" data-onclick="openMcModal" title="Medical / Fitness Certificate">📄 Med Cert</button>
-        <button class="btn-print-rx" id="btn-clinical-media" data-onclick="openMediaModal" title="§21o — Clinical Photography (NCISM Reg 50(12))">📷 Media</button>
-        <button class="btn-print-rx" id="btn-print-rx">🖨 Print Rx</button>
-        <button class="btn-close-consult" id="btn-close" title="Close without saving">✕</button>
+        <button class="btn-print-rx" id="btn-med-cert" data-onclick="openMcModal" title="Medical / Fitness Certificate"><span class="d3-bi" aria-hidden="true">📄 </span>Med Cert</button>
+        <button class="btn-print-rx" id="btn-clinical-media" data-onclick="openMediaModal" title="§21o — Clinical Photography (NCISM Reg 50(12))"><span class="d3-bi" aria-hidden="true">📷 </span>Media</button>
+        <button class="btn-print-rx" id="btn-print-rx"><span class="d3-bi" aria-hidden="true">🖨 </span>Print Rx</button>
+        <button class="btn-close-consult" id="btn-close" title="Close without saving">✕ Close</button>
       </div>
 
     </div><!-- /c-active -->

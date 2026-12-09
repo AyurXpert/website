@@ -7,7 +7,9 @@ import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { showPlanCalendar, holdPlan, renderScheduleCard } from '../modules/scheduler/planCalendar.js';   // Session 388s1
 import { renderTreatmentOrders } from '../modules/scheduler/treatmentOrders.js';   // Session 390 T1a-1
-import { isNCISMType } from '../config/ncism.js';
+import { isNCISMType, isCensusBed, bedDaysByDept, periodDaysInclusive, ncismOccupancyMin, bedDayOccupancy } from '../config/ncism.js';
+import { opdBand, ipdBand } from '../modules/admin/d3Dashboard.js';   // D3: the same band as the Dashboard / MS desk
+import { deptRangeModel } from '../modules/screening/deptStrip.js';   // D3: the department's OPD figures, counted as Reception's strip
 import { addOpdBillFeeItems } from '../modules/billing/opdBillItems.js';
 import { getOpdBillingRegime } from '../modules/billing/opdGstBilling.js';
 import { getEffectivePrice } from '../modules/billing/effectivePrice.js';
@@ -16,8 +18,9 @@ import { loadFeeSelect, feeIdOf } from '../modules/billing/feeSelect.js';   // S
 import { openIpdRound, closeIpdRound, getOpenIpdAdmission, refreshIpdInvestigations, askLeaveIpdRound } from '../modules/ipd/wardRounds.js';
 import { computeRoomTariff } from '../modules/billing/roomTariff.js';
 import { renderPromoBanner } from '../components/promoBanner.js';
+import { renderD3Menu, setD3Active, setD3Count, d3MenuToggle } from '../components/d3Menu.js';   // D3 (spec §2.3)
 import { openTimePicker, formatTime12 } from '../components/timePicker.js';
-import { localDateStr, todayLocalStr, istDateStr, todayISTStr, istDayStartUTC } from '../utils/dateUtils.js';
+import { localDateStr, todayLocalStr, istDateStr, todayISTStr, istDayStartUTC, istMonthStr } from '../utils/dateUtils.js';
 import { loadVisitTimeline, resetVisitTimeline, getProgressData, setProgressData, isProgressMissing } from '../modules/patient/visitTimeline.js';
 import { loadMyPatients, resetMyPatients } from '../modules/patient/myPatients.js';
 import { uhidOf } from '../utils/uhid.js';
@@ -193,6 +196,61 @@ function _setPain(val) {
 document.getElementById('c-active').addEventListener('input',  () => { _draftDirty = true; });
 document.getElementById('c-active').addEventListener('change', () => { _draftDirty = true; });
 
+// ── D3 (owner OD6, 6 Dec 2026): ✓ on a finished tab = its key item is SAVED (the draft autosave, a restored draft or the server's
+// answer -- never just typed). History = chief complaint; Examination = any vital or finding; Assessment & Diagnosis = a diagnosis;
+// Prescription = one medicine or "without prescription"; Disposition = an outcome chosen. Other tabs: no ✓. Text + icon, aria-label.
+let _d3OutcomeChosen = false;   // the doctor chose a Disposition / OPD outcome on this visit (the radios start on a default)
+let _d3Saved = null;
+let _d3QueueOrder = [];   // "Next patient ›": the queue as shown (set by loadQueue; declared up here, before any load can run)
+const _D3_VITALS = ['bp_systolic', 'bp_diastolic', 'pulse_rate', 'temperature', 'weight', 'spo2', 'resp_rate'];
+const _D3_FINDINGS = ['sys_cvs', 'sys_rs', 'sys_cns', 'sys_pa', 'sys_msk', 'sys_skin', 'exam_modern_notes', 'nadi', 'mala', 'mutra', 'jihwa',
+  'shabda', 'sparsha', 'druk', 'akriti', 'vata_state', 'pitta_state', 'kapha_state', 'agni_state', 'ama_state', 'exam_ayurveda_notes'];
+const _d3Txt = v => (v == null ? '' : String(v)).trim();
+const _D3_DONE = {
+  hist:  d => !!_d3Txt(d.chief_complaint),
+  exam:  d => _D3_VITALS.some(k => d[k] != null && d[k] !== '') || _D3_FINDINGS.some(k => !!_d3Txt(d[k])),
+  diag:  d => ['provisional_modern', 'provisional_ayurveda', 'modern_diagnosis', 'ayurveda_diagnosis'].some(k => !!_d3Txt(d[k])),
+  rx:    d => (d.prescription_json || []).some(r => !!_d3Txt(r?.name)) || (d.outcome_chosen === true && d.disposition === 'opd' && d.opd_outcome === 'no_prescription'),
+  disp:  d => d.disposition === 'admission' || d.disposition === 'referral' || d.outcome_chosen === true,
+};
+function _d3MarkSaved(d) {
+  _d3Saved = d || null;
+  document.querySelectorAll('#tabs .tab').forEach(t => {
+    const rule = _D3_DONE[t.dataset.tab];
+    let mark = t.querySelector('.d3-tab-done');
+    const done = !!(rule && _d3Saved && rule(_d3Saved));
+    if (done && !mark) {
+      mark = document.createElement('span');
+      mark.className = 'd3-tab-done'; mark.setAttribute('role', 'img'); mark.setAttribute('aria-label', 'done'); mark.textContent = '✓';
+      t.prepend(mark);
+    }
+    if (mark) mark.hidden = !done;
+  });
+}
+// the form as it stands (used only when the form was just filled FROM a saved copy: a restored draft, a trainee's submitted note)
+function _d3FormSnapshot() {
+  const val = id => document.getElementById(id)?.value ?? '';
+  const d = { chief_complaint: val('h-complaint'), prescription_json: _getRxData(), disposition: document.querySelector('input[name=disposition]:checked')?.value || 'opd',
+    opd_outcome: _opdOutcome(), outcome_chosen: _d3OutcomeChosen,
+    provisional_modern: val('as-provisional-modern'), provisional_ayurveda: val('as-provisional-ayurveda'), modern_diagnosis: val('d-modern'),
+    ayurveda_diagnosis: val('d-ayurveda') || val('d-namc-label') };
+  const ids = { bp_systolic: 'v-bp-s', bp_diastolic: 'v-bp-d', pulse_rate: 'v-pulse', temperature: 'v-temp', weight: 'v-weight', spo2: 'v-spo2', resp_rate: 'v-rr',
+    sys_cvs: 'sys-cvs', sys_rs: 'sys-rs', sys_cns: 'sys-cns', sys_pa: 'sys-pa', sys_msk: 'sys-msk', sys_skin: 'sys-skin', exam_modern_notes: 'exam-modern-notes',
+    nadi: 'a-nadi', mala: 'a-mala', mutra: 'a-mutra', jihwa: 'a-jihwa', shabda: 'a-shabda', sparsha: 'a-sparsha', druk: 'a-druk', akriti: 'a-akriti',
+    vata_state: 'd-vata', pitta_state: 'd-pitta', kapha_state: 'd-kapha', agni_state: 'd-agni', ama_state: 'd-ama', exam_ayurveda_notes: 'exam-ayurveda-notes' };
+  for (const [k, id] of Object.entries(ids)) { const v = _d3Txt(val(id)); d[k] = v === '' ? null : v; }
+  return d;
+}
+// Complete needs at least one provisional diagnosis (owner T33; page rule pre-demo, the server rule post-demo)
+const _D3_DIAG_IDS = ['as-provisional-modern', 'as-provisional-ayurveda', 'd-modern', 'd-ayurveda', 'd-namc-label'];
+function _d3HasDiagnosis() { return _D3_DIAG_IDS.some(id => !!_d3Txt(document.getElementById(id)?.value)); }
+document.getElementById('c-active').addEventListener('input', e => { if (_D3_DIAG_IDS.includes(e.target?.id)) _updateCompleteBtn(); });
+document.getElementById('c-active').addEventListener('change', e => {
+  if (e.target?.name === 'disposition' || e.target?.name === 'opd-outcome') _d3OutcomeChosen = true;
+  if (_D3_DIAG_IDS.includes(e.target?.id)) _updateCompleteBtn();
+});
+window.d3GoDiagnosis = function () { _switchTab('diag'); document.getElementById('as-provisional-modern')?.focus(); };
+
 // Session 399c-P (T10): the draft is written for the visit the form was READ for, and only while that visit is still the open one
 // (a switch while the form was being read drops the write; the leave path below saves the left visit's typing first, on purpose).
 async function _saveDraftNow() {
@@ -200,15 +258,17 @@ async function _saveDraftNow() {
   if (!vid || !_draftDirty) return true;
   const { notes, visit } = await _collectConsultationFields();
   if (vid !== _activeVisitId || _stale(seq)) return false;
+  // D3 (owner OD6): the chief complaint and the chosen outcome go with the draft too -- the tab ✓ shows only what was SAVED
+  const formData = { ...notes, pain_score: visit.pain_score, chief_complaint: visit.chief_complaint, opd_outcome: _opdOutcome(), outcome_chosen: _d3OutcomeChosen };
   const { error } = await supabase.from('consultation_drafts').upsert({
     tenant_id:  tenantId,
     visit_id:   vid,
     doctor_id:  userId,
-    form_data:  { ...notes, pain_score: visit.pain_score },   // 399c-P (T27): the pain score is kept with the draft too
+    form_data:  formData,   // 399c-P (T27): the pain score is kept with the draft too
     updated_at: new Date().toISOString(),
   }, { onConflict: 'visit_id,doctor_id' });
   if (error) { console.warn('Autosave failed (non-fatal):', error.message); return false; }
-  if (vid === _activeVisitId && !_stale(seq)) _draftDirty = false;
+  if (vid === _activeVisitId && !_stale(seq)) { _draftDirty = false; _d3MarkSaved(formData); }
   return true;
 }
 
@@ -318,6 +378,13 @@ function _applyDraftToForm(notes) {
 
   // Session 399c-P (T27): a recorded pain score comes back with the draft (never set when the draft has none)
   if (notes.pain_score !== undefined && notes.pain_score !== null && notes.pain_score !== '') _setPain(notes.pain_score);
+  // D3 (OD6): the chief complaint and the chosen outcome kept with the draft come back with it (older drafts have neither)
+  if (_d3Txt(notes.chief_complaint)) document.getElementById('h-complaint').value = notes.chief_complaint;
+  if (notes.outcome_chosen === true && notes.disposition === 'opd' && notes.opd_outcome) {
+    const o = document.querySelector(`input[name="opd-outcome"][value="${notes.opd_outcome}"]`);
+    if (o) { o.checked = true; window.onOpdOutcomeChange(notes.opd_outcome); }
+  }
+  if (notes.outcome_chosen === true) _d3OutcomeChosen = true;
 
   const pf = notes.proforma_data;
   if (pf) {
@@ -334,7 +401,7 @@ function _applyDraftToForm(notes) {
 }
 
 window._restoreConsultationDraft = function() {
-  if (_pendingDraftNotes) _applyDraftToForm(_pendingDraftNotes);
+  if (_pendingDraftNotes) { _applyDraftToForm(_pendingDraftNotes); _d3MarkSaved(_d3FormSnapshot()); _updateCompleteBtn(); }
   _pendingDraftNotes = null;
   _draftDirty = false;  // just loaded, not user-edited yet
   document.getElementById('draft-resume-banner').style.display = 'none';
@@ -581,7 +648,75 @@ window.switchQueueTab = function(tab) {
     ipd.style.background = '#fce7f3'; ipd.style.color = '#be185d'; ipd.style.borderBottom = '2px solid #db2777'; ipd.style.fontWeight = '600';
     loadIPDPatients();
   }
+  setD3Active(_d3DrActive()); _d3ListTitle(_d3DrActive());   // D3: the menu's open item follows the queue tab, however it was switched
 };
+
+// ── D3 Doctor menu (spec §2.3, owner note dr; coverage part 1b) ── MY WORK · RECORDS. "The menu changes the queue list only. The open patient
+// stays open -- typed work is never lost": every item runs the page's own switchQueueTab (which already asks before leaving a typed ward round,
+// 399c-P T8, and never touches an open consultation). My stats = a later slice.
+const DR_ITEM_TAB = { opd: 'opd', tele: 'tele', review: 'review', pk: 'pk', 'my-patients': 'mine', abdm: 'abdm' };
+function _d3DrActive() {
+  if (_queueTab === 'ipd') return _ipdScope === 'dept' ? 'ward-round' : 'my-admitted';
+  return Object.keys(DR_ITEM_TAB).find(k => DR_ITEM_TAB[k] === _queueTab) || 'opd';
+}
+function _d3DrShown(id) { const b = document.getElementById(id); return !!b && !b.hidden && b.style.display !== 'none'; }
+function _d3DrMenu() {
+  const menu = document.getElementById('d3-menu');
+  if (!menu) return;
+  renderD3Menu(menu, [
+    { label: 'My work', items: [
+      { key: 'opd', label: 'OPD queue', icon: '🩺' },
+      _d3DrShown('q-tab-tele') && { key: 'tele', label: 'Tele', icon: '📞' },   // hidden while teleconsultation is OFF
+      { key: 'ward-round', label: 'IPD ward round', icon: '🛏️' },
+      { key: 'my-admitted', label: 'My admitted patients', icon: '🛌' },
+      _d3DrShown('q-tab-review') && { key: 'review', label: 'Review (trainees)', icon: '📝' },   // only for a reviewer, verification ON
+      { key: 'pk', label: 'Panchakarma', icon: '🌸' },
+      { key: 'stats', label: 'My stats', icon: '📈' },   // D3 (spec §2.5): the cut-down board
+    ] },
+    { label: 'Records', items: [
+      { key: 'search', label: 'Search patients', icon: '🔍' },
+      { key: 'my-patients', label: 'My patients', icon: '📋' },
+      { key: 'referrals', label: 'Referrals in', icon: '↪️' },
+      { key: 'abdm', label: 'ABDM', icon: '🔗', soon: abdmOn() ? null : 'soon' },
+    ] },
+  ], { activeKey: _d3DrActive(), label: 'Doctor menu', collapsible: true });   // OD18: the ‹ › handle, pulled in by default
+  const note = document.createElement('p');
+  note.className = 'd3-menu-note';
+  note.textContent = 'The menu changes the queue list only. The open patient stays open — typed work is never lost.';
+  menu.querySelector('.d3-menu-body')?.append(note);
+  _d3DrCounts();
+}
+// the badges = the page's own counts (OPD queue, tele, my admitted, review, referrals)
+const DR_COUNT = { opd: 'q-count', tele: 'q-tele-count', 'my-admitted': 'q-ipd-count', review: 'q-review-count', referrals: 'ref-panel-count' };
+function _d3DrCounts() {
+  for (const [k, id] of Object.entries(DR_COUNT)) {
+    const e = document.getElementById(id);
+    if (!e) continue;
+    const refHidden = k === 'referrals' && document.getElementById('ref-panel')?.style.display === 'none';
+    setD3Count(k, refHidden ? 0 : parseInt((e.textContent || '').replace(/\D/g, ''), 10) || 0);
+  }
+}
+window.d3MenuToggle = d3MenuToggle;
+window.d3Go = function (key) {
+  if (key === 'stats') { _d3ShowStats(); return; }
+  _d3HideStats();   // any other item: back to the working area (the open patient is still there)
+  if (key === 'search') { const q = document.getElementById('q-search'); q?.focus(); setD3Active('search'); return; }
+  if (key === 'referrals') {   // the referrals panel above the queue (shown only when referrals wait)
+    const p = document.getElementById('ref-panel');
+    if (p && p.style.display !== 'none') { const b = document.getElementById('ref-panel-body'); if (b) b.style.display = ''; p.scrollIntoView({ block: 'nearest' }); }
+    // nothing waiting: no pop-up (owner review 7 Dec) -- the item simply carries no badge
+    return;
+  }
+  if (key === 'ward-round' || key === 'my-admitted') { _ipdScope = key === 'ward-round' ? 'dept' : 'mine'; window.switchQueueTab('ipd'); return; }
+  const t = DR_ITEM_TAB[key];
+  if (t) window.switchQueueTab(t);
+};
+_d3DrMenu();
+_d3ListTitle(_d3DrActive());   // the list column's title from the start
+for (const id of [...Object.values(DR_COUNT), 'ref-panel']) {   // a count / the referrals panel changes -> the badge follows (no new polling)
+  const e = document.getElementById(id);
+  if (e) new MutationObserver(_d3DrCounts).observe(e, { childList: true, characterData: true, subtree: true, attributes: id === 'ref-panel' });
+}
 
 // ── 🔗 ABDM tab — cross-patient tracker of consent requests THIS doctor raised ──
 // Scoped server-side to doctor_id (see abdm-auth's hiu_list_consents). A patient-safety
@@ -797,7 +932,7 @@ async function loadQueue() {
 
   let query = supabase
     .from('visits')
-    .select('id, token_number, status, chief_complaint, created_at, is_on_request, visit_category, is_teleconsultation, meeting_url, doctor_id, screening_visit_id, patients(id, uhid, name, phone, abha_number, abha_address)')
+    .select('id, token_number, status, chief_complaint, created_at, is_on_request, visit_category, is_teleconsultation, meeting_url, doctor_id, screening_visit_id, is_new_patient, patients(id, uhid, name, phone, abha_number, abha_address)')
     .eq('tenant_id', tenantId)
     .in('status', ['waiting', 'in_progress'])
     .gte('created_at', start.toISOString())
@@ -865,6 +1000,8 @@ async function loadQueue() {
   document.getElementById('q-count').textContent      = opdQ.length;
   document.getElementById('q-tele-count').textContent = teleQ.length;
 
+  _d3QueueOrder = (_queueTab === 'tele' ? teleQ : opdQ).map(v => ({ id: v.id, status: v.status, token: _tokenOrInitials(v), name: v.patients?.name || '' }));
+  _d3SyncNext();
   if (!_queueListShown()) return;   // 399c-P (T28): counts only
   const shown = _queueTab === 'tele' ? teleQ : opdQ;
 
@@ -901,6 +1038,7 @@ async function loadQueue() {
         ${isEmergency ? '<span class="badge badge-emerg">EMERGENCY</span>' : ''}
         ${qf && !isEmergency ? `<span class="badge badge-tri-${_esc(qf.triage)}">${_esc(triageLabel(qf.triage).toUpperCase())}</span>` : ''}
         ${pay ? `<span class="badge badge-${pay}">${pay === 'paid' ? 'PAID' : 'PENDING'}</span>` : ''}
+        ${v.is_new_patient === true ? '<span class="badge badge-new">NEW</span>' : v.is_new_patient === false ? '<span class="badge badge-fu">FOLLOW-UP</span>' : ''}
         ${isTele ? '<span class="badge" style="background:#dbeafe;color:#1d4ed8">🎥 TELE</span>' : ''}
       </div>
       <div class="q-complaint">${_esc(v.chief_complaint || '—')}</div>
@@ -918,7 +1056,7 @@ async function loadQueue() {
 let _ipdScope = 'mine';
 let _myDeptIds = null;   // resolved once per page load
 
-window.setIpdScope = function(scope) { _ipdScope = scope === 'dept' ? 'dept' : 'mine'; loadIPDPatients(); };
+window.setIpdScope = function(scope) { _ipdScope = scope === 'dept' ? 'dept' : 'mine'; loadIPDPatients(); setD3Active(_d3DrActive()); _d3ListTitle(_d3DrActive()); };
 
 // profiles.department_id first; otherwise the departments matching my OPDs' ncism_code
 // (same OPD<->department join _setAdmDeptDefault() uses).
@@ -971,6 +1109,12 @@ async function loadIPDPatients() {
 
 // Part 2 -- open an admitted patient's ward round view inside doctor.html.
 let _ipdRows = [];
+// D3 (spec §2.4): "Next admitted patient ›" = the next row of the list as shown (page-only); the open guard asks first (T8)
+window.d3NextAdmitted = function () {
+  const cur = getOpenIpdAdmission()?.id, i = _ipdRows.findIndex(r => r.id === cur), n = i >= 0 ? _ipdRows[i + 1] : null;
+  if (!n) { _toast('No more patients in this list.', 'info'); return; }
+  window.openIpdRoundFromList(n.id);
+};
 window.openIpdRoundFromList = function(admId) {
   const a = _ipdRows.find(r => r.id === admId);
   if (!a) return;
@@ -1043,7 +1187,7 @@ function _ipdCard(a, f) {
   a._flagsHtml = chips.join('');
   return `<div class="q-card ipd-card" data-onclick="openIpdRoundFromList" data-onclick-a0="${a.id}">
     <div class="q-card-top">
-      <div class="q-token ipd-token">IPD</div>
+      <div class="q-token ipd-token"${a.beds?.bed_number ? ` title="Bed ${_esc(a.beds.bed_number)}"` : ''}>${a.beds?.bed_number ? _esc(a.beds.bed_number) : 'IPD'}</div>
       <div class="q-name">${_esc(a.patients?.name || '—')}</div>
       <div class="q-wait ipd-day" title="Admitted ${admDate}">Day ${day}${planned ? ` / ${_esc(String(planned))}` : ''}</div>
     </div>
@@ -1053,6 +1197,7 @@ function _ipdCard(a, f) {
       ${a.departments?.name ? `<span class="badge">${_esc(a.departments.name)}</span>` : ''}
     </div>
     <div class="q-complaint">${_esc(a.diagnosis_primary || '—')}</div>
+    <div class="d3-ipd-line">${_esc([a.beds?.ward_name, `Day ${day}`, a.diagnosis_primary].filter(Boolean).join(' · '))}</div>
     ${chips.length ? `<div class="ipd-flags">${chips.join('')}</div>` : ''}
     <div class="ipd-foot">Admitted ${admDate}${_ipdScope === 'dept' && a.admitting_doctor?.full_name ? ' · Dr ' + _esc(a.admitting_doctor.full_name.replace(/^Dr\.?\s*/i, '')) : ''}</div>
     <div style="margin-top:6px" data-onclick="_stopProp" data-onclick-a0="@event">
@@ -1135,6 +1280,7 @@ window.openReviewDraft = _switchGuard(async function(consultationNoteId) {
   if (ref.urgency) document.getElementById('ref-urgency').value = ref.urgency;
   _updateCompleteBtn();
   _draftDirty = false; _formDirty = false;
+  _d3MarkSaved(_d3FormSnapshot());   // D3 (OD6): the trainee's submitted note is the server's answer
 
   const btn = document.getElementById('btn-complete');
   btn.textContent = '✓ Finalize & Send to Pharmacy';
@@ -1788,6 +1934,7 @@ window.startConsultation = async function(visitId) {
 const _openFromCard = _switchGuard(visitId => _startConsultation(visitId));
 
 async function _startConsultation(visitId) {
+  _d3HideStats();   // D3: a patient opened from the queue shows over My stats
   _formDirty = false;   // Session 387-J1 (D13)
   _draftDirty = false;  // Session 399c-P (T10): nothing of the previous patient is "unsaved typing" of this one
   const seq = ++_openSeq;   // Session 399c-P: this open's load token
@@ -1923,7 +2070,9 @@ async function _startConsultation(visitId) {
   visitBadge.style.display = '';
 
   const followupInfo = document.getElementById('pt-followup-info');
-  if (isFollowup && _activePatient?.id) {
+  // D3 (owner review 7 Dec): the line under the name shows the last visit / diagnosis whenever it exists -- a follow-up booking, or a
+  // visit the server marked "not new" (visits.is_new_patient = false, session 371)
+  if ((isFollowup || visit.is_new_patient === false) && _activePatient?.id) {
     supabase.from('visits')
       .select('created_at, diagnosis')
       .eq('patient_id', _activePatient.id)
@@ -1963,6 +2112,8 @@ async function _startConsultation(visitId) {
 
   // Pre-fill chief complaint from visit
   document.getElementById('h-complaint').value = visit.chief_complaint || '';
+  _d3OutcomeChosen = false;
+  _d3MarkSaved({ chief_complaint: visit.chief_complaint || '' });   // D3 (OD6): only the server's answer counts at opening
 
   document.getElementById('welcome').style.display  = 'none';
   document.getElementById('c-history').style.display = 'none';   // Session 399c-P: a visit opens over nothing else
@@ -2149,7 +2300,19 @@ async function _prefillFromProvisional(visitId) {
 }
 
 // ── Tabs ──────────────────────────────────────────
-const ALL_TABS = ['hist','exam','proforma','assess','diag','rx','advice','disp','pk','adm','visha','abdm'];
+const ALL_TABS = ['hist','exam','proforma','assess','diag','proc','rx','advice','disp','pk','adm','visha','abdm'];   // D3 (D91): 'proc'
+// D3 (owner D91): the 🩹 Procedures tab follows the department procedures box -- shown only when the box shows (this visit's OPD offers
+// procedures, or the box has an error to say); hidden again -> back to History if it was the open tab
+(function _d3ProcTab() {
+  const box = document.getElementById('dept-proc-planner'), btn = document.getElementById('tab-btn-proc');
+  if (!box || !btn) return;
+  const sync = () => {
+    btn.style.display = box.hidden ? 'none' : '';
+    if (box.hidden && !document.getElementById('tab-proc')?.hidden) _switchTab('hist');
+  };
+  new MutationObserver(sync).observe(box, { attributes: true, attributeFilter: ['hidden'] });
+  sync();
+})();
 
 document.getElementById('tabs').addEventListener('click', e => {
   const btn = e.target.closest('.tab');
@@ -5997,6 +6160,7 @@ window.chooseNoPrescription = function() {
   if (r && !r.checked) { r.checked = true; window.onDispChange('opd'); }
   const o = document.querySelector('input[name="opd-outcome"][value="no_prescription"]');
   if (o) { o.checked = true; window.onOpdOutcomeChange('no_prescription'); }
+  _d3OutcomeChosen = true; _draftDirty = true;   // D3 (OD6): a choice of the doctor's
   _switchTab('disp');
   document.getElementById('opd-outcome-note')?.focus();
 };
@@ -6008,10 +6172,14 @@ function _updateCompleteBtn() {
     .some(inp => inp.value.trim().length > 0);
   const disp = document.querySelector('input[name=disposition]:checked')?.value || 'opd';
   const needsRx = disp === 'opd' && _opdOutcome() === 'prescription' && !(_finalMode && _awaitHasRx);
-  document.getElementById('btn-complete').disabled = needsRx && !hasRx;
+  // D3 (owner T33, page rule pre-demo): Complete needs at least one provisional diagnosis (a trainee's Submit for Review does not)
+  const noDiag = !_isTrainee && !_d3HasDiagnosis();
+  document.getElementById('btn-complete').disabled = (needsRx && !hasRx) || noDiag;
   // Session 387-J1 (§5.1): a greyed Complete always says why, with the way out
   const why = document.getElementById('complete-why');
   if (why) why.hidden = !(needsRx && !hasRx) || _isTrainee;
+  const whyDiag = document.getElementById('complete-why-diag');
+  if (whyDiag) whyDiag.hidden = !noDiag;
 }
 
 // ── Drug-Drug Interaction (DDI) Check — MOM.4 ────────────────────
@@ -8510,6 +8678,7 @@ document.getElementById('btn-mobile-back').addEventListener('click', _closeAsked
 
 function _closeConsult() {
   _formDirty        = false;
+  _d3OutcomeChosen  = false; _d3MarkSaved(null);   // D3 (OD6)
   _openSeq++;   // Session 399c-P: answers still on their way for this patient are dropped
   document.getElementById('close-confirm-panel').hidden = true;
   _activeVisitId    = null;
@@ -8923,11 +9092,13 @@ window.saveVishaCase = async function() {
 // ── Boot ──────────────────────────────────────────
 // Session 386e (owner Q7): no Tele queue tab while the platform's teleconsultation switch is OFF (the pilot)
 teleconsultOn(supabase).then(on => { if (!on) { const b = document.getElementById('q-tab-tele'); if (b) b.hidden = true; } });
+teleconsultOn(supabase).then(on => { if (!on) _d3DrMenu(); });   // D3: the menu drops Tele too (the line above kept as it was: check-386e T3)
 _initNamaste();
 _initIcd10();
 await Promise.all([loadQueue(), loadAlerts(), loadEmergencyConfirmations(), loadDepositBox(), loadAwaitingReports(), loadInventory(), _loadOpdAttendanceBanner(), loadOpdList(), loadDoctorOpds(), renderPromoBanner('promo-banner', { supabase, tenantId })]);
 
 async function _loadOpdAttendanceBanner() {
+  if (document.body.classList.contains('d3')) return _d3DrBand();   // D3 (spec §2.3): the department band instead
   const { data: t } = await supabase.from('tenants').select('ug_intake,opd_daily_target,type').eq('id', tenantId).single();
   if (!t || !isNCISMType(t.type)) return;
   const target = t.opd_daily_target || ((t.ug_intake || 0) * 2);
@@ -8956,6 +9127,388 @@ async function _loadOpdAttendanceBanner() {
     ? `NCISM OPD Alert — Only ${pts} (target: ${target}). ${target-(count||0)} more needed.`
     : `NCISM OPD — ${count||0} / ${target} patients seen today (${pct}%). Keep going to meet daily target.`;
 }
+// ── D3 (owner review of d3_doctor_v2, 7 Dec): the patient header, the banners row, the action bar's room ──
+// "Visit history" = the existing visit-history rail (visitTimeline.js decides whether there are earlier visits; the button follows it)
+// D3: the list column's title = the open menu item (the count stays in its bubble)
+// (the map lives inside the function: it may be called by switchQueueTab before this line of the module has run -- no TDZ)
+function _d3ListTitle(key) {
+  const titles = { opd: 'OPD queue', tele: 'Tele', 'ward-round': 'IPD ward round', 'my-admitted': 'My admitted patients', review: 'Review (trainees)',
+    pk: 'Panchakarma', 'my-patients': 'My patients', abdm: 'ABDM consent requests' };
+  const t = document.querySelector('.q-hdr-left .panel-title');
+  if (t && document.body.classList.contains('d3') && titles[key]) t.textContent = titles[key];
+}
+(function _d3DrHeader() {
+  if (!document.body.classList.contains('d3')) return;
+  const rail = document.getElementById('vh-rail'), btn = document.getElementById('pt-vh-btn');
+  if (rail && btn) {
+    const sync = () => { btn.hidden = rail.hidden && !rail.classList.contains('d3-vh-closed'); btn.setAttribute('aria-expanded', String(!rail.classList.contains('d3-vh-closed'))); };
+    new MutationObserver(sync).observe(rail, { attributes: true, attributeFilter: ['hidden', 'class'] });
+    sync();
+  }
+  _d3DrOneRowHeader();
+  // the action bar's height -> the consultation side keeps that room at its bottom, so the bar never covers a field (owner review 7 Dec)
+  // OD19 (owner, 8 Dec 2026): the two "why" lines of a greyed Complete leave the bar: an ⓘ beside Complete says them (title + aria);
+  // they show in full (today's text + links) in a panel above the bar only when Complete is pressed while greyed, or the ⓘ is pressed
+  const why1 = document.getElementById('complete-why'), why2 = document.getElementById('complete-why-diag');
+  const cb = document.getElementById('btn-complete');
+  const bar = document.getElementById('c-active-action-bar');
+  if (why1 && why2 && cb && bar) {
+    const row = document.createElement('div'); row.className = 'd3-why-row'; row.id = 'd3-why-row'; row.setAttribute('role', 'region'); row.setAttribute('aria-label', 'Why Complete is not available');
+    why1.before(row); row.append(why2, why1);
+    const wrap = document.createElement('span'); wrap.className = 'd3-complete-wrap'; cb.before(wrap); wrap.append(cb);
+    const catcher = document.createElement('button');   // over a GREYED Complete only (a disabled button gets no click): opens the reasons
+    catcher.type = 'button'; catcher.className = 'd3-complete-catch'; catcher.tabIndex = -1; catcher.setAttribute('aria-hidden', 'true'); catcher.dataset.onclick = 'd3CompleteWhy';
+    wrap.append(catcher);
+    const info = document.createElement('button');
+    info.type = 'button'; info.id = 'd3-complete-info'; info.className = 'd3-complete-info'; info.dataset.onclick = 'd3CompleteWhy'; info.textContent = 'ⓘ';
+    info.setAttribute('aria-controls', 'd3-why-row'); info.setAttribute('aria-expanded', 'false'); info.setAttribute('aria-describedby', 'complete-why-diag complete-why');
+    wrap.after(info);
+    bar.append(row);   // the panel floats above the bar (CSS), its links keep their handlers
+    const sync = () => {
+      const lines = [why2, why1].filter(w => !w.hidden).map(w => w.textContent.replace(/\s+/g, ' ').trim());
+      const greyed = cb.disabled && cb.style.display !== 'none';
+      info.hidden = !(greyed && lines.length);
+      info.title = lines.join(' · ');
+      info.setAttribute('aria-label', 'Why Complete is not available: ' + (lines.join('. ') || 'nothing missing'));
+      if (!greyed || !lines.length) _d3WhyOpen(false);
+    };
+    new MutationObserver(sync).observe(cb, { attributes: true, attributeFilter: ['disabled', 'style'] });
+    for (const w of [why1, why2]) new MutationObserver(sync).observe(w, { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true });
+    sync();
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && bar.classList.contains('d3-why-open')) { _d3WhyOpen(false); info.focus(); } });
+  }
+  if (bar && 'ResizeObserver' in window) new ResizeObserver(() => { if (bar.offsetHeight) document.body.style.setProperty('--d3-bar-h', bar.offsetHeight + 'px'); }).observe(bar);
+})();
+function _d3WhyOpen(open) {
+  const bar = document.getElementById('c-active-action-bar'), info = document.getElementById('d3-complete-info');
+  if (!bar) return;
+  bar.classList.toggle('d3-why-open', !!open);
+  info?.setAttribute('aria-expanded', String(!!open));
+}
+window.d3CompleteWhy = function () {
+  const bar = document.getElementById('c-active-action-bar');
+  const open = !bar.classList.contains('d3-why-open');
+  _d3WhyOpen(open);
+  if (open) document.querySelector('#d3-why-row .complete-why:not([hidden]) .link-btn')?.focus();
+};
+
+// ── OD19 (owner, 8 Dec 2026): the patient header = ONE row (~52 px) -- token · name · age / sex · NEW / FOLLOW-UP · UHID · the chief
+// complaint (ellipsis, the whole of it on hover) · the alert chips · ▾ More. The SAME elements (ids, handlers and the page's own show / hide
+// kept): the allergy banner becomes the red chip itself (click = Manage, as before); Screening findings, a referral and a high-risk pregnancy
+// become chips that open their full banner (every word, the Return to Screening / Mark Seen buttons) under the row; "▾ More" opens the rest
+function _d3DrOneRowHeader() {
+  const hdr = document.getElementById('pt-hdr'), row = hdr?.querySelector('.pt-hdr-row1');
+  if (!hdr || !row) return;
+  hdr.classList.add('d3-one-row');
+  const uhid = document.getElementById('pt-uhid')?.closest('.pt-meta');
+  const complaint = document.getElementById('pt-complaint');
+  const more = document.getElementById('pt-detail-toggle');
+  if (uhid) { uhid.classList.add('d3-pt-uhid'); complaint.before(uhid); }
+  const chips = document.createElement('div'); chips.className = 'd3-pt-chips'; chips.id = 'd3-pt-chips';
+  more.before(chips);
+  const al = document.getElementById('allergy-banner');
+  if (al) { chips.append(al); al.classList.add('d3-chip', 'd3-chip-red');
+    const t = document.getElementById('allergy-banner-text');
+    const syncAl = () => { al.title = 'Known allergies: ' + (t?.textContent || '') + ' — click to manage'; };
+    new MutationObserver(syncAl).observe(t, { childList: true, characterData: true, subtree: true }); syncAl(); }
+  const link = document.getElementById('pt-abdm-link');
+  if (link) chips.append(link);
+  // the full banners under the row, each opened by its chip (one at a time)
+  const pops = document.createElement('div'); pops.className = 'd3-pt-pops';
+  hdr.append(pops);
+  const specs = [
+    { id: 'scr-findings', chip: 'd3-chip-scr', cls: 'd3-chip-blue', shown: e => !e.hidden, label: () => '🩺 Screening' },
+    { id: 'ref-banner', chip: 'd3-chip-ref', cls: 'd3-chip-gold', shown: e => e.style.display !== 'none',
+      label: () => '📋 Referral' },
+    { id: 'anc-risk-banner', chip: 'd3-chip-anc', cls: 'd3-chip-red', shown: e => e.style.display !== 'none', label: () => '🚨 High-risk pregnancy' },
+  ];
+  for (const s of specs) {
+    const el = document.getElementById(s.id);
+    if (!el) continue;
+    pops.append(el); el.classList.add('d3-pt-pop');
+    const b = document.createElement('button');
+    b.type = 'button'; b.id = s.chip; b.className = `d3-chip ${s.cls}`; b.dataset.onclick = 'd3PtChip'; b.dataset.onclickA0 = s.id;
+    b.setAttribute('aria-controls', s.id); b.setAttribute('aria-expanded', 'false'); b.hidden = true;
+    const ico = document.createElement('span'); ico.className = 'd3-chip-ico'; ico.setAttribute('aria-hidden', 'true');
+    const txt = document.createElement('span'); txt.className = 'd3-chip-txt'; const caret = document.createElement('span'); caret.className = 'd3-chip-caret'; caret.setAttribute('aria-hidden', 'true'); caret.textContent = '▾';
+    b.append(ico, txt, caret);
+    chips.append(b);
+    const sync = () => {
+      const on = s.shown(el);
+      b.hidden = !on;
+      const [i0, ...rest] = s.label().split(' ');
+      ico.textContent = i0; txt.textContent = rest.join(' ');
+      b.setAttribute('aria-label', rest.join(' ') + (on ? ' — show the details' : ''));
+      // the hover text = the banner's words (leaf by leaf, so "Triage Urgent Vitals …" keeps its spaces), never its buttons / reason box
+      const words = [], tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) { const t = n.textContent.trim(); if (t && !n.parentElement.closest('button, textarea, label, .rts-panel, .rts-msg')) words.push(t); }
+      b.title = words.join(' ').replace(/\s+/g, ' ').slice(0, 300) || txt.textContent;
+      if (!on && el.classList.contains('d3-pop-open')) { el.classList.remove('d3-pop-open'); b.setAttribute('aria-expanded', 'false'); }
+    };
+    new MutationObserver(sync).observe(el, { attributes: true, attributeFilter: ['hidden', 'style'], childList: true, characterData: true, subtree: true });
+    sync();
+  }
+  // never wider than the card: when the row does not fit, the chips other than the allergy one show their icon only (the words stay in
+  // aria-label and on hover; a click still opens the full banner)
+  const fit = () => {
+    row.classList.remove('d3-chips-compact');
+    if (row.scrollWidth > row.clientWidth + 1) row.classList.add('d3-chips-compact');
+  };
+  if ('ResizeObserver' in window) new ResizeObserver(fit).observe(row);
+  new MutationObserver(fit).observe(chips, { attributes: true, subtree: true, attributeFilter: ['hidden', 'style'], childList: true });
+  new MutationObserver(fit).observe(row, { childList: true, characterData: true, subtree: true });
+  // the chief complaint: one line with an ellipsis; the whole complaint on hover (title) -- the page writes its text
+  const syncC = () => { complaint.title = complaint.textContent.trim(); };
+  new MutationObserver(syncC).observe(complaint, { childList: true, characterData: true, subtree: true }); syncC();
+  more.setAttribute('aria-controls', 'pt-hdr-detail');
+  const syncMore = () => more.setAttribute('aria-expanded', String(document.getElementById('pt-hdr-detail').classList.contains('open')));
+  new MutationObserver(syncMore).observe(document.getElementById('pt-hdr-detail'), { attributes: true, attributeFilter: ['class'] }); syncMore();
+}
+window.d3PtChip = function (id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const open = !el.classList.contains('d3-pop-open');
+  for (const p of document.querySelectorAll('.d3-pt-pop.d3-pop-open')) { p.classList.remove('d3-pop-open'); document.querySelector(`[aria-controls="${p.id}"].d3-chip`)?.setAttribute('aria-expanded', 'false'); }
+  if (open) { el.classList.add('d3-pop-open'); document.querySelector(`[aria-controls="${id}"].d3-chip`)?.setAttribute('aria-expanded', 'true'); }
+};
+
+// ── OD19: the tabs in ONE row; when they do not fit, the row scrolls sideways with ‹ › (no tab hidden; Tab key reaches every tab) ──
+(function _d3DrTabsRow() {
+  if (!document.body.classList.contains('d3')) return;
+  const tabs = document.getElementById('tabs');
+  if (!tabs) return;
+  const wrap = document.createElement('div'); wrap.className = 'd3-tabs-wrap'; tabs.before(wrap);
+  const arrow = (dir, label, txt) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'd3-tabs-arrow'; b.id = `d3-tabs-${dir < 0 ? 'prev' : 'next'}`;
+    b.dataset.onclick = 'd3TabsScroll'; b.dataset.onclickA0 = String(dir); b.setAttribute('aria-label', label); b.setAttribute('aria-controls', 'tabs'); b.textContent = txt; b.hidden = true; return b; };
+  const prev = arrow(-1, 'Scroll the tabs left', '‹'), next = arrow(1, 'Scroll the tabs right', '›');
+  wrap.append(prev, tabs, next);
+  const sync = () => {
+    const over = tabs.scrollWidth > tabs.clientWidth + 1;
+    prev.hidden = next.hidden = !over;
+    prev.disabled = tabs.scrollLeft <= 1; next.disabled = tabs.scrollLeft + tabs.clientWidth >= tabs.scrollWidth - 1;
+  };
+  tabs.addEventListener('scroll', sync, { passive: true });
+  if ('ResizeObserver' in window) new ResizeObserver(sync).observe(tabs);
+  new MutationObserver(sync).observe(tabs, { attributes: true, subtree: true, attributeFilter: ['style', 'class', 'hidden'] });
+  // the chosen tab is always brought into view (a click, the keyboard, or the page switching tab itself)
+  // (only the tab row scrolls -- scrollIntoView would also move the consultation side sideways)
+  const reveal = a => { if (!a || tabs.scrollWidth <= tabs.clientWidth + 1) return; const t = tabs.getBoundingClientRect(), r = a.getBoundingClientRect();
+    if (r.left < t.left) tabs.scrollLeft -= t.left - r.left + 4; else if (r.right > t.right) tabs.scrollLeft += r.right - t.right + 4; };
+  tabs.addEventListener('focusin', e => reveal(e.target.closest('.tab')));
+  new MutationObserver(() => reveal(tabs.querySelector('.tab.active')))
+    .observe(tabs, { attributes: true, subtree: true, attributeFilter: ['class'] });
+  sync();
+})();
+window.d3TabsScroll = function (dir) {
+  const tabs = document.getElementById('tabs');
+  if (tabs) tabs.scrollBy({ left: Number(dir) * Math.max(160, tabs.clientWidth * 0.6), behavior: 'smooth' });
+};
+// the queue's alert boxes become separate terracotta cards ABOVE the queue card (board): a title with the count badge on the right,
+// one click opens the list; shown only when they have rows (the page already hides an empty box). The same elements, ids kept.
+(function _d3DrAlerts() {
+  if (!document.body.classList.contains('d3')) return;
+  const inner = document.querySelector('.q-panel-inner');
+  if (!inner) return;
+  const ids = ['er-confirm-box', 'dep-wait-box', 'aw-today-box', 'aw-rep-box'];
+  const keep = ['aw-reassign-panel', 'dep-waiver-report'];
+  const boxes = ids.concat(keep).map(id => document.getElementById(id)).filter(Boolean);
+  const alerts = document.createElement('div'); alerts.className = 'd3-dr-alerts';
+  const card = document.createElement('div'); card.className = 'd3-q-card';
+  [...inner.children].forEach(ch => { if (!boxes.includes(ch)) card.append(ch); });
+  alerts.append(...boxes);
+  inner.append(alerts, card);
+  for (const id of ids) {
+    const box = document.getElementById(id), title = box?.firstElementChild, list = box?.querySelector('[id$="-list"]');
+    if (!box || !title || !list) continue;
+    const hd = document.createElement('button');
+    hd.type = 'button'; hd.className = 'd3-dr-alert-hd'; hd.dataset.onclick = 'd3ToggleAlert'; hd.dataset.onclickA0 = id;
+    hd.setAttribute('aria-expanded', 'false'); hd.setAttribute('aria-controls', list.id);
+    const label = document.createElement('span'); label.className = 'd3-dr-alert-title'; label.textContent = title.textContent.trim();
+    const count = document.createElement('span'); count.className = 'd3-dr-alert-count'; count.id = `${id}-count`;
+    hd.append(label, count);
+    title.replaceWith(hd);
+    box.classList.add('d3-dr-alert', 'd3-collapsed');
+    const sync = () => { count.textContent = String(list.childElementCount); };
+    new MutationObserver(sync).observe(list, { childList: true });
+    sync();
+  }
+})();
+window.d3ToggleAlert = function (id) {
+  const box = document.getElementById(id), hd = box?.querySelector('.d3-dr-alert-hd');
+  if (!box || !hd) return;
+  const open = box.classList.toggle('d3-collapsed') === false;
+  hd.setAttribute('aria-expanded', String(open));
+};
+window.d3ToggleVisitHistory = function () {
+  const rail = document.getElementById('vh-rail');
+  if (!rail) return;
+  rail.classList.toggle('d3-vh-closed');
+};
+
+// ── D3 (spec §2.3, owner note dr / review 7 Dec): the NCISM band of the DOCTOR'S department, in #ncism-opd-banner (id kept) ──
+// OPD = ncism_opd_dept_daily (today + the month to date ÷ OPD days, deptRangeModel -- Reception's counting); IPD = the department's census
+// beds now (isCensusBed), occupancy today vs the hospital's 75 % line, this month's Table-9 bed-day AVERAGE vs the department's NCISM
+// minimum (yearly average; PG 80 %) -- the one occupancy rule (js/config/ncism.js). A doctor with no department: no band (never guessed).
+// A read that failed shows "could not load", never 0.
+// OD18: the band's strip / full cards, remembered per user (localStorage ax:dr-band-open:<user>)
+// a function DECLARATION (hoisted): the band is first drawn during the top-level await above this line -- a const here would not exist yet
+// (CLAUDE.md recurring bug class 6; found by check-d3-doctor-od18 B2)
+function _d3DrBandKey() { return `ax:dr-band-open:${userId}`; }
+function _d3DrBandOpen() { try { return localStorage.getItem(_d3DrBandKey()) === '1'; } catch { return false; } }
+function _d3DrBandApply(open) {
+  const strip = document.getElementById('d3-dr-strip'), cards = document.getElementById('d3-dr-cards');
+  if (!strip || !cards) return;
+  cards.hidden = !open;
+  strip.setAttribute('aria-expanded', String(open));
+  const more = strip.querySelector('.d3-dr-strip-more');
+  if (more) more.textContent = open ? '▴ Hide details' : '▾ Details';
+}
+window.d3DrBandToggle = function () {
+  const open = !_d3DrBandOpen();
+  try { localStorage.setItem(_d3DrBandKey(), open ? '1' : '0'); } catch { /* not remembered */ }
+  _d3DrBandApply(open);
+};
+async function _d3DrBand() {
+  const el = document.getElementById('ncism-opd-banner');
+  if (!el) return;
+  const deptIds = await _resolveMyDeptIds();
+  if (!deptIds.length) { el.hidden = true; el.style.display = 'none'; return; }
+  const dept = deptIds[0];
+  const today = todayISTStr(), monthFrom = istMonthStr() + '-01';
+  const [dd, daily, beds, dep, adm] = await Promise.all([
+    supabase.rpc('ncism_opd_dept_daily', { p_from: monthFrom, p_to: today }),
+    supabase.rpc('ncism_opd_daily', { p_from: monthFrom, p_to: today }),
+    supabase.from('beds').select('department_id,status,bed_type').eq('tenant_id', tenantId).eq('department_id', dept),
+    supabase.from('departments').select('id,name,is_pg_dept').eq('id', dept).maybeSingle(),
+    supabase.from('ipd_admissions').select('id,department_id,admitted_at,discharged_at').eq('tenant_id', tenantId).eq('department_id', dept)
+      .lte('admitted_at', today + 'T23:59:59.999+05:30').or(`discharged_at.is.null,discharged_at.gte.${istDayStartUTC(monthFrom)}`),
+  ]);
+  const name = dep.data?.name || 'Department';
+  // OPD
+  let opd = { seen: null, target: null, monthAvg: null, scope: name };
+  if (!dd.error && !daily.error && Array.isArray(dd.data)) {
+    const rows = dd.data.filter(r => r.department_id === dept);
+    const t = rows.find(r => r.day === today);
+    const m = deptRangeModel(rows, daily.data || []).depts[0];
+    opd = { seen: t ? Number(t.seen || 0) : 0, target: t?.target == null ? m?.targetPerDay ?? null : Number(t.target), monthAvg: m ? Math.round(m.avg) : null, scope: name };
+  }
+  // IPD
+  let ipd = { occupied: null, total: null, monthAvg: null, scope: name, ncismMin: ncismOccupancyMin(dep.data) };
+  if (!beds.error) {
+    const census = (beds.data || []).filter(isCensusBed);
+    const nDays = periodDaysInclusive(monthFrom, today);
+    const days = adm.error ? null : Object.values(bedDaysByDept(adm.data || [], monthFrom, today)).reduce((n, d) => n + d, 0);
+    // ONE occupancy rule (ncism.js bedDayOccupancy): over 100 % = "data check needed" + the reason (owner, 8 Dec 2026)
+    const occ = days == null ? { pct: null, check: null } : bedDayOccupancy(days, census.length, nDays, (adm.data || []).filter(a => !a.discharged_at).length);
+    ipd = { ...ipd, occupied: census.filter(b => b.status === 'occupied').length, total: census.length,
+      monthAvg: occ.pct, monthCheck: occ.check,
+      extra: { label: 'Free', value: census.filter(b => b.status !== 'occupied').length } };
+  }
+  const wrap = document.createElement('div');
+  wrap.className = 'd3-bands';
+  wrap.id = 'd3-dr-cards';
+  wrap.append(opdBand(opd), ipdBand(ipd));
+  // OD18 (owner, 8 Dec 2026): collapsed by default to ONE slim strip -- OPD seen / target · % · IPD occupied / beds · ⚠ data check (if any) ·
+  // ▾ Details; a click opens the two full cards; remembered per user. (The MS desk, Dashboard and Screening keep their full cards.)
+  const pct = opd.seen != null && opd.target ? Math.round(opd.seen * 100 / opd.target) : null;
+  const strip = document.createElement('button');
+  strip.type = 'button'; strip.id = 'd3-dr-strip'; strip.className = 'd3-dr-strip';
+  strip.dataset.onclick = 'd3DrBandToggle';
+  strip.setAttribute('aria-controls', 'd3-dr-cards');
+  const part = (t, cls) => { const s = document.createElement('span'); s.textContent = t; if (cls) s.className = cls; return s; };
+  strip.append(part(`OPD ${opd.seen ?? '—'} / ${opd.target ?? '—'}`), part(pct == null ? '—' : pct + '%'),
+    part(`IPD ${ipd.occupied ?? '—'} / ${ipd.total ?? '—'}`), ...(ipd.monthCheck ? [part('⚠ data check', 'd3-dr-strip-warn')] : []),
+    part('', 'd3-dr-strip-more'));
+  el.replaceChildren(strip, wrap);
+  _d3DrBandApply(_d3DrBandOpen());
+  el.removeAttribute('style');
+  el.hidden = false;
+  el.classList.add('d3-dr-band');
+}
+
+// ── D3 (spec §2.3, board "Doctor — proposed"): "Next patient ›" = the next WAITING token in the queue's own order (never the open
+// visit, never one another doctor has in progress). Opening goes through startConsultation (the 399c-P switch guard asks first when
+// typed work is unsaved). After a Complete the welcome pane offers it -- one click, never opened by itself.
+
+function _d3NextWaiting() { return _d3QueueOrder.find(v => v.status === 'waiting' && v.id !== _activeVisitId) || null; }
+function _d3SyncNext() {
+  const n = _d3NextWaiting(), w = document.getElementById('welcome-next'), b = document.getElementById('btn-next-patient');
+  if (w) { w.hidden = !n; w.textContent = n ? `Next patient › #${n.token} ${n.name}` : 'Next patient ›'; }
+  if (b) b.disabled = !n;
+}
+window.d3NextPatient = function () {
+  const n = _d3NextWaiting();
+  if (!n) { _toast('No one else is waiting.', 'info'); return; }
+  window.startConsultation(n.id);
+};
+
+// ── D3 (spec §2.5, owner OD2 / OD3 / OD11): the cut-down My stats. Numbers with a source only (rule 7):
+//   OPD   your consultations today / this month = own visits completed (status completed, not deleted) by the visit date in IST -- a head
+//         count, RLS = own rows; labelled "not the NCISM count" (rule 8: the NCISM figure is the band)
+//   IPD   in ward now = own open admissions (the list's rule); admitted / discharged this month = own admissions by admitted_at /
+//         discharged_at in IST (event dates, never status)
+//   Pending on me = the page's own lists (Review drafts, reports waiting) -- no second count
+// Not shown pre-demo: the per-day chart, share of department, time per patient, referred / admitted, LAMA, length of stay, bed-days, Print.
+async function _d3ShowStats() {
+  const box = document.getElementById('c-stats');
+  if (!box) return;
+  document.querySelector('.c-panel')?.classList.add('d3-stats-open');
+  box.hidden = false;
+  setD3Active('stats');
+  const open = !!_activeVisitId || !!getOpenIpdAdmission();
+  const back = document.getElementById('c-stats-back');
+  if (back) back.hidden = !open;
+  document.getElementById('c-stats-title').textContent = `My stats — ${profile.full_name || 'Doctor'}`;
+  const today = todayISTStr(), monthFrom = istMonthStr() + '-01', end = today + 'T23:59:59.999+05:30';
+  const tile = (label, value, sub) => {
+    const t = document.createElement('div'); t.className = 'd3-kpi';
+    const l = document.createElement('div'); l.className = 'd3-kpi-label'; l.textContent = label;
+    const v = document.createElement('div'); v.className = 'd3-kpi-value'; v.textContent = value;
+    t.append(l, v);
+    if (sub) { const u = document.createElement('div'); u.className = 'd3-kpi-sub'; u.textContent = sub; t.append(u); }
+    return t;
+  };
+  const num = r => (r.error ? 'could not load' : String(r.count ?? 0));   // a failed read is never 0
+  const opdQ = from => supabase.from('visits').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('doctor_id', userId)
+    .eq('status', 'completed').or('is_deleted.is.null,is_deleted.eq.false').gte('created_at', istDayStartUTC(from)).lte('created_at', end);
+  const ipdQ = () => supabase.from('ipd_admissions').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('admitting_doctor_id', userId);
+  const opdEl = document.getElementById('c-stats-opd'), ipdEl = document.getElementById('c-stats-ipd'), pend = document.getElementById('c-stats-pending');
+  for (const el of [opdEl, ipdEl]) el.replaceChildren(tile('Loading…', '…'));
+  const [dT, dM, inWard, admM, disM] = await Promise.all([opdQ(today), opdQ(monthFrom),
+    ipdQ().in('status', ['admitted', 'clinically_discharged']),
+    ipdQ().gte('admitted_at', istDayStartUTC(monthFrom)).lte('admitted_at', end),
+    ipdQ().gte('discharged_at', istDayStartUTC(monthFrom)).lte('discharged_at', end)]);
+  if (box.hidden) return;
+  opdEl.replaceChildren(tile('Your consultations today', num(dT), 'completed, by visit date'), tile('This month', num(dM), `from ${monthFrom.split('-').reverse().join('/')}`));
+  ipdEl.replaceChildren(tile('In ward now', num(inWard), 'admitted under you'), tile('Admitted this month', num(admM), 'by the admission date'),
+    tile('Discharged this month', num(disM), 'by the discharge date'));
+  // Pending on me: the page's own lists
+  const chip = (label, n) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'd3-pending-chip';
+    b.textContent = `${label} · ${n}`; return b;
+  };
+  const chips = [];
+  if (_d3DrShown('q-tab-review')) {
+    const c = chip('Review notes to sign', parseInt(document.getElementById('q-review-count')?.textContent, 10) || 0);
+    c.dataset.onclick = 'd3Go'; c.dataset.onclickA0 = 'review'; chips.push(c);
+  }
+  const reps = (document.getElementById('aw-rep-list')?.childElementCount || 0) + (document.getElementById('aw-today-list')?.childElementCount || 0);
+  const rc = chip('Reports to review', reps); rc.dataset.onclick = 'd3OpenReports'; chips.push(rc);
+  pend.replaceChildren(...chips);
+}
+function _d3HideStats() {
+  const box = document.getElementById('c-stats');
+  if (!box || box.hidden) return;
+  box.hidden = true;
+  document.querySelector('.c-panel')?.classList.remove('d3-stats-open');
+  setD3Active(_d3DrActive());
+}
+window.d3CloseStats = function () { _d3HideStats(); };
+window.d3OpenReports = function () {
+  _d3HideStats(); window.switchQueueTab('opd');
+  for (const id of ['aw-today-box', 'aw-rep-box']) { const b = document.getElementById(id); if (b && !b.hidden && b.classList.contains('d3-collapsed')) window.d3ToggleAlert(id); }
+};
+
 // ── §18bc Pharmacovigilance ADR Reporting ────────────────────────
 function openAdrModal() {
   if (!_activePatient) { alert('Select a patient first.'); return; }

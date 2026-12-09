@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"/>
+<meta http-equiv="X-Content-Type-Options" content="nosniff"/>
+<script src="js/core/authGate.js"></script>
+<title>MS desk — AyurXpert</title>
+<link rel="icon" href="assets/icon.svg"/>
+<link rel="manifest" href="manifest.json"/>
+<meta name="theme-color" content="#14532D"/>
+<link rel="stylesheet" href="css/fonts/pj-400-500-600-700-800.css"/>
+<link rel="stylesheet" href="css/d3.css"/>
+</head>
+<!-- D3 (spec §2.9, owner OD2): the Medical Superintendent's desk -- today's numbers only; every "Needs my decision" count is
+     labelled "waiting" (the server inbox "only what I may decide" is post-demo). Only PRE figures are drawn; POST ones are absent. -->
+<body class="d3">
+<div class="d3-shell">
+<nav class="d3-menu" id="d3-menu" aria-label="MS desk menu"></nav>
+<main class="d3-main" id="ms-main">
+
+  <div id="ms-not-ms" class="d3-card" hidden>
+    <h1>MS desk</h1>
+    <p>This page is for the Medical Superintendent.</p>
+    <p><a id="ms-not-ms-home" class="d3-btn d3-btn-primary" href="doctor.html">Go to my page</a></p>
+  </div>
+
+  <div id="ms-desk" hidden>
+    <div class="d3-crumb">Overview<span class="d3-sep" aria-hidden="true">›</span>MS desk</div>
+    <div class="d3-titlebar">
+      <div>
+        <h1>MS desk</h1>
+        <div class="d3-infoline"><span id="ms-when"></span> · whole hospital</div>
+      </div>
+      <div class="d3-actions">
+        <button type="button" class="d3-btn d3-btn-outline" data-onclick="msRefresh">↻ Refresh</button>
+        <a class="d3-btn d3-btn-primary" href="doctor.html">🩺 My OPD queue</a>
+      </div>
+    </div>
+
+    <section class="d3-card" aria-label="NCISM bands"><div class="d3-bands" id="ms-bands"></div></section>
+    <section class="d3-card" id="ms-nmd" aria-label="Needs my decision"></section>
+    <section class="d3-card" id="ms-emergency" aria-label="Emergency admissions to confirm"></section>
+    <section class="d3-card" aria-label="Staffing today">
+      <div class="d3-card-h"><span>Staffing today</span></div>
+      <div id="ms-staffing"></div>
+    </section>
+    <section class="d3-card" id="ms-beds" aria-label="Beds by department"></section>
+    <section class="d3-card" aria-label="Quality this week">
+      <div class="d3-card-h"><span>Quality this week</span><span class="d3-card-sub">the last 7 days</span></div>
+      <div id="ms-quality"></div>
+    </section>
+  </div>
+
+</main>
+</div>
+<script type="module" src="./js/pwa/register-sw.js"></script>
+<script type="module" src="./js/pages/ms-desk.js"></script>
+</body>
+</html>

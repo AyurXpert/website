@@ -30,6 +30,11 @@ export function getHomePage(profile) {
   if (profile?.role === ROLES.THERAPIST && DESIGNATION_HOME[profile?.designation]) {
     return DESIGNATION_HOME[profile.designation];
   }
+  // D3 (spec §2.9, owner OD2): the Medical Superintendent's home is the MS desk (the page needs role doctor / dept_admin, primary or
+  // second, and this designation). The Deputy MS keeps doctor.html (spec §2.9 risks).
+  if (profile?.designation === 'medical_superintendent' && (profile?.role === ROLES.DOCTOR || profile?.role === ROLES.DEPT_ADMIN)) {
+    return 'ms-desk.html';
+  }
   return ROLE_HOME[profile?.role] || 'admin.html';
 }
 
@@ -483,6 +488,10 @@ export async function logout() {
   try {
     await Promise.race([supabase.rpc('end_my_duty'), new Promise(r => setTimeout(r, 2000))]);
   } catch { /* the sign-out goes on */ }
+  // OD17 (owner, 8 Dec 2026): the saved main-menu copies (localStorage ax:d3-main:<user>:<role>, d3Menu.js) go with the sign-out -- the
+  // next person on this browser never sees them (the pulled-in / out preference ax:d3-main-open:<user> is a setting, not a menu: kept)
+  try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('ax:d3-main:')) localStorage.removeItem(k); } }
+  catch { /* storage blocked: nothing kept either */ }
   const { error } = await supabase.auth.signOut({ scope: 'global' }); // invalidate ALL sessions on all devices
   // Owner, 6 Nov 2026: the server could not be told (no connection), and the library then keeps the session: this browser's copy goes here, signed out means signed out
   if (error) { try { localStorage.removeItem(supabase.auth.storageKey); } catch { /* storage blocked */ } }

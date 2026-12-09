@@ -1,0 +1,115 @@
+/* =====================================================================================================================
+   LIGHT D3 (owner OD12 Tier B, 7 Dec 2026; OD13 C1): the demo-path / remaining pages get the D3 frame (header + the dark menu of the role's
+   pages, navbar.js) and the D3 LOOK only -- font, colours, cards, buttons, white bordered fields. NO layout change: nothing here sets a
+   width, a height, a position, a margin or a padding of the page's own elements; ids, handlers and structure are untouched.
+   Only under <body class="d3 d3-light">; loaded after the page's own <style> and css/d3.css.
+   ===================================================================================================================== */
+
+/* the font: Plus Jakarta Sans everywhere in the page (its own CSS names DM Sans / Cormorant Garamond, which are no longer loaded) */
+.d3.d3-light .d3-main, .d3.d3-light .d3-main :where(*:not(svg):not(svg *)) { font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+/* headings: the D3 font; the colour stays the page's own (a white title on a dark banner stays white -- owner review 7 Dec 2026) */
+.d3.d3-light .d3-main :where(h1, h2, h3, h4) { font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important; letter-spacing: -.01em; }
+.d3.d3-light .d3-main :where(h1) { font-weight: 800; }
+.d3.d3-light .d3-main :where(h2, h3) { font-weight: 700; }
+
+/* the page: sage */
+.d3.d3-light .d3-main { background: var(--d3-page); color: var(--d3-ink); }
+
+/* cards / panels / sections: ivory, the D3 border */
+.d3.d3-light .d3-main :where(.card, .panel, .box, .section-card, .stat-card, .kpi, .tile, .modal, .modal-box, .modal-content) {
+  background-color: var(--d3-card); border-color: var(--d3-card-border);
+}
+
+/* buttons: primary = D3 green, outline = green outline, danger / cancel = red; colours only (sizes untouched) */
+.d3.d3-light .d3-main :where(.btn-primary, .btn-save, .btn-green, button.primary) { background-color: var(--d3-primary); border-color: var(--d3-primary); color: var(--d3-on-primary); }
+.d3.d3-light .d3-main :where(.btn-outline, .btn-secondary) { border-color: var(--d3-primary); color: var(--d3-primary); }
+.d3.d3-light .d3-main :where(.btn-danger, .btn-red, .btn-cancel) { border-color: var(--d3-danger); color: var(--d3-danger-ink); }
+.d3.d3-light .d3-main :where(.btn-danger.solid, .btn-red.solid) { background-color: var(--d3-danger); color: #FFFFFF; }
+
+/* fields: white with the D3 field border (OD5 #7A8C7D); a clear focus ring */
+.d3.d3-light .d3-main :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]), select, textarea) {
+  background-color: #FFFFFF; border-color: var(--d3-field-border);
+}
+.d3.d3-light .d3-main :where(input, select, textarea, button, a):focus-visible { outline: 3px solid var(--d3-focus); outline-offset: 2px; }
+
+/* tables: the D3 head colour; heads and first-column dates never wrap (as on the Tier A pages) */
+.d3.d3-light .d3-main :where(table) th { background-color: var(--d3-table-head); color: var(--d3-ink-2); }
+
+/* ── frame adaptations (NOT layout changes): the D3 header sits in the shell's grid (not fixed above the page) and the dark menu takes
+   the left 252 px, so a page that reserved room for the OLD fixed navbar or anchored a fixed bar to the window's left edge is moved by the
+   same amount. dispensaryPOS.html: its .page reserved var(--nav-h) above itself; its fixed action bar started 340 px from the window's
+   left edge (= the queue column) ── */
+.d3.d3-light .d3-main > .page:has(#btn-counter) { margin-top: 0; }
+@media (min-width: 1024px) {   /* OD17: everything left of the page = --d3-side-w (navbar.js; 0 / 60 / 252 / 312 / 504 px) */
+  .d3.d3-light:has(#btn-counter) .action-bar { left: calc(var(--d3-side-w, var(--d3-menu-w)) + 340px); }
+}
+
+/* ── owner review of the d3b screenshots (7 Dec 2026), style only ── */
+/* 2. a link shown as a button is never underlined */
+.d3.d3-light .d3-main :where(a.btn, a[class^="btn-"], a[class*=" btn-"], a.button) { text-decoration: none; }
+/* 3. saffron only for Apply / Search: the other gold action buttons become the D3 green -- primary (Seed NCISM OPDs, Scan Receipt (AI)) or
+   outline (Generate PO, the therapist rooms' bulk toggle; their colour sits in an inline style, hence !important) */
+.d3.d3-light .d3-main .btn-gold { background-color: var(--d3-primary); border-color: var(--d3-primary); color: var(--d3-on-primary); }
+.d3.d3-light .d3-main a.btn-ghost[style*="--gold"], .d3.d3-light .d3-main #rooms-bulk-toggle-btn, .d3.d3-light .d3-main .btn-quicksetup {
+  color: var(--d3-primary) !important; border-color: var(--d3-primary) !important; background-color: #FFFFFF !important;
+}
+/* 5. Screening + POS panels: the D3 ivory card with the D3 border (like the other D3 pages) */
+.d3.d3-light:has(#btn-counter) .d3-main :where(.q-panel, .q-hdr, .pt-hdr, .rx-item, .totals-box, .action-bar),
+.d3.d3-light:has(#btn-counter) .d3-main div[style*="background:#fff;border:1.5px solid"],
+.d3.d3-light:has(.queue-col) .d3-main :where(.queue-col, .pt-banner, .stats-strip, .action-bar) {
+  background-color: var(--d3-card) !important; border-color: var(--d3-card-border) !important;
+}
+/* 4. POS queue header: "+ Counter sale" on one line; the header's buttons and the filter chips wrap instead of being cut off */
+.d3.d3-light .d3-main #btn-counter { white-space: nowrap; }
+.d3.d3-light .d3-main :where(.q-hdr-top) { flex-wrap: wrap; gap: 8px; }
+.d3.d3-light .d3-main :where(.q-hdr-top) > div:last-child { flex-wrap: wrap; }
+.d3.d3-light .d3-main :where(.q-filters) { flex-wrap: wrap; }
+
+/* ── Screening: the NCISM compliance card (owner OD14, 7 Dec 2026 -- an approved ADDITION beyond light D3): the hospital OPD band
+   (d3.css .d3-band, as the MS desk) + a compact, collapsible department strip; it replaces the purple strip's look (same section id) ── */
+.d3 #scr-ncism-strip.scr-d3-ncism { margin: 12px 16px 10px; padding: 12px 16px; background: var(--d3-card); border: 1px solid var(--d3-card-border);
+  border-bottom: 1px solid var(--d3-card-border); border-radius: var(--d3-radius-card); }
+.d3 .scr-d3-ncism .d3-band { margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.d3 .scr-d3-ncism .d3-band-figs { margin-bottom: 6px; }
+.d3 .scr-d3-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
+.d3 .scr-d3-tools .sd-extra { flex: 1 1 auto; font-size: 13px; color: var(--d3-ink-2); }
+.d3 .scr-d3-dept-wrap { margin-top: 8px; }
+.d3 .scr-d3-depts { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; }
+.d3 .scr-d3-dept { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 10px; text-align: left; cursor: pointer;
+  background: #FFFFFF; border: 1px solid var(--d3-card-border); border-radius: var(--d3-radius-ctl); font: inherit; color: var(--d3-ink); }
+.d3 .scr-d3-dept:hover { border-color: var(--d3-primary); }
+.d3 .scr-d3-dept:focus-visible { outline: 3px solid var(--d3-focus); outline-offset: 2px; }
+.d3 .scr-d3-dept-name { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d3 .scr-d3-dept-num { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.d3 .scr-d3-dept-pct { min-width: 46px; padding: 2px 6px; border-radius: var(--d3-radius-pill); text-align: center; font-size: 12px; font-weight: 800; }
+.d3 .scr-d3-d3-pct-ok { border-color: var(--d3-ok-ink); }
+.d3 .scr-d3-d3-pct-amber { border-color: var(--d3-amber-ink); }
+.d3 .scr-d3-d3-pct-low { border-color: var(--d3-urgent-ink); }
+
+/* ---------- narrow screens (owner browser check, 8 Dec 2026): no Tier B page is ever wider than the screen at 1024 px and below --------
+   (scripts/check-d3-narrow.mjs HO, every page x every role at 360 / 414 / 768 / 1024). Only at these widths; the wide layout is unchanged.
+   Nothing is hidden: a wide table scrolls inside its own box, a tab row scrolls, the stat cards wrap. */
+@media (max-width: 1024px) {
+  /* the stat-card rows (therapist / lab / NCISM Compliance) wrap instead of keeping 4-5 columns */
+  .d3.d3-light .d3-main .stats-row,
+  .d3.d3-light .d3-main .fstat-row { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+  .d3.d3-light .d3-main .stats-row > *,
+  .d3.d3-light .d3-main .fstat-row > * { min-width: 0; overflow-wrap: anywhere; }
+  /* a table that is not already in a scrolling box scrolls in its own (ipd admissions, therapist sessions) */
+  .d3.d3-light .d3-main table:not(.table-wrap > table) { display: block; max-width: 100%; overflow-x: auto; }
+  /* lab's module tabs were clipped (overflow hidden): they scroll, every tab reachable */
+  .d3.d3-light .d3-main .module-tabs { overflow-x: auto; }
+  .d3.d3-light .d3-main .module-tabs > * { flex: 0 0 auto; }
+  /* form controls and a no-wrap settings row (NCISM Compliance) never wider than the screen */
+  .d3.d3-light .d3-main select,
+  .d3.d3-light .d3-main input:not([type="checkbox"]):not([type="radio"]) { max-width: 100%; }
+  .d3.d3-light .d3-main .config-field { white-space: normal; flex-wrap: wrap; max-width: 100%; }
+}
+/* phone widths: rows and grids written inline in the page (e.g. therapist's admin tools) wrap instead of running off the screen */
+@media (max-width: 600px) {
+  .d3.d3-light .d3-main [style*="display:flex"], .d3.d3-light .d3-main [style*="display: flex"] { flex-wrap: wrap; }
+  .d3.d3-light .d3-main [style*="display:grid"], .d3.d3-light .d3-main [style*="display: grid"] {
+    grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)) !important;
+  }
+  .d3.d3-light .d3-main .page-header > * { min-width: 0; max-width: 100%; }
+}

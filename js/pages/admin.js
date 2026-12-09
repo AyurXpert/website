@@ -40,6 +40,9 @@ import { inviteLink, inviteMessage, whatsAppButton, emailInvites, fmtDate, loadL
 import { loadDepositWaivers, isAdmissionOverseer } from '../modules/ipd/admissionCounter.js';   // Session 357 (owner addition 8)
 import { positionsForDept } from '../config/deptPositions.js';   // Session 383 (owner, rehearsal 9 Nov)
 import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
+// D3 (spec §2.6): the dark left menu + the Dashboard drawing
+import { renderD3Menu, setD3Active, setD3Count, d3MenuToggle, rememberedD3Item } from '../components/d3Menu.js';
+import { adminMenuGroups, ADMIN_MENU_FOOTER, renderNmd, opdBand, ipdBand, renderKpis, money, renderDeptTable, renderSmallCards, loadHospitalFigures } from '../modules/admin/d3Dashboard.js';
 
 await requireAuth(['super_admin','dept_admin']);
 initNavbar();
@@ -56,6 +59,17 @@ document.title = 'Master Control — ' + (tenant?.name || 'AyurXpert');
 const todayStr   = todayLocalStr();
 const todayStart = todayStr + 'T00:00:00+05:30';   // IST day bounds (TODO §59) — a naive time is read as UTC
 const todayEnd   = todayStr + 'T23:59:59.999+05:30';
+
+// D3 left menu (spec §2.6): its constants are declared BEFORE _bootMasterControl() -- the boot draws the menu, and a `const` read before its
+// own line throws (TDZ). Found 7 Dec 2026: every Dept Admin (not the Super Admin, whose `role === 'super_admin' ||` never read
+// LEAVE_HOLIDAY_ADMIN) got "Cannot access 'LEAVE_HOLIDAY_ADMIN' before initialization" and admin.html stopped (no menu, no sections).
+const D3_SECTION = { dashboard: ['stats'], needs: ['stats'], accounts: ['accounts'], 'deposit-waivers': ['accounts'], 'staff-hr': ['hr', 'staff'],
+  'org-staff': ['hr', 'orgstaff'], leave: ['hr', 'leave'], departments: ['departments'], packages: ['packages'], infrastructure: ['infrastructure'],
+  monthly: ['monthly'], 'ncism-reports': ['compliance-reports'], nabh: ['nabh'], 'org-profile': ['org-profile'], modules: ['modules'],
+  subscription: ['subscription'], abdm: ['abdm-bridge'], 'ncism-setup': ['stats'], 'hr:access': ['hr', 'access'], 'hr:decisions': ['hr', 'decisions'] };
+const LEAVE_HOLIDAY_ADMIN = ['medical_director', 'principal', 'medical_superintendent'];
+const D3_TILE_PAGES = new Set(['hr.html', 'hr.html#credentials', 'reception.html#admreq', 'fee-admin.html', 'ncism-compliance.html']);   // = the HR tab's own rule below (Session 204)
+
 
 // Non-admin roles are already redirected by requireAuth() above before this line
 // ever runs — no local redirect logic needed here (removed a stale duplicate
@@ -86,6 +100,9 @@ function _bootMasterControl() {
     _sbWaivers.style.display = _sbWaivers.hidden ? 'none' : '';   // .sb-item sets display:flex, which would win over [hidden]
     _sbWaivers.addEventListener('click', () => setTimeout(() => document.getElementById('deposit-waivers-card')?.scrollIntoView({ block: 'start' }), 300));
   }
+
+  // ── D3 left menu (spec §2.6): drawn from data; its buttons run the same sections as the (hidden) icon rail ──
+  _d3MenuBoot();
 
   // ── Sidebar navigation (section switching) ──────────────────────────────────
   document.querySelectorAll('.sb-item[data-target],.sb-sub[data-target]').forEach(btn => {
@@ -143,6 +160,7 @@ function _bootMasterControl() {
       document.querySelectorAll('.hr-tab').forEach(b=>b.classList.remove('active'));
       btn.classList.add('active');
       const sub = btn.dataset.sub;
+      _d3Sync('hr', sub);
       if (sub === 'hierarchy') {
         _hrSub('hierarchy');
         if (window._staffAll) renderHierarchy(window._staffAll);
@@ -158,11 +176,63 @@ function _bootMasterControl() {
   });
 
   setTimeout(() => { window.loadStats(); window.renderSubBanner(); window.renderMigrationBanner(); }, 0);
+  // spec §1.9: the open menu item is remembered per page (sessionStorage) -- reopened when no #link / first-run choice says otherwise
+  setTimeout(() => {
+    const kept = rememberedD3Item();
+    if (!location.hash && kept && kept !== 'dashboard' && !document.querySelector('.content-section.active:not(#section-stats)')) window.d3Go(kept);
+  }, 350);
+}
+
+// ════════════════════════════════════════════════
+// D3 LEFT MENU (spec §2.6, coverage parts 1c / 1d)
+// ════════════════════════════════════════════════
+// menu key -> [section, HR sub-tab]; items with an href are plain links (another page)
+function _d3MenuBoot() {
+  const menu = document.getElementById('d3-menu');
+  if (!menu) return;
+  const day = Number(todayISTStr().slice(8, 10));
+  renderD3Menu(menu, adminMenuGroups({
+    isOverseer: isAdmissionOverseer(profile), hasHr: hasModule('hr'), hasFinance: hasModule('finance'),
+    showLeave: role === 'super_admin' || LEAVE_HOLIDAY_ADMIN.includes(profile?.designation),
+    ncismDue: isNCISMType(tenant?.type) && day >= 8 && day <= 10,
+  }), { activeKey: 'dashboard', label: 'Super Admin menu', footer: ADMIN_MENU_FOOTER });
+  window.d3MenuToggle = d3MenuToggle;
+  window.d3Go = function (key) {
+    if (key === 'copy-code') { document.getElementById('sidebar-copy-code')?.click(); return; }
+    // a page link in a Dashboard tile ("page:hr.html#credentials"): only the pages the tiles name (an allow-list, no pattern)
+    if (typeof key === 'string' && key.startsWith('page:')) {
+      const url = key.slice(5);
+      if (D3_TILE_PAGES.has(url)) location.href = url;
+      return;
+    }
+    const r = D3_SECTION[key];
+    if (!r) return;
+    const [target, sub] = r;
+    // the (hidden) icon-rail button runs exactly today's path; a D3-only section (NABH) is shown directly
+    const railBtn = document.querySelector(`.sb-item[data-target="${target}"]`);
+    if (railBtn) railBtn.click(); else _showSection(target, sub);
+    if (sub) setTimeout(() => document.querySelector(`.hr-tab[data-sub="${sub}"]`)?.click(), 50);
+    _d3Sync(target, sub, key);
+    const scrollTo = { needs: 'd3-nmd', 'deposit-waivers': 'deposit-waivers-card', 'ncism-setup': 'd3-setup-wrap' }[key];
+    if (key === 'ncism-setup') { const w = document.getElementById('d3-setup-wrap'); if (w) w.hidden = false; }
+    if (scrollTo) setTimeout(() => document.getElementById(scrollTo)?.scrollIntoView({ block: 'start' }), 300);
+    else window.scrollTo({ top: 0 });
+  };
+}
+
+// the open item follows the open section, whichever way it was opened (menu, #link, an in-page button, an HR tab)
+function _d3Sync(target, sub, key) {
+  const k = key && D3_SECTION[key]?.[0] === target ? key
+    : target === 'stats' ? 'dashboard' : target === 'abdm-bridge' ? 'abdm' : target === 'compliance-reports' ? 'ncism-reports'
+    : target === 'hr' ? (sub === 'orgstaff' ? 'org-staff' : sub === 'leave' ? 'leave' : 'staff-hr') : target;
+  setD3Active(k);
 }
 
 function _showSection(target, sub) {
   document.querySelectorAll('.content-section').forEach(s=>s.classList.remove('active'));
   document.getElementById('section-'+target)?.classList.add('active');
+  _d3Sync(target, sub);
+  if (target==='nabh')           window.loadNabhStatus && window.loadNabhStatus();
   if (target==='hr')             window.loadHR(sub||'staff');
   if (target==='departments')    window.loadDepts();
   if (target==='infrastructure') window.loadInfraSetup();
@@ -212,20 +282,8 @@ window.loadStats = async function() {
   const dailyTgt  = tenant?.opd_daily_target || (ugIntake * 2) || 0;
   const isCollege = isNCISMType(tenant?.type);
 
-  const NO_LOAD = 'could not load';
-  document.getElementById('stats6').innerHTML = [
-    {ico:'🏥',cls:'g',   num:patients,       lbl:'Patients seen today (NCISM)', sub:'OPD patients seen — the NCISM count'},
-    {ico:'₹', cls:'gold',num:revenue===null?null:_fmt(revenue),  lbl:'Revenue Today',     sub:'net sales (gross − returns)'},
-    {ico:'🛏️',cls:'b',   num:beds,           lbl:'Beds Occupied',     sub:'currently'},
-    {ico:'⏳',cls:'r',   num:pending,        lbl:'Pending Approvals', sub:'staff awaiting'},
-    {ico:'👥',cls:'p',   num:staff,          lbl:'Active Staff',      sub:'total onboarded'},
-    {ico:'🏛️',cls:'t',  num:depts,          lbl:'Active Depts',      sub:'configured'},
-  ].map(c=>`<div class="sc">
-    <div class="sc-ico ${c.cls}">${c.ico}</div>
-    <div class="sc-num">${c.num??'—'}</div>
-    <div class="sc-lbl">${c.lbl}</div>
-    <div class="sc-sub"${c.num==null?' data-load-failed="1"':''}>${c.num==null?NO_LOAD:c.sub}</div>
-  </div>`).join('');
+  // D3 (spec §2.6): the Dashboard -- Needs my decision, the two NCISM bands, the 6 tiles, Departments today, the 3 small cards
+  _d3Dashboard({ patients, revenue, staff, beds, pending, dailyTgt });
 
   // ── NCISM OPD attendance compliance banner ──────────────────────────────────
   const banner = document.getElementById('opd-compliance-banner');
@@ -320,12 +378,113 @@ window.loadStats = async function() {
   if (isCollege) {
     await _renderNcismChecklist(ugIntake || 0, tenant?.type);
   }
+  _d3SmallCards();   // D3: the NCISM setup card now has the checklist's n / N
 
   // §21x — NABH status (always shown for hospital/college types)
   window.loadNabhStatus && window.loadNabhStatus();
 
   _refreshHrSidebarBadge();
 };
+
+// ── D3 Dashboard data (spec §2.6: each number from the source the spec names; null = "could not load", never 0) ──
+async function _d3Dashboard({ patients, revenue, staff, beds, pending, dailyTgt }) {
+  const today = istDate(new Date().toISOString());
+  const monthFrom = istMonthStr() + '-01';
+  const hrOn = hasModule('hr');
+  const credOk = role === 'super_admin' || profile?.designation === 'medical_superintendent';   // who verifies (hr.js, Session 386e)
+  const overseer = isAdmissionOverseer(profile);
+  const val = r => (r && !r.error ? r : null);
+  const thirty = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+
+  const [fig, collected, owed, onLeave, decideMap, leavePend, creds, awaiting, feesPend] = await Promise.all([
+    // the hospital bands + Departments today: ONE loader shared with the MS desk (js/modules/admin/d3Dashboard.js)
+    loadHospitalFigures({ supabase, fetchAllRows, tenantId, today, monthFrom, monthFromUtc: istDayStartUTC(monthFrom), seenToday: patients, fallbackTarget: dailyTgt }),
+    _collectedToday(),
+    fetchAllRows(() => supabase.from('bills').select('id,final_amount,patient_due,amount_paid,returned_amount,created_at')
+      .eq('tenant_id', tenantId).in('status', OUTSTANDING_STATUSES).gt('final_amount', 0).lt('created_at', thirty)),
+    supabase.from('staff_leaves').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'approved')
+      .lte('from_date', today).gte('to_date', today),
+    _approvalDecideMap(null),
+    hrOn ? _count('staff_leaves', [['tenant_id', tenantId], ['status', 'pending']]) : Promise.resolve(undefined),
+    hrOn && credOk ? supabase.rpc('list_pending_professional_credentials') : Promise.resolve(undefined),
+    overseer ? supabase.rpc('list_awaiting_deposit') : Promise.resolve(undefined),
+    supabase.from('fee_structures').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).in('approval_status', ['pending', 'dept_approved']),
+  ]);
+
+  // Needs my decision (counts labelled "waiting"; "only what I may decide" = the server inbox, post-demo)
+  const approvals = decideMap ? [...decideMap.values()].filter(_canDecideHere).length : null;
+  const tiles = [
+    { key: 'signups', icon: '🙋', label: 'Staff sign-ups to approve', count: pending, go: 'hr:access', where: 'Staff & HR › Login Access' },
+    { key: 'requests', icon: '⚖️', label: 'Requests waiting', count: approvals, go: 'hr:decisions', where: 'Staff & HR › Approvals' },
+    hrOn && { key: 'leave', icon: '📅', label: 'Leave requests', count: leavePend, go: 'page:hr.html', where: 'HR › Leave' },
+    hrOn && credOk && { key: 'credentials', icon: '🏅', label: 'Credentials to verify', count: val(creds) ? (creds.data || []).length : null, go: 'page:hr.html#credentials', where: 'HR › Credentials' },
+    overseer && { key: 'deposits', icon: '🛏️', label: 'Deposits due', count: val(awaiting) ? (awaiting.data || []).filter(r => !r.waived).length : null, go: 'page:reception.html#admreq', where: 'Reception › Admissions' },
+    { key: 'fees', icon: '🧾', label: 'Fees waiting for approval', count: val(feesPend) ? feesPend.count ?? 0 : null, go: 'page:fee-admin.html', where: 'Fee structure' },
+  ].filter(Boolean);
+  const nmd = document.getElementById('d3-nmd');
+  const total = nmd ? renderNmd(nmd, tiles) : null;
+  setD3Count('needs', total);
+  const tileCount = k => tiles.find(x => x.key === k)?.count;
+  // owner, 7 Dec 2026: every decision tile has ONE matching menu badge, under the same name as the place it opens:
+  // Deposits due -> Reception ↗ (Admissions); Fees -> Fee structure; Credentials; Leave & holidays (sign-ups + requests -> Staff & HR,
+  // set by _refreshHrSidebarBadge). "Deposit waivers" is the report of waivers given: no count.
+  if (overseer) setD3Count('reception', tileCount('deposits'));
+  setD3Count('fees', tileCount('fees'));
+  setD3Count('credentials', tileCount('credentials'));
+  setD3Count('leave', tileCount('leave'));
+
+  // the two NCISM bands + Departments today (the shared loader: census beds, this month's AVERAGE vs the NCISM minimum)
+  const bands = document.getElementById('d3-bands');
+  if (bands) bands.replaceChildren(opdBand(fig.opd), ipdBand(fig.ipd));
+  const depEl = document.getElementById('d3-depts');
+  if (depEl) renderDeptTable(depEl, fig.depts || [], { failed: !fig.depts });
+
+  // the 6 tiles (the old classes sc / sc-lbl / sc-num / sc-sub are kept on them: check-399d reads those)
+  const owedList = owed.error ? null : (owed.data || []).filter(b => dueAmount(b) > 0);
+  const leaveN = onLeave.error ? null : onLeave.count ?? 0;
+  const tilesEl = document.getElementById('stats6');
+  if (tilesEl) {
+    renderKpis(tilesEl, [
+      { key: 'revenue', label: 'Revenue today', value: money(revenue), sub: 'net of returns', go: 'accounts' },
+      { key: 'collected', label: 'Collected today', value: money(collected), sub: 'receipts − refunds', go: 'accounts' },
+      { key: 'patients', label: 'Patients seen today (NCISM)', value: patients, sub: 'the NCISM OPD count', go: 'page:ncism-compliance.html' },
+      { key: 'outstanding', label: 'Outstanding (> 30 days)', value: owedList ? money(owedList.reduce((n, b) => n + dueAmount(b), 0)) : null,
+        sub: owedList ? `${owedList.length} bill${owedList.length === 1 ? '' : 's'}` : '', go: 'accounts' },
+      { key: 'staff', label: 'Active staff', value: staff, sub: leaveN == null ? 'on leave today: could not load' : `${leaveN} on leave today`, go: 'staff-hr' },
+      { key: 'departments', label: 'Departments', value: fig.depts ? fig.depts.filter(r => r.target != null || r.beds).length : null,
+        sub: fig.below == null ? '' : `${fig.below} below target today`, go: 'departments' },
+    ]);
+    for (const c of tilesEl.querySelectorAll('.d3-kpi')) {   // the old class names on the same elements (no second copy)
+      c.classList.add('sc');
+      c.querySelector('.d3-kpi-label')?.classList.add('sc-lbl');
+      const v = c.querySelector('.d3-kpi-value, .d3-kpi-error'); v?.classList.add('sc-num');
+      const sb = c.querySelector('.d3-kpi-sub'); sb?.classList.add('sc-sub');
+      if (v?.classList.contains('d3-kpi-error')) { v.textContent = '—'; sb.textContent = 'could not load'; sb.dataset.loadFailed = '1'; }
+    }
+  }
+  _d3SmallCards();
+  void beds;   // the old "Beds Occupied" count: now in the IPD band (census beds, read by the shared loader)
+}
+
+function _d3SmallCards() {
+  const el = document.getElementById('d3-small-cards');
+  if (!el) return;
+  const t = getCurrentTenant() || {};
+  const cl = document.getElementById('ncism-setup-checklist');
+  const setup = isNCISMType(t.type) ? { done: Number(cl?.dataset.pass || 0), total: Number(cl?.dataset.total || 0) } : null;
+  const NABH = { entry: 'Entry level', full: 'Full accreditation', not_accredited: 'Not accredited' };
+  const fmtD = iso => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  const end = t.subscription_expiry || t.trial_ends_at || null;
+  const days = end ? Math.ceil((new Date(end) - new Date()) / 86400000) : null;
+  const status = t.subscription_status || 'trial';
+  renderSmallCards(el, {
+    setup,
+    nabh: { level: NABH[t.nabh_level || 'not_accredited'] || t.nabh_level, expiry: t.nabh_expiry ? fmtD(t.nabh_expiry) : null },
+    sub: { plan: `${(t.plan_type || 'trial').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())} · ${status.replace(/^./, c => c.toUpperCase())}`,
+      line: status === 'expired' || status === 'suspended' ? `Subscription ${status}` : days == null ? 'No end date recorded'
+        : days > 0 ? `Renews in ${days} day${days === 1 ? '' : 's'} (${fmtD(end)})` : `Ended on ${fmtD(end)}` },
+  });
+}
 
 // ────────────────────────────────────────────────
 // SECTION 1b — ACCOUNTS (Financial)
@@ -648,6 +807,7 @@ async function _refreshHrSidebarBadge(){
     _computePendingApprovalsCount(),
   ]);
   _setBadge('badge-pending', pendingLogins + approvalsCount);
+  setD3Count('staff-hr', pendingLogins == null ? null : pendingLogins + approvalsCount);   // D3 menu: Staff & HR [n]
 }
 
 // Session 345b follow-up: the last item-tax decision's message, shown again after the list reloads
@@ -6703,6 +6863,7 @@ const totalOrgStaff = (await _count('profiles',[['tenant_id',tenantId],['is_acti
       </div>
       <div class="ncism-cl-body">${groupsHTML}</div>
     </div>`;
+  el.dataset.pass = String(passCount); el.dataset.total = String(total);   // D3: the Dashboard's "NCISM setup n / N" card reads these
 }
 
 // ════════════════════════════════════════════════

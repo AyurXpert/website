@@ -119,7 +119,7 @@ export async function renderOpenChargeIssues(container, { supabase, tenantId, pr
       const reason = el('input', { type: 'text', maxlength: '300', placeholder: 'Reason (required to cancel)', 'aria-label': 'Reason', style: 'min-height:36px;flex:1;min-width:160px' })
       const msg = el('div', { style: 'font-size:11.5px;margin-top:4px', role: 'status' })
       const bPrice = el('button', { type: 'button', class: 'btn btn-primary btn-sm', style: 'min-height:36px' }, 'Price from this fee')
-      const bCancel = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', style: 'min-height:36px' }, 'Cancel item')
+      const bCancel = el('button', { type: 'button', class: 'btn btn-secondary btn-sm d3-btn d3-btn-cancel', style: 'min-height:36px' }, 'Cancel item')   // D3: the Cancel standard (red outline)
       const send = async (feeId) => {
         bPrice.disabled = bCancel.disabled = true
         msg.textContent = 'Saving…'
