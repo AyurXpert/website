@@ -435,8 +435,10 @@ function _injectD3Header(profile, tenant, role, secondaryRole, hasMonitoringAcce
   }
   const duties = el('button', 'ax-dd-item', '📌 My Duties & Responsibilities'); duties.type = 'button'; duties.id = 'ax-dd-duties';
   const copy = el('button', 'ax-dd-item', '📋 Copy Organisation Code'); copy.type = 'button'; copy.id = 'ax-dd-copycode';
-  nav.append(group('🧾 Help', [duties, ...(shiftOk ? [link('ax-dd-item', 'shift-close.html', '🤝 Shift Close & Handover')] : []), copy,
-    link('ax-dd-item', manualUrl, '📖 User Guide', true), ...(refShelfOk ? [link('ax-dd-item', 'reference-documents.html', '📚 Reference Documents')] : [])], false));
+  const helpGroup = group('🧾 Help', [duties, ...(shiftOk ? [link('ax-dd-item', 'shift-close.html', '🤝 Shift Close & Handover')] : []), copy,
+    link('ax-dd-item', manualUrl, '📖 User Guide', true), ...(refShelfOk ? [link('ax-dd-item', 'reference-documents.html', '📚 Reference Documents')] : [])], false);
+  helpGroup.dataset.axHelp = '1';   // Dispensary B2 item 1b: in the ☰ drawer its items get their own "Help" section (_wireD3Compact)
+  nav.append(helpGroup);
 
   // user
   const user = el('div', 'd3-user ax-right');
@@ -848,6 +850,23 @@ function _wireD3Compact(header, nav, user, navToggle, acctBtn) {
     return { sec, h, slot };
   };
   const secMain = section('main', 'Main menu'), secPage = section('page', 'This page'), secAll = section('all', 'All pages');
+  // Dispensary Part B2 item 1b (owner, LIVE phone, 10 Dec 2026): the drawer's "All pages" ended at Admin -- Help (User Guide -> the role's
+  // quick start, My Duties, ...) could not be reached on a phone. With the compact header the Help group's OWN items (the same elements:
+  // ids and handlers stay) move into a "Help" section of the drawer, listed open; wide, they go back into the Help dropdown.
+  const secHelp = section('help', 'Help');
+  const helpGroup = nav.querySelector('.ax-group[data-ax-help]'), helpDd = helpGroup?.querySelector('.ax-dropdown');
+  const helpList = document.createElement('div'); helpList.className = 'd3-help-list'; secHelp.slot.append(helpList);
+  const placeHelp = compact => {
+    if (!helpGroup || !helpDd) { secHelp.sec.hidden = true; return; }
+    if (compact) {
+      if (helpGroup.parentElement) { helpGroup.classList.remove('ax-open'); helpGroup.remove(); }
+      if (helpDd.children.length) helpList.append(...helpDd.children);
+    } else {
+      if (helpList.children.length) helpDd.append(...helpList.children);
+      if (helpGroup.parentElement !== nav) nav.append(helpGroup);
+    }
+    secHelp.sec.hidden = !helpList.children.length;
+  };
   navToggle.after(drawer);   // right after ☰: Enter opens it, Tab goes straight into the menus (keyboard order)
   navToggle.setAttribute('aria-controls', 'd3-drawer');
   const shell = header.closest('.d3-shell');
@@ -886,6 +905,7 @@ function _wireD3Compact(header, nav, user, navToggle, acctBtn) {
     const was = header.classList.contains('d3-hdr-compact');
     // measure the full header with the groups in the bar
     if (nav.parentElement !== header) header.insertBefore(nav, user);
+    placeHelp(false);   // measured with the Help group in the bar
     header.classList.remove('d3-hdr-compact');
     // measured on the controls themselves (a hidden dropdown panel hangs outside the bar and must not count): the group buttons inside the
     // bar, the bar's three parts side by side, the user part inside the header
@@ -896,6 +916,7 @@ function _wireD3Compact(header, nav, user, navToggle, acctBtn) {
       || nr.right > ur.left + 1 || (org && org.right > nr.left + 1) || header.scrollWidth > header.clientWidth + 1 && ur.right > hr.right - 1;
     header.classList.toggle('d3-hdr-compact', over);
     if (over) secAll.slot.append(nav);
+    placeHelp(over);
     placeMenus(window.innerWidth < 1024);
     if (was !== over) { setNav(false); setAcct(false); }
     sideVars();

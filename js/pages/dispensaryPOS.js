@@ -85,6 +85,7 @@ function _timeAgo(ts) {
 
 // ── Load inventory ────────────────────────────────
 let _formularyNames = new Set();
+let _lowMeds = new Set();   // Part B2: the medicines at / under their reorder level (the row badge)
 let _invRows = [];   // Part A4: the raw batch rows (medicine + batch number -> inventory row) for the register entries
 
 async function loadInventory() {
@@ -92,7 +93,7 @@ async function loadInventory() {
   try {
     const [invRes, fRes] = await Promise.all([
       supabase.from('inventory')
-        .select('id, medicine_id, stock_quantity, mrp, cost_price, gst_percent, is_student_batch, is_high_risk, is_lasa, lasa_pair, is_schedule_h, is_schedule_h1, is_schedule_e1, is_ndps, batch_number, expiry_date, inward_date, medicine:medicines(id,name,strength,dosage_form,is_schedule_e1)')
+        .select('id, medicine_id, stock_quantity, mrp, cost_price, gst_percent, is_student_batch, is_high_risk, is_lasa, lasa_pair, is_schedule_h, is_schedule_h1, is_schedule_e1, is_ndps, batch_number, expiry_date, inward_date, reorder_level, medicine:medicines(id,name,strength,dosage_form,is_schedule_e1,is_active)')
         .eq('tenant_id', tenantId),
       supabase.from('hospital_formulary')
         .select('medicine_name')
@@ -112,7 +113,8 @@ async function loadInventory() {
       _ctrl.set(r.medicine_id, c);
     }
     _formularyNames = new Set((fRes.data || []).map(f => f.medicine_name.toLowerCase()));
-  } catch { if (live()) { _inventory = []; _invRows = []; } }
+    _stockSignals(invRes.error ? null : _invRows);
+  } catch { if (live()) { _inventory = []; _invRows = []; _stockSignals(null); } }
 }
 
 // ── Link a prescribed medicine to this pharmacy's stock ─────────────
@@ -276,7 +278,7 @@ function _renderQueue() {
     const ret = !isDone ? _returnedRx.get(rx.id) : null;
     const isToday = new Date(rx.created_at) >= start;
     // owner final round: ONE line -- token · patient name · (exception pills) · waiting time (the same in every tab)
-    return `<div class="${cardClass}"${isDone ? '' : ` data-onclick="openRx" data-onclick-a0="${rx.id}" role="button" tabindex="0"`}${ret ? ' data-returned="1"' : ''}>
+    return `<div class="${cardClass}"${isDone ? '' : ` data-onclick="openRx" data-onclick-a0="${_esc(rx.id)}" role="button" tabindex="0"`}${ret ? ' data-returned="1"' : ''}>
         <span class="${tokClass}">${_esc(String(rx.visit?.token_number || (_isIpdRx(rx) ? 'IP' : '💊')))}</span>
         <span class="rx-name" title="${_esc(rx.patient?.name || '')}">${_esc(rx.patient?.name || '—')}</span>
         <span class="rx-meta">${_rxPills(rx)}</span>
@@ -367,6 +369,7 @@ window.openRx = async function(rxId) {
   const live = _ticket('rx');
   _activeRxId = null; _activeRx = null; _activeIpdAdmissionId = null; _cartItems = []; _cartRxId = null;
   _showRxLoading();
+  _workIntoView();   // Part B2 item 1 (phone)
   try {
     const { data: rx, error: rxErr } = await supabase
       .from('prescriptions')
@@ -376,7 +379,7 @@ window.openRx = async function(rxId) {
         visit:visits(id, token_number, chief_complaint, doctor_id, opd:opds(name),
           notes:consultation_notes(modern_diagnosis, ayurveda_diagnosis, diagnosis_namc_code, diagnosis_namc_label, diagnosis_icd10_label, review_status)),
         patient:patients(id, uhid, name, phone, address, abha_number, abha_address, gender, age, date_of_birth),
-        items:prescription_items(id, medicine_name, medicine_id, dosage, frequency, duration, anupana, quantity)
+        items:prescription_items(id, medicine_name, medicine_id, dosage, frequency, duration, anupana, timing, quantity)
       `)
       .eq('id', rxId)
       .single();
@@ -431,6 +434,7 @@ window.openRx = async function(rxId) {
         frequency:   item.frequency || '',
         duration:    item.duration || '',
         anupana:     item.anupana || '',
+        timing:      item.timing || '',
         is_high_risk: inv?.is_high_risk || false,
         needsPick:   !link.medicine_id,
         candidates:  link.candidates.map(c => c.medicine_id),
@@ -574,7 +578,7 @@ function _batchText(item) {
   let left = Math.max(0, Number(item.qty) || 0) - (Number(first.stock_quantity) || 0), more = 0;
   for (const r of order.slice(1)) { if (left <= 0) break; left -= Number(r.stock_quantity) || 0; more++; }
   return { main: [first.batch_number || 'no batch no.', _expShort(first.expiry_date)].filter(Boolean).join(' · '),
-    sub: more ? `+ ${more} more batch${more > 1 ? 'es' : ''} (earliest expiry first)` : '' };
+    sub: more ? `+ ${more} more batch${more > 1 ? 'es' : ''} (earliest expiry first)` : '', exp: first.expiry_date || null };
 }
 function renderRxList() {
   const container = document.getElementById('rx-list');
@@ -601,6 +605,11 @@ function renderRxList() {
     // Part A2: a prescribed line with no exact stock match gets a picker (built below from DOM nodes, in its slot)
     const pick = item.fromRx && (item.needsPick || item.pickedName) ? '<div class="rx-pick-slot"></div>' : '';
     const b = item.needsPick ? { main: '—', sub: '' } : _batchText(item);
+    // Part B2 item 5: the first-out batch expires within 90 days -> said on the row; the medicine at / under its reorder level -> a badge
+    const nearDays = _daysToExpiry(b.exp);
+    const near = nearDays != null && nearDays >= 0 && nearDays <= 90
+      ? `<div class="disp-near">⏳ expires in ${nearDays} day${nearDays === 1 ? '' : 's'} — earliest-expiry batch picked</div>` : '';
+    const lowTag = !item.needsPick && item.medicine_id && _lowMeds.has(item.medicine_id) ? ' <span class="badge d3-badge-amber disp-lowtag">Low stock</span>' : '';
     const priceNote = item.needsPick ? '' : item.price ? '' : '<div class="rx-item-detail" style="color:var(--d3-amber-ink)">Not in inventory — no price</div>';
     const ctrl = counter && _ctrlLabel(item.medicine_id) ? `<div class="ctrl-tag ${_ctrlRefused(item.medicine_id) ? 'ctrl-no' : 'ctrl-warn'}">${_esc(_ctrlLabel(item.medicine_id))}</div>` : '';
     const qtyInput = `<input class="disp-qty" type="number" min="0" value="${item.qty}" data-onchange="updateQty" data-onchange-a0="${i}" data-onchange-a1="@value" aria-label="${_esc((counter ? 'Quantity of ' : 'Quantity to dispense of ') + item.name)}"/>`;
@@ -610,8 +619,8 @@ function renderRxList() {
     return `<tr class="rx-item${noStock ? ' out-of-stock' : ''}${item.needsPick ? ' needs-pick' : ''}" id="rxitem-${i}">
         <td>${i + 1}</td>
         <td><div class="rx-item-name">${_esc(item.name)}</div>${detail ? `<div class="rx-item-detail">${_esc(detail)}</div>` : ''}${pick}${priceNote}${ctrl}</td>
-        <td><div class="disp-batch">${_esc(b.main)}</div>${b.sub ? `<div class="disp-batch-sub">${_esc(b.sub)}</div>` : ''}</td>
-        <td class="rx-item-stock"><span class="stock-badge ${stockClass}">${_esc(stockLabel)}</span></td>
+        <td><div class="disp-batch">${_esc(b.main)}</div>${b.sub ? `<div class="disp-batch-sub">${_esc(b.sub)}</div>` : ''}${near}</td>
+        <td class="rx-item-stock"><span class="stock-badge ${stockClass}">${_esc(stockLabel)}</span>${lowTag}</td>
         ${counter ? '' : `<td class="disp-num" style="text-align:left">${item.prescribed != null ? _esc(String(item.prescribed)) : '—'}</td>`}
         <td class="rx-item-qty">${qtyCell}</td>
         <td class="disp-num">${item.price ? '₹' + _esc(Number.isInteger(Number(item.price)) ? String(item.price) : Number(item.price).toFixed(2)) : '—'}</td>
@@ -702,8 +711,14 @@ window.recalcTotal = function() {
   const subtotal = f.sub, discount = f.disc, total = f.total;
   const units = _cartItems.reduce((s, c) => s + (Number(c.qty) || 0), 0);
   document.getElementById('bar-items').textContent      = `${_cartItems.length}${_mode === 'counter' ? ` · ${units} unit${units === 1 ? '' : 's'}` : ''}`;
+  // Part B2 (owner, 10 Dec 2026): the counter sale now has its left column (board), so its bar is compacted to stay ONE row at 1366 --
+  // the item count inside the Gross label as on the board's counter bill ("Gross (3 items)"); the prescription bar unchanged
+  const n = _cartItems.length;
+  document.getElementById('bar-items-fig').hidden = _mode === 'counter';
+  document.getElementById('gross-label').textContent = _mode === 'counter' ? `Gross (${n} item${n === 1 ? '' : 's'})` : 'Gross';
   document.getElementById('subtotal').textContent       = `₹${subtotal.toFixed(2)}`;
   document.getElementById('discount-amount').textContent = `− ₹${discount.toFixed(2)}`;
+  document.getElementById('discount-amount').hidden = _mode === 'counter' && !discount;   // B2: the counter bar keeps one row (no "− ₹0.00")
   document.getElementById('round-off').textContent      = _regime === 'legacy' ? `${f.round < 0 ? '− ' : f.round > 0 ? '+ ' : ''}₹${Math.abs(f.round).toFixed(2)}` : '—';
   document.getElementById('round-wrap').hidden          = _regime !== 'legacy';
   document.getElementById('total-payable').textContent  = `₹${total.toFixed(2)}`;
@@ -784,7 +799,7 @@ medSearch.addEventListener('blur', () => setTimeout(() => medTa.classList.remove
 // ── Dispense ──────────────────────────────────────
 document.getElementById('btn-dispense').addEventListener('click', () => (_mode === 'counter' ? sellCounter() : dispense()));
 
-async function dispense() {
+async function dispense({ withLabels = false } = {}) {
   // Part A1: the prescription, its cart and its payer are taken ONCE here; nothing below reads the (changeable) active state again
   const rxId = _activeRxId, rx = _activeRx;
   if (!rxId || !rx || rx.id !== rxId) return;
@@ -938,7 +953,8 @@ async function dispense() {
     // 7. Session 335: a "Dispensed" panel -- bill no., receipt no., amount, mode -- whose "Print Bill" button opens the
     // pharmacy bill FROM THAT CLICK (a window opened after the awaits above is blocked as a pop-up). No silent fallback.
     _closeReview();
-    await _showDone(sale, { isIpd, payMethod, payRef, billId: bill?.id, patient: rx.patient?.name });
+    await _showDone(sale, { isIpd, payMethod, payRef, billId: bill?.id, patient: rx.patient?.name,
+      labels: withLabels ? { items: payable.map(c => ({ ...c })), patient: rx.patient } : null });
 
     _toast(isIpd
       ? `${rx.patient?.name || 'Patient'} — dispensed, charged to the IPD stay`
@@ -1086,9 +1102,10 @@ function _ask({ title, intro, items = [], checks = [], outro, ok = 'OK', cancel 
 
 // The sale went through: bill no., receipt no., amount, mode -- and a Print Bill button that opens the bill from its
 // own click. If the bill page still cannot open, the panel says so (and where to reprint it); never a short slip.
-async function _showDone(sale, { isIpd, payMethod, payRef, billId, patient, counter = false }) {
+async function _showDone(sale, { isIpd, payMethod, payRef, billId, patient, counter = false, labels = null }) {
   const wrap = document.getElementById('done-wrap');
   const printBtn = document.getElementById('btn-done-print');
+  const labelsBtn = document.getElementById('btn-done-labels');   // Part B2 item 3: "Bill + labels" -- every label, from this click
   const closeBtn = document.getElementById('btn-done-close');
   const msg = document.getElementById('done-msg');
   let billNo = null;
@@ -1118,8 +1135,11 @@ async function _showDone(sale, { isIpd, payMethod, payRef, billId, patient, coun
     msg.textContent = '⚠ ' + sale.warnings.join(' ');
   }
   printBtn.hidden = isIpd || !billId;
+  labelsBtn.hidden = !labels?.items?.length;
   wrap.hidden = false;
-  (printBtn.hidden ? closeBtn : printBtn).focus();
+  (!printBtn.hidden ? printBtn : !labelsBtn.hidden ? labelsBtn : closeBtn).focus();
+  const onLabels = () => { if (_openLabels(labels.items, labels.patient)) { msg.className = 'msg'; msg.textContent = 'The labels opened in a new window — print them from there.'; }
+    else { msg.className = 'msg err'; msg.textContent = 'The labels could not open — the browser blocked it. Allow pop-ups for this site and press "Print labels" again.'; } };
 
   const onPrint = () => {
     const w = window.open(`printPharmacyBill.html?billId=${encodeURIComponent(billId)}`, '_blank');
@@ -1131,9 +1151,11 @@ async function _showDone(sale, { isIpd, payMethod, payRef, billId, patient, coun
     }
   };
   const onClose = () => { printBtn.removeEventListener('click', onPrint); closeBtn.removeEventListener('click', onClose);
-    wrap.removeEventListener('keydown', onKey); wrap.hidden = true; };
-  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } else _trapTab(e, closeBtn, printBtn); };
-  printBtn.addEventListener('click', onPrint); closeBtn.addEventListener('click', onClose); wrap.addEventListener('keydown', onKey);
+    labelsBtn.removeEventListener('click', onLabels); wrap.removeEventListener('keydown', onKey); wrap.hidden = true; };
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+    else _trapTab(e, closeBtn, !labelsBtn.hidden ? labelsBtn : printBtn); };
+  printBtn.addEventListener('click', onPrint); closeBtn.addEventListener('click', onClose); labelsBtn.addEventListener('click', onLabels);
+  wrap.addEventListener('keydown', onKey);
 }
 
 // ── ABDM M2 — Care context: Prescription (fire-and-forget) ───────
@@ -1283,7 +1305,9 @@ function _setMode(mode) {
   // Part B1: the boards -- a counter sale has its own customer card, the search box first (F2) and Notes; a prescription has the
   // queue on the left, "+ Add item" and the label card
   document.getElementById('disp-left').hidden = counter;
-  document.getElementById('disp-page').classList.toggle('disp-wide', counter);
+  document.getElementById('cs-left').hidden = !counter;   // Part B2 item 4: held sales, Quick add, today's counter sales
+  document.getElementById('btn-hold').hidden = !counter;
+  document.getElementById('btn-bill-labels').hidden = counter;
   document.body.classList.toggle('disp-counter', counter);
   document.getElementById('disp-lines-h').hidden = counter;
   document.getElementById('add-wrap').hidden = !counter;
@@ -1323,7 +1347,16 @@ window.openCounterSale = function() {
   document.getElementById('welcome').style.display  = 'none';
   document.getElementById('d-active').style.display = 'flex';
   document.getElementById('med-search').focus();
+  _renderHeld(); loadQuickAdd(); loadTodayCounter();
+  _workIntoView();
 };
+// Part B2 item 1: on a phone the queue (or the counter's left column) comes first -- opening a prescription / the counter sale brings the
+// dispensing area into view (its footer, total bar + actions, then sits at the bottom of the screen)
+function _workIntoView() {
+  if (window.innerWidth > 1100) return;
+  const d = document.getElementById('main-panel');
+  if (d) d.scrollIntoView({ block: 'start' });
+}
 
 // pharmacy-only organisation / cashier: the left panel keeps only what applies (no queue, no register filters)
 function _applyCounterOnlyLayout() {
@@ -1368,20 +1401,20 @@ document.getElementById('cs-find').addEventListener('input', function() {
     box.replaceChildren(...data.map(p => {
       const b = _node('button', { type: 'button', class: 'cs-hit' }, _node('strong', null, p.name || '—'),
         _node('span', null, ` · UHID ${uhidOf(p)}${p.phone ? ' · ' + p.phone : ''}`));
-      b.addEventListener('click', () => {
-        _counterPatient = p;
-        document.getElementById('cs-patient-text').textContent = `${p.name || '—'} · UHID ${uhidOf(p)}`;
-        document.getElementById('cs-patient').hidden = false;
-        for (const id of ['cs-name', 'cs-phone']) { const e = document.getElementById(id); e.value = ''; e.disabled = true; }
-        document.getElementById('cs-find').value = '';
-        box.replaceChildren();
-        document.getElementById('cs-state').textContent = 'The bill is made out to this patient (their record is used — no name / phone needed).';
-        _syncPayment();
-      });
+      b.addEventListener('click', () => { _setCounterPatient(p); box.replaceChildren(); });
       return b;
     }));
   }, 250);
 });
+function _setCounterPatient(p) {
+  _counterPatient = p;
+  document.getElementById('cs-patient-text').textContent = `${p.name || '—'} · UHID ${uhidOf(p)}`;
+  document.getElementById('cs-patient').hidden = false;
+  for (const id of ['cs-name', 'cs-phone']) { const e = document.getElementById(id); e.value = ''; e.disabled = true; }
+  document.getElementById('cs-find').value = '';
+  document.getElementById('cs-state').textContent = 'The bill is made out to this patient (their record is used — no name / phone needed).';
+  _syncPayment();
+}
 window.counterClearPatient = function() {
   _counterPatient = null;
   _cancelLoads('find');
@@ -1446,6 +1479,7 @@ async function sellCounter() {
     await loadInventory();
     _resetCounter();
     reset();
+    loadTodayCounter();
   } catch (err) {
     console.error(err);
     _closeReview();
@@ -1651,6 +1685,338 @@ document.addEventListener('keydown', e => {
   if (wrap.hidden) window.toggleAddItem(); else document.getElementById('med-search').focus();
 });
 
+const _hm = iso => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+// Part B2 item 3 (owner, 10 Dec 2026): ONE label window for one line (its 🏷) or for every line (🏷 Print all labels / Bill + labels).
+// Owner look, 10 Dec 2026: the label speaks plain English -- the frequency code in words (unknown codes as written), before / after food
+// (the line's timing), what to take it with (anupana) and for how long, when the line has them; every value escaped.
+// The window offers the Paper (SDM prints on a thermal label printer): Label 75 × 50 mm (default), 50 × 25 mm, 100 × 50 mm -- each
+// label exactly one printed page (@page size, 2-3 mm margins, the text made smaller until nothing is cut off) -- or A4 · 8 per sheet
+// (2 × 4, dashed cut lines). The choice is remembered in this browser. The window opens from the user's click (a window opened after
+// an await is blocked as a pop-up); its controls are wired from this script (the page's CSP has no inline script).
+const _FREQ_WORDS = { OD: 'Once a day', BD: 'Twice a day', TDS: 'Three times a day', QID: 'Four times a day', HS: 'At bedtime', SOS: 'When needed' };
+const _freqWords = f => { const s = String(f || '').trim(); return _FREQ_WORDS[s.toUpperCase()] || s; };
+const _withWords = a => String(a || '').trim().replace(/^with\s+/i, '');
+function _durWords(d) {
+  const s = String(d || '').trim().replace(/^for\s+/i, '');
+  const m = s.match(/^(\d+)\s*(d|day|days|w|wk|wks|week|weeks|mo|month|months)\.?$/i);
+  if (!m) return s;
+  const n = Number(m[1]), u = m[2].toLowerCase();
+  const unit = u.startsWith('d') ? 'day' : u.startsWith('w') ? 'week' : 'month';
+  return `${n} ${unit}${n === 1 ? '' : 's'}`;
+}
+function _labelHtml(item, pt, uhid, today) {
+  const row = (k, v) => v ? `<div class="lbl-row"><span class="lbl-key">${k}</span><span>${_esc(v)}</span></div>` : '';
+  return `<div class="lbl">
+    <div class="lbl-org">${_esc(_tenant?.name||'Ayurveda Hospital')}</div>
+    <div class="lbl-patient">${_esc(pt?.name||'—')}</div>
+    <div class="lbl-uhid">UHID: ${_esc(uhid)} | Date: ${_esc(today)}</div>
+    <div class="lbl-med">${_esc(item.name)}</div>
+    <div class="lbl-rows">
+    ${row('Dose:', item.dosage)}
+    ${row('How often:', _freqWords(item.frequency))}
+    ${row('When:', String(item.timing || '').trim())}
+    ${row('Take with:', _withWords(item.anupana))}
+    ${row('For:', _durWords(item.duration))}
+    ${row('Qty:', String(Number(item.qty) || 0))}
+    </div>
+    ${item.is_high_risk?'<div class="lbl-warn">⚠ HIGH-RISK MEDICATION — DOUBLE CHECK</div>':''}
+    ${_invFor(item)?.is_schedule_e1?'<div class="lbl-warn">CAUTION: TO BE TAKEN UNDER MEDICAL SUPERVISION</div>':''}
+  </div>`;
+}
+// w / h = the label (mm), m = the page margin (mm), pt = the starting font size, min = the smallest it may shrink to
+const _LBL_PAPERS = [
+  { key: 'l75',  name: 'Label 75 × 50 mm',  w: 75,  h: 50, m: 2.5, pt: 9,   min: 4 },
+  { key: 'l50',  name: 'Label 50 × 25 mm',  w: 50,  h: 25, m: 2,   pt: 6.5, min: 3.5 },
+  { key: 'l100', name: 'Label 100 × 50 mm', w: 100, h: 50, m: 3,   pt: 10,  min: 4 },
+  { key: 'a4',   name: 'A4 · 8 per sheet',  a4: true,               pt: 10,  min: 4 },
+];
+const _LBL_KEY = 'ax_label_paper';
+function _lblPaper(key) {
+  let k = key;
+  if (!k) { try { k = localStorage.getItem(_LBL_KEY); } catch { k = null; } }
+  return _LBL_PAPERS.find(p => p.key === k) || _LBL_PAPERS[0];
+}
+// lay the labels out for one paper: the page size, the A4 sheets of 8 (or none), then each label's text made to fit its box
+function _lblLayout(doc, paper) {
+  doc.body.className = 'paper-' + paper.key;
+  const box = paper.a4 ? { w: 89, h: 63 } : { w: paper.w - 2 * paper.m, h: paper.h - 2 * paper.m };
+  doc.getElementById('lbl-page').textContent =
+    `@media print{@page{size:${paper.a4 ? 'A4' : `${paper.w}mm ${paper.h}mm`};margin:${paper.a4 ? 10 : paper.m}mm}}` +
+    `.lbl{width:${box.w}mm;height:${box.h}mm}`;
+  const wrap = doc.getElementById('lbls');
+  const labels = [...wrap.querySelectorAll('.lbl')];
+  wrap.replaceChildren();
+  if (paper.a4) {
+    for (let i = 0; i < labels.length; i += 8) {
+      const sheet = doc.createElement('div'); sheet.className = 'sheet';
+      labels.slice(i, i + 8).forEach(l => { const cell = doc.createElement('div'); cell.className = 'cell'; cell.appendChild(l); sheet.appendChild(cell); });
+      wrap.appendChild(sheet);
+    }
+  } else labels.forEach(l => wrap.appendChild(l));
+  let cut = 0;
+  labels.forEach(l => {
+    let s = paper.pt; l.style.fontSize = s + 'pt';
+    const over = () => l.scrollHeight > l.clientHeight + 1 || l.scrollWidth > l.clientWidth + 1;
+    while (over() && s > paper.min) { s = Math.round((s - 0.25) * 100) / 100; l.style.fontSize = s + 'pt'; }
+    if (over()) { l.dataset.overflow = '1'; cut++; } else delete l.dataset.overflow;
+  });
+  doc.getElementById('lbl-note').textContent = cut ? `${cut} label(s) do not fit this size — choose a larger label.` : '';
+}
+function _openLabels(items, pt) {
+  const list = (items || []).filter(c => c && Number(c.qty) > 0 && !c.needsPick);
+  if (!list.length) { notify('No medicine to label — every line has quantity 0 or no stock item chosen.', 'error'); return true; }
+  const uhid  = uhidOf(pt);
+  const today = new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  const w = window.open('','_blank','width=520,height=640');
+  if (!w) return false;
+  const paper = _lblPaper();
+  w.document.write(`<!DOCTYPE html><html><head>
+    <title>${list.length === 1 ? 'Medicine Label' : 'Medicine Labels'}</title>
+    <style>
+      body{font-family:'DM Sans',Arial,sans-serif;margin:0;padding:10px;color:#000;background:#eef0ec}
+      .lbl-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;font-size:14px}
+      .lbl-bar select,.lbl-bar button{font:inherit;min-height:40px;padding:4px 10px}
+      .lbl-bar button{background:#1a4a2e;color:#fff;border:0;border-radius:6px;cursor:pointer}
+      #lbl-note{color:#8b1a1a;font-weight:600}
+      .lbl{box-sizing:border-box;overflow:hidden;background:#fff;line-height:1.2;overflow-wrap:anywhere;word-break:break-word}
+      .paper-l75 .lbl,.paper-l50 .lbl,.paper-l100 .lbl{outline:1px solid #bbb;margin:0 0 10px}
+      .paper-l75 .lbl,.paper-l50 .lbl,.paper-l100 .lbl{break-after:page;page-break-after:always}
+      .lbl:last-child{break-after:auto;page-break-after:auto}
+      .lbl-org{font-size:.85em;font-weight:600;text-align:center;border-bottom:1px solid #000;padding-bottom:.25em;margin-bottom:.3em}
+      .lbl-patient{font-size:1.15em;font-weight:700}
+      .lbl-uhid{font-size:.85em;color:#222;margin-bottom:.3em}
+      .lbl-med{font-size:1.1em;font-weight:700;color:#1a4a2e;border-top:1px dashed #888;padding-top:.25em;margin-bottom:.15em}
+      .lbl-row{display:flex;gap:.4em}
+      .lbl-key{font-weight:600;flex:0 0 auto}
+      .lbl-warn{font-size:.85em;font-weight:700;color:#8b1a1a;text-align:center;border:1px solid #c66;padding:.1em;margin-top:.25em}
+      .paper-l50 .lbl-org{border-bottom:0;padding-bottom:0;margin-bottom:0}
+      .paper-l50 .lbl-row{display:inline}
+      .paper-l50 .lbl-row + .lbl-row::before{content:' · '}
+      .paper-l50 .lbl-key{display:inline;margin-right:.25em}
+      .sheet{display:grid;grid-template-columns:95mm 95mm;grid-template-rows:repeat(4,69mm);background:#fff;margin-bottom:10px;break-after:page;page-break-after:always}
+      .sheet:last-child{break-after:auto;page-break-after:auto}
+      .cell{box-sizing:border-box;border:1px dashed #777;padding:3mm;overflow:hidden}
+      .cell .lbl{background:transparent}
+      @media print{body{margin:0;padding:0;background:#fff}.lbl-bar{display:none}.paper-l75 .lbl,.paper-l50 .lbl,.paper-l100 .lbl{outline:0;margin:0}.sheet{margin:0}}
+    <\/style><style id="lbl-page"><\/style><\/head><body>
+    <div class="lbl-bar"><label for="lbl-paper">Paper</label>
+      <select id="lbl-paper">${_LBL_PAPERS.map(p => `<option value="${_esc(p.key)}">${_esc(p.name)}</option>`).join('')}</select>
+      <button type="button" id="lbl-print">🖨 Print</button><span id="lbl-note"></span></div>
+    <div id="lbls">${list.map(item => _labelHtml(item, pt, uhid, today)).join('')}</div>
+  <\/body><\/html>`);
+  w.document.close();
+  const doc = w.document;
+  const sel = doc.getElementById('lbl-paper');
+  sel.value = paper.key;
+  _lblLayout(doc, paper);
+  sel.addEventListener('change', () => {
+    const p = _lblPaper(sel.value);
+    try { localStorage.setItem(_LBL_KEY, p.key); } catch { /* storage off: the choice lasts for this window only */ }
+    _lblLayout(doc, p);
+  });
+  // the window closes after a print started from its own Print button (not after any other print / preview of it)
+  let fromButton = false;
+  doc.getElementById('lbl-print').addEventListener('click', () => { fromButton = true; w.focus(); w.print(); });
+  w.addEventListener('afterprint', () => { if (fromButton) w.close(); });
+  w.focus(); doc.getElementById('lbl-print').focus();
+  return true;
+}
+// ── NABH MOM.6 CORE — Medication Label Printing ──────────────────────────────
+window.printMedLabel = function(i) {
+  const item = _cartItems[Number(i)];
+  if (!item) return;
+  if (!_openLabels([item], _activeRx?.patient)) notify('Pop-up blocked — allow pop-ups for this site to print the label.', 'error');
+};
+window.printAllLabels = function() {
+  if (!_activeRx) return;
+  if (!_openLabels(_cartItems, _activeRx.patient)) notify('Pop-up blocked — allow pop-ups for this site to print the labels.', 'error');
+};
+// "Bill + labels" (board): the same dispense; its Dispensed panel then offers "Print labels" next to "Print Bill" (both from a click)
+window.billAndLabels = function() {
+  if (_mode !== 'rx' || document.getElementById('btn-dispense').disabled) return;
+  dispense({ withLabels: true });
+};
+
+// ── Part B2 item 5 + 6: stock signals and the menu's counts ─────────────────
+// Low = the Inventory page's own "Low" rule (a stock row with stock > 0 and at / under its reorder level, active medicines), so the count
+// equals what Inventory › Low shows; Expiring <= 90 d = its "Expiring <= 90 days" rule. The row badge: the medicine's whole sellable
+// stock is at / under its reorder level. Read once with the stock; null = could not be read (no number shown, never 0).
+const _addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+function _daysToExpiry(exp) {
+  if (!exp) return null;
+  const t = Date.parse(todayISTStr() + 'T00:00:00Z'), e = Date.parse(String(exp).slice(0, 10) + 'T00:00:00Z');
+  return Number.isFinite(e) ? Math.round((e - t) / 86400000) : null;
+}
+function _stockSignals(rows) {
+  const card = document.getElementById('low-card');
+  if (!rows) { _lowMeds = new Set(); card.hidden = true; if (!_counterOnly) { setD3Count('low', null); setD3Count('exp', null); } return; }
+  const active = rows.filter(r => r.medicine && r.medicine.is_active !== false);
+  const today = todayISTStr(), in90 = _addDays(today, 90);
+  const lowRows = active.filter(r => { const t = Number(r.reorder_level) || 0; return Number(r.stock_quantity) > 0 && Number(r.stock_quantity) <= t && t > 0; });
+  const expRows = active.filter(r => r.expiry_date && r.expiry_date <= in90 && r.expiry_date >= today);
+  const per = new Map();
+  for (const r of active) {
+    if (r.is_student_batch) continue;
+    const m = per.get(r.medicine_id) || { stock: 0, reorder: 0 };
+    m.stock += Math.max(0, Number(r.stock_quantity) || 0); m.reorder = Math.max(m.reorder, Number(r.reorder_level) || 0);
+    per.set(r.medicine_id, m);
+  }
+  _lowMeds = new Set([...per].filter(([, m]) => m.reorder > 0 && m.stock > 0 && m.stock <= m.reorder).map(([mid]) => mid));
+  if (!_counterOnly) { setD3Count('low', lowRows.length); setD3Count('exp', expRows.length); }
+  const canInv = _hasRole('pharmacist', 'dept_admin', 'accountant', 'finance_manager');
+  card.hidden = !lowRows.length || !canInv || _counterOnly;
+  if (!card.hidden) {
+    const names = [...new Set(lowRows.map(r => r.medicine.name))];
+    document.getElementById('low-card-t').textContent = `Stock low — ${names[0]}${names.length > 1 ? ` + ${names.length - 1} more` : ''}`;
+    document.getElementById('low-card-n').textContent = String(lowRows.length);
+    card.setAttribute('aria-label', `Stock low: ${lowRows.length} stock row${lowRows.length === 1 ? '' : 's'} at or under the reorder level — open Inventory`);
+  }
+}
+async function loadReturnsWaiting() {
+  if (_counterOnly) return;
+  const { count, error } = await supabase.from('pharmacy_returns').select('id', { count: 'exact', head: true })
+    .eq('tenant_id', tenantId).eq('status', 'pending');
+  setD3Count('returns', error ? null : (count || 0));
+}
+
+// ── Part B2 item 4: Hold sale (this browser tab only, in memory), Quick add, Today's counter sales ─────
+const _HOLD_MAX = 5;
+const _held = [];
+const _cartTotal = items => items.reduce((a, c) => a + (Number(c.qty) || 0) * (Number(c.price) || 0), 0);
+function _renderHeld() {
+  const card = document.getElementById('cs-held-card');
+  card.hidden = !_held.length;
+  document.getElementById('cs-held-n').textContent = String(_held.length);
+  document.getElementById('cs-held-list').replaceChildren(..._held.map((h, i) => {
+    const who = h.patient ? `${h.patient.name || '—'} · UHID ${uhidOf(h.patient)}` : h.name || 'Walk-in customer';
+    const n = h.items.length;
+    return _node('li', { class: 'disp-held-row' },
+      _node('span', { class: 'badge d3-badge-amber' }, 'HELD'),
+      _node('span', { class: 'disp-held-t' }, _node('strong', null, who),
+        _node('span', null, ` · ${n} item${n === 1 ? '' : 's'} · ${_rupee(_cartTotal(h.items))} · held ${_hm(h.at)}`)),
+      _node('button', { type: 'button', class: 'd3-btn d3-btn-outline d3-btn-sm', 'data-onclick': 'recallHeld', 'data-onclick-a0': String(i) }, 'Recall'),
+      _node('button', { type: 'button', class: 'd3-btn d3-btn-ghost d3-btn-sm', 'data-onclick': 'discardHeld', 'data-onclick-a0': String(i) }, 'Discard'));
+  }));
+}
+window.holdSale = function() {
+  if (_mode !== 'counter' || document.getElementById('btn-dispense').disabled) return;
+  if (!_cartItems.length) { _toast('Nothing to hold — add a medicine first.', 'error'); return; }
+  if (_held.length >= _HOLD_MAX) { _toast(`At most ${_HOLD_MAX} sales can be held — recall or discard one first.`, 'error'); return; }
+  _held.push({ at: new Date().toISOString(), items: _cartItems.map(c => ({ ...c })), patient: _counterPatient,
+    name: document.getElementById('cs-name').value.trim(), phone: document.getElementById('cs-phone').value.trim(),
+    disc: document.getElementById('discount-pct').value });
+  _resetCounter();
+  _renderHeld();
+  _toast('Sale held — recall it from Held sales (this screen only).', 'info');
+  document.getElementById('med-search').focus();
+};
+window.recallHeld = function(i) {
+  const h = _held[Number(i)];
+  if (!h) return;
+  if (_cartItems.length) { _toast('Hold or clear the current sale first, then recall the held one.', 'error'); return; }
+  _held.splice(Number(i), 1);
+  _resetCounter();
+  _cartItems = h.items.map(c => ({ ...c }));
+  if (h.patient) _setCounterPatient(h.patient);
+  else { document.getElementById('cs-name').value = h.name; document.getElementById('cs-phone').value = h.phone; }
+  document.getElementById('discount-pct').value = h.disc || '0';
+  _renderHeld();
+  renderRxList();
+  _toast('Held sale recalled — check the quantities and sell.', 'info');
+};
+window.discardHeld = async function(i) {
+  const h = _held[Number(i)];
+  if (!h) return;
+  const ok = await _ask({ title: 'Discard this held sale?', items: h.items.map(c => `${c.name} × ${c.qty}`),
+    outro: 'Nothing was billed or taken from stock. The held sale is removed from this tab.', ok: 'Discard', cancel: 'Keep', warn: true });
+  if (!ok) return;
+  const at = _held.indexOf(h);
+  if (at >= 0) _held.splice(at, 1);
+  _renderHeld();
+};
+
+function _addInvToCart(i) {
+  const have = _cartItems.find(c => c.medicine_id === i.medicine_id && !c.fromRx);
+  if (have) have.qty = (Number(have.qty) || 0) + 1;
+  else _cartItems.push({ medicine_id: i.medicine_id, name: i.medicine.name, price: Number(i.mrp) || 0, stock: Number(i.stock_quantity) ?? null,
+    gst_pct: Number(i.gst_percent) || 0, cost_price: Number(i.cost_price) || 0, qty: 1, dosage: '', frequency: '', duration: '', anupana: '',
+    is_high_risk: !!i.is_high_risk, fromRx: false });
+  renderRxList();
+}
+window.quickAdd = function(mid) {
+  const i = _inventory.find(x => x.medicine_id === String(mid));
+  if (!i || _mode !== 'counter') return;
+  _addInvToCart(i);
+};
+// the most-sold medicines of this organisation's counter sales of the last 30 days (counted by the bills they were on); only the ones
+// in stock now and sellable without a prescription
+async function loadQuickAdd() {
+  const box = document.getElementById('cs-quick');
+  const live = _ticket('quick');
+  const since = istDayStartUTC(_addDays(todayISTStr(), -30));
+  const { data: bl, error: e1 } = await supabase.from('bills').select('id').eq('tenant_id', tenantId).eq('bill_type', 'pharmacy')
+    .eq('sale_channel', 'counter').gte('created_at', since).order('created_at', { ascending: false }).limit(200);
+  let lines = [], e2 = null;
+  if (!e1 && bl?.length) {
+    const r = await supabase.from('bill_items').select('bill_id, medicine_id').eq('tenant_id', tenantId).in('bill_id', bl.map(b => b.id)).not('medicine_id', 'is', null);
+    lines = r.data || []; e2 = r.error;
+  }
+  if (!live()) return;
+  if (e1 || e2) { box.replaceChildren(_node('span', { class: 'disp-hint' }, 'Could not load the most-sold list.')); return; }
+  const bills = new Map();
+  for (const l of lines) { const s = bills.get(l.medicine_id) || new Set(); s.add(l.bill_id); bills.set(l.medicine_id, s); }
+  const top = [...bills].sort((a, b) => b[1].size - a[1].size)
+    .map(([mid]) => _inventory.find(x => x.medicine_id === mid))
+    .filter(i => i && Number(i.stock_quantity) > 0 && !_ctrlRefused(i.medicine_id)).slice(0, 8);
+  if (!top.length) { box.replaceChildren(_node('span', { class: 'disp-hint' }, 'No counter sales in the last 30 days yet — search above (F2).')); return; }
+  box.replaceChildren(...top.map(i => _node('button', { type: 'button', class: 'disp-chip', 'data-onclick': 'quickAdd', 'data-onclick-a0': i.medicine_id,
+    'aria-label': `Add ${i.medicine.name}` }, i.medicine.name)));
+}
+// today's counter sales (IST day): count, Gross / Returns / Net -- returns counted on the day they were COMPLETED (owner, 6 Oct 2026),
+// the three latest bills, and "All today's bills ›" = Bills & receipts, Today, Counter sale
+async function loadTodayCounter() {
+  const live = _ticket('today');
+  const from = istDayStartUTC(todayISTStr());
+  const [b, r] = await Promise.all([
+    supabase.from('bills').select('id, document_number, final_amount, created_at, recipient_name, payment_method').eq('tenant_id', tenantId)
+      .eq('bill_type', 'pharmacy').eq('sale_channel', 'counter').gte('created_at', from).order('created_at', { ascending: false }).limit(1000),
+    supabase.from('pharmacy_returns').select('bill_id, amount').eq('tenant_id', tenantId).eq('status', 'completed').gte('completed_at', from).limit(1000),
+  ]);
+  let retC = 0, e3 = null;
+  if (!b.error && !r.error && r.data?.length) {
+    const ids = [...new Set(r.data.map(x => x.bill_id))];
+    const c = await supabase.from('bills').select('id').eq('tenant_id', tenantId).eq('sale_channel', 'counter').in('id', ids);
+    e3 = c.error;
+    const cs = new Set((c.data || []).map(x => x.id));
+    retC = r.data.filter(x => cs.has(x.bill_id)).reduce((a, x) => a + Math.round((Number(x.amount) || 0) * 100), 0);
+  }
+  if (!live()) return;
+  const sum = document.getElementById('cs-today-sum'), list = document.getElementById('cs-today-list');
+  if (b.error || r.error || e3) {
+    document.getElementById('cs-today-n').textContent = '';
+    sum.replaceChildren(_node('span', { class: 'disp-hint' }, 'Could not load today’s counter sales.'));
+    list.replaceChildren(); return;
+  }
+  const rows = b.data || [];
+  const grossC = rows.reduce((a, x) => a + Math.round((Number(x.final_amount) || 0) * 100), 0);
+  document.getElementById('cs-today-n').textContent = `${rows.length} bill${rows.length === 1 ? '' : 's'}`;
+  sum.replaceChildren(
+    _node('span', null, _node('span', { class: 'disp-tb-l' }, 'Gross '), _node('strong', null, _rupee(grossC / 100))),
+    _node('span', null, _node('span', { class: 'disp-tb-l' }, 'Returns '), _node('strong', null, '− ' + _rupee(retC / 100))),
+    _node('span', null, _node('span', { class: 'disp-tb-l' }, 'Net '), _node('strong', null, _rupee((grossC - retC) / 100))));
+  list.replaceChildren(...(rows.length ? rows.slice(0, 3).map(x => _node('li', { class: 'disp-today-row' },
+    _node('span', { class: 'disp-today-no' }, `${x.document_number || 'number pending'} · ${_rupee(x.final_amount)}`),
+    _node('span', { class: 'disp-today-at' }, _hm(x.created_at)),
+    _node('span', { class: 'disp-today-sub' }, `${x.recipient_name || 'Walk-in'} · ${x.payment_method || '—'}`)))
+    : [_node('li', { class: 'disp-hint' }, 'No counter sale yet today.')]));
+}
+window.openTodayCounterBills = function() {
+  window.openBillsTab();
+  const k = document.getElementById('bl-kind');
+  if (k && !k.closest('div').hidden) k.value = 'counter';
+  window.blRange('today');
+};
+
 // ── Boot ──────────────────────────────────────────
 // Session 341: the organisation's counter-sale switch (tenants.modules.counter_sale; not set = ON -- owner decision
 // 5 Oct 2026). The server refuses a counter sale when it is OFF; here it only decides what is shown.
@@ -1682,56 +2048,9 @@ if (_counterOnly) {
   }
 } else {
   if (!_counterOn) document.getElementById('btn-counter').hidden = true;
-  await Promise.all([loadInventory(), loadQueue()]);
+  await Promise.all([loadInventory(), loadQueue(), loadReturnsWaiting()]);
   subscribeRealtime();
 }
-
-// ── NABH MOM.6 CORE — Medication Label Printing ──────────────────────────────
-window.printMedLabel = function(i) {
-  const item = _cartItems[Number(i)];
-  if (!item) return;
-  const pt    = _activeRx?.patient;
-  const uhid  = uhidOf(pt);
-  const today = new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
-  const w = window.open('','_blank','width=350,height=500');
-  if (!w) { notify('Pop-up blocked — allow pop-ups for this site to print the label.', 'error'); return; }
-  // No inline onload="window.print()" — this page's CSP (script-src without 'unsafe-inline')
-  // applies to the about:blank popup too and silently blocked it, so the label never
-  // auto-printed. print() is called from this script below instead, like bed-admin/dpc/reception.
-  w.document.write(`<!DOCTYPE html><html><head>
-    <title>Medicine Label</title>
-    <style>
-      body{font-family:'DM Sans',Arial,sans-serif;font-size:11px;margin:0;padding:10px;width:300px;color:#000}
-      .lbl-org{font-size:10px;font-weight:600;text-align:center;border-bottom:1px solid #000;padding-bottom:4px;margin-bottom:6px}
-      .lbl-patient{font-size:13px;font-weight:700;margin-bottom:2px}
-      .lbl-uhid{font-size:10px;color:#333;margin-bottom:6px}
-      .lbl-med{font-size:12px;font-weight:700;color:#1a4a2e;margin-bottom:2px}
-      .lbl-row{display:flex;gap:6px;margin-bottom:2px}
-      .lbl-key{font-weight:600;min-width:60px}
-      .lbl-divider{border-top:1px dashed #aaa;margin:6px 0}
-      .lbl-warn{font-size:9px;font-weight:700;color:#8b1a1a;text-align:center;border:1px solid #f5b8b8;padding:2px;margin-top:4px}
-      @media print{@page{size:auto;margin:3mm}body{margin:0}}
-    <\/style><\/head><body>
-    <div class="lbl-org">${_esc(_tenant?.name||'Ayurveda Hospital')}</div>
-    <div class="lbl-patient">${_esc(pt?.name||'—')}</div>
-    <div class="lbl-uhid">UHID: ${_esc(uhid)} | Date: ${today}</div>
-    <div class="lbl-divider"></div>
-    <div class="lbl-med">${_esc(item.name)}</div>
-    ${item.dosage?`<div class="lbl-row"><span class="lbl-key">Dose:</span><span>${_esc(item.dosage)}</span></div>`:''}
-    ${item.frequency?`<div class="lbl-row"><span class="lbl-key">Frequency:</span><span>${_esc(item.frequency)}</span></div>`:''}
-    ${item.anupana?`<div class="lbl-row"><span class="lbl-key">Anupana:</span><span>${_esc(item.anupana)}</span></div>`:''}
-    <div class="lbl-row"><span class="lbl-key">Qty:</span><span>${item.qty}</span></div>
-    ${item.is_high_risk?'<div class="lbl-warn">⚠ HIGH-RISK MEDICATION — DOUBLE CHECK</div>':''}
-    ${_invFor(item)?.is_schedule_e1?'<div class="lbl-warn">CAUTION: TO BE TAKEN UNDER MEDICAL SUPERVISION</div>':''}
-  <\/body><\/html>`);
-  w.document.close();
-  w.addEventListener('afterprint', () => w.close(), { once: true });
-  // The popup is its own document (only the label is in it), so it needs no print.css —
-  // just print once it has rendered.
-  const go = () => { w.focus(); w.print(); };
-  if (w.document.readyState === 'complete') go();
-  else w.addEventListener('load', go, { once: true });
-};
 
 // ── NABH MOM.3 CORE — NDPS / Schedule H Register ─────────────────────────────
 let _ndpsMeds = [];
@@ -2167,7 +2486,7 @@ window.openBillsTab = function(focus = null) {
     _billsMounted = true;
     _retQueue = mountReturnsQueue(document.getElementById('returns-queue-root'), { supabase });
     _retPanel = mountReturnPanel(document.getElementById('return-panel-root'), {
-      supabase, counterOnly: !_canRx, embedded: true, onChanged: () => { _retQueue.reload(); _blLoad(); } });
+      supabase, counterOnly: !_canRx, embedded: true, onChanged: () => { _retQueue.reload(); _blLoad(); loadReturnsWaiting(); } });
     if (_counterOnly) { document.getElementById('bl-kind').closest('div').hidden = true; }
     _blLoad();
   } else {
@@ -2179,7 +2498,7 @@ window.openBillsTab = function(focus = null) {
 window.closeBillsTab = function() {
   _showView('work');
   setD3Active(_mode === 'counter' ? 'counter' : 'rx');
-  if (!_counterOnly) { loadQueue(); loadInventory(); }   // a return may have restocked a batch / re-queued a prescription
+  if (!_counterOnly) { loadQueue(); loadInventory(); loadReturnsWaiting(); }   // a return may have restocked a batch / re-queued a prescription
 };
 
 let _h1Meds = [];

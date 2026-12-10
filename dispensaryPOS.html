@@ -337,6 +337,11 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
 
   <!-- ── Left column: Prescriptions waiting ─────────────── -->
   <aside class="disp-col" id="disp-left">
+    <!-- Part B2 item 5 (owner, 10 Dec 2026): stock running low -- the medicines at or under their own reorder level (the Inventory page's
+         "Low" rule); opens Inventory filtered to them -->
+    <a class="disp-lowcard" id="low-card" href="inventory.html?stock=low" hidden>
+      <span aria-hidden="true">⚠</span><span class="disp-lowcard-t" id="low-card-t">Stock low</span><span class="d3-count" id="low-card-n">0</span>
+    </a>
     <!-- Session 307 — H1 / NDPS supplies with no register entry (last 7 days) -->
     <div id="unreg-box" style="display:none;padding:10px 12px;background:var(--d3-urgent-bg);border:1.5px solid var(--d3-danger);border-radius:var(--d3-radius-card)">
       <button type="button" data-onclick="toggleUnregistered" style="all:unset;cursor:pointer;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:var(--d3-urgent-ink);min-height:44px">
@@ -400,6 +405,25 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
         <div class="live-dot"></div>
         Live · real-time updates
       </div>
+    </section>
+  </aside>
+
+  <!-- ── Left column of a counter sale (Part B2 item 4, owner 10 Dec 2026; board counter_sale.png): held sales, Quick add, today's sales ── -->
+  <aside class="disp-col" id="cs-left" hidden>
+    <section class="disp-card" id="cs-held-card" aria-labelledby="cs-held-h" hidden>
+      <div class="disp-card-h"><h2 class="panel-title" id="cs-held-h">Held sales</h2><span class="d3-count" id="cs-held-n">0</span></div>
+      <p class="disp-held-note" id="cs-held-note">Held sales are kept only on this screen — they are lost if the page is reloaded or closed.</p>
+      <ul class="disp-held" id="cs-held-list"></ul>
+    </section>
+    <section class="disp-card" id="cs-quick-card" aria-labelledby="cs-quick-h">
+      <div class="disp-card-h"><h2 class="panel-title" id="cs-quick-h">Quick add</h2><span class="disp-hint">most sold · 30 days</span></div>
+      <div class="disp-quick" id="cs-quick" role="group" aria-labelledby="cs-quick-h"><span class="disp-hint">Loading…</span></div>
+    </section>
+    <section class="disp-card" id="cs-today-card" aria-labelledby="cs-today-h">
+      <div class="disp-card-h"><h2 class="panel-title" id="cs-today-h">Today's counter sales</h2><span class="disp-hint" id="cs-today-n"></span></div>
+      <div class="disp-today-sum" id="cs-today-sum"></div>
+      <ul class="disp-today" id="cs-today-list"></ul>
+      <button type="button" class="disp-link" data-onclick="openTodayCounterBills">All today's bills ›</button>
     </section>
   </aside>
 
@@ -490,7 +514,8 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
           <!-- Prescription: Patient label & advice (one line) -->
           <section class="disp-subcard disp-oneline" id="label-card" aria-labelledby="label-h">
             <span class="disp-info" tabindex="0" role="note" title="One label per item: medicine · dose · timing · before / after food · anupana — in English.">ⓘ</span>
-            <strong id="label-h">Patient label &amp; advice:</strong> one label per line — press its 🏷 (English)
+            <strong id="label-h">Patient label &amp; advice:</strong> one label per line — its 🏷, or all at once (English)
+            <button type="button" class="d3-btn d3-btn-outline d3-btn-sm disp-labels-btn" id="btn-print-labels" data-onclick="printAllLabels">🏷 Print all labels</button>
           </section>
           <!-- Counter sale: notes -- owner round 2, item 5: ONE ⓘ line (the full text on hover / focus) -->
           <section class="disp-subcard disp-oneline" id="notes-card" hidden aria-label="Notes">
@@ -503,13 +528,15 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
       <!-- Bill: ONE compact row (~44 px) pinned directly above the action bar (owner fix 2 + round 2 item 4): Items · Gross · Discount % ·
            Round-off · Total payable · Cash / UPI / Card (· Credit / Due) · on a counter sale Cash received → Return to customer; the note
            behind ⓘ. The total follows the server's rounding (fix 5). -->
+      <!-- Part B2 item 1: the bar + the action bar in ONE footer (wide: display:contents = no change; phone: the footer sticks at the bottom) -->
+      <div class="disp-foot" id="disp-foot">
       <section class="disp-totalbar section" id="bill-card" aria-label="Bill">
-        <span class="disp-tb-fig"><span class="disp-tb-l">Items</span> <strong id="bar-items">0</strong></span>
+        <span class="disp-tb-fig" id="bar-items-fig"><span class="disp-tb-l">Items</span> <strong id="bar-items">0</strong></span>
         <span class="disp-tb-fig totals-row"><label class="disp-tb-l" id="gross-label">Gross</label> <strong id="subtotal">₹0</strong></span>
-        <span class="disp-tb-fig totals-row"><label class="disp-tb-l" for="discount-pct">Discount %</label>
+        <span class="disp-tb-fig totals-row"><label class="disp-tb-l" for="discount-pct" aria-label="Discount %"><span class="disp-long">Discount %</span><span class="disp-short" aria-hidden="true">Disc. %</span></label>
           <input class="discount-input" id="discount-pct" type="number" placeholder="0" min="0" max="100" step="0.1" value="0" data-oninput="recalcTotal"/>
           <strong id="discount-amount">− ₹0.00</strong></span>
-        <span class="disp-tb-fig" id="round-wrap"><span class="disp-tb-l">Round-off</span> <strong id="round-off">₹0.00</strong></span>
+        <span class="disp-tb-fig" id="round-wrap"><span class="disp-tb-l" aria-label="Round-off"><span class="disp-long">Round-off</span><span class="disp-short" aria-hidden="true">Round</span></span> <strong id="round-off">₹0.00</strong></span>
         <span class="disp-tb-fig disp-tb-total totals-row"><label class="disp-tb-l" for="total-payable">Total payable</label> <strong id="total-payable">₹0</strong></span>
         <span class="pay-methods" id="pay-methods" role="group" aria-label="Payment method">
           <button type="button" class="pay-btn active" data-method="Cash" data-onclick="selectPay" data-onclick-a0="@this">Cash</button>
@@ -522,7 +549,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
           <input id="pay-ref" class="d3-field" type="text" maxlength="60" autocomplete="off" placeholder="UPI / card ref. (required)"/>
         </span>
         <span class="disp-tb-fig disp-cash" id="cash-wrap" hidden>
-          <label for="cash-received" class="disp-tb-l">Cash recd</label>
+          <label for="cash-received" class="disp-tb-l" aria-label="Cash received"><span class="disp-long">Cash recd</span><span class="disp-short" aria-hidden="true">Received</span></label>
           <input id="cash-received" type="number" min="0" step="1" inputmode="decimal" autocomplete="off" data-oninput="recalcTotal"/>
           <span class="disp-tb-l" id="cash-change-l">Return</span>
           <output id="cash-change" aria-labelledby="cash-change-l">—</output>
@@ -539,9 +566,12 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
         <span class="d3-sr-only" id="dispense-off-why" aria-live="polite"></span>
         <button type="button" class="btn-dispense" id="btn-dispense">✓ Dispense &amp; bill (F9)</button>
         <button type="button" class="disp-ghost" id="btn-next-rx" data-onclick="nextPrescription">Next prescription ›</button>
+        <button type="button" class="disp-ghost" id="btn-hold" data-onclick="holdSale" hidden>⏸ Hold sale</button>
         <span class="disp-spacer"></span>
+        <button type="button" class="disp-ghost" id="btn-bill-labels" data-onclick="billAndLabels" title="Dispense and bill, then print the bill and every label">🖨 Bill + labels</button>
         <button type="button" class="disp-ghost" id="btn-reprint-last" data-onclick="reprintLast" hidden>🖨 Reprint last</button>
         <button type="button" class="btn-close-rx" id="btn-close" title="Close" aria-label="Close">✕ Close</button>
+      </div>
       </div>
 
     </div>
@@ -633,6 +663,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
     <div class="actions">
       <button type="button" class="btn-back" id="btn-done-close">Done — next patient</button>
       <button type="button" class="btn-go" id="btn-done-print">🖨 Print Bill</button>
+      <button type="button" class="btn-go" id="btn-done-labels" hidden>🏷 Print labels</button>
     </div>
   </div>
 </div>
