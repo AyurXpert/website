@@ -136,6 +136,12 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
 .rx-item.out-of-stock{border-color:var(--red);background:var(--red-light)}
 .rx-item-name{font-size:13px;font-weight:500;color:var(--text-dark)}
 .rx-item-detail{font-size:11px;color:var(--text-muted);margin-top:2px}
+/* Dispensary Part A2: a prescribed line with no exact stock match -- the pharmacist chooses its stock item */
+.rx-item.needs-pick{border-color:var(--gold);background:var(--gold-light)}
+.rx-pick{margin-top:6px;font-size:12px;color:var(--text-dark)}
+.rx-pick label{display:block;font-weight:600;margin-bottom:4px}
+.rx-pick select{width:100%;min-height:44px;padding:0 8px;border:1.5px solid var(--gold);border-radius:8px;background:var(--white);font:13px 'DM Sans',sans-serif}
+.rx-pick-none{font-weight:600;color:var(--red)}
 .rx-item-stock{font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;text-align:center}
 .stock-in {background:#d4f5e4;color:#1a5c38}
 .stock-low{background:#fff3de;color:#8a5a00}
@@ -316,219 +322,226 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
 <!-- D3 Tier B (owner OD12, 7 Dec 2026): light D3 -- the frame + the look only, no layout change -->
 <link rel="stylesheet" href="css/d3.css"/>
 <link rel="stylesheet" href="css/d3-light.css"/>
+<link rel="stylesheet" href="css/disp-d3.css"/>
 </head>
-<body class="d3 d3-light">
-<!-- D3 Tier B: header (navbar.js) / [the dark menu of this role's pages | the page, unchanged] -->
+<body class="d3 disp">
+<!-- D3 (owner, 9 Dec 2026, Dispensary Part B1 -- the approved boards docs/handoff/disp_boards/): header (navbar.js) / [the dispensary
+     menu (column 1 for the pharmacist, column 2 next to Finance for a cashier) | the page] -->
 <div class="d3-shell">
-<nav class="d3-menu" id="d3-menu" aria-label="Pages"></nav>
+<nav class="d3-menu" id="d3-menu" aria-label="Dispensary"></nav>
 <div class="d3-main" id="d3-main">
 
 <div id="navbar-root"></div>
 
-<div class="page">
+<div class="page" id="disp-page">
 
-  <!-- ── Prescription Queue ─────────────────────── -->
-  <aside class="q-panel">
-    <div class="q-hdr">
-      <div class="q-hdr-top">
-        <div>
-          <div class="panel-title" id="q-title">Prescription Queue</div>
-          <div class="panel-sub" id="q-date"></div>
+  <!-- ── Left column: Prescriptions waiting ─────────────── -->
+  <aside class="disp-col" id="disp-left">
+    <!-- Session 307 — H1 / NDPS supplies with no register entry (last 7 days) -->
+    <div id="unreg-box" style="display:none;padding:10px 12px;background:var(--d3-urgent-bg);border:1.5px solid var(--d3-danger);border-radius:var(--d3-radius-card)">
+      <button type="button" data-onclick="toggleUnregistered" style="all:unset;cursor:pointer;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:var(--d3-urgent-ink);min-height:44px">
+        ⚠ Dispensed — not in register: <span id="unreg-count">0</span> (H1 / NDPS, last 7 days)
+      </button>
+      <div id="unreg-list"></div>
+    </div>
+
+    <section class="q-panel" aria-labelledby="q-title">
+      <div class="q-hdr">
+        <div class="q-hdr-top">
+          <div>
+            <h2 class="panel-title" id="q-title">Prescriptions waiting</h2>
+            <div class="panel-sub" id="q-date"></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <div class="q-count" id="q-count" title="Prescriptions waiting">0</div>
+            <button type="button" class="d3-btn d3-btn-outline d3-btn-sm" id="btn-counter" data-onclick="openCounterSale" title="Sell without a prescription (walk-in customer)">＋ Counter sale</button>
+          </div>
         </div>
-        <div style="display:flex;align-items:center;gap:6px">
-          <div class="q-count" id="q-count">0</div>
-          <button type="button" class="btn-counter" id="btn-counter" data-onclick="openCounterSale" title="Sell without a prescription (walk-in customer)">＋ Counter sale</button>
-          <button id="btn-ndps" data-onclick="openNDPSTab" title="NDPS register (narcotic / psychotropic drugs)" style="min-height:32px;font-size:10px;padding:3px 8px;background:#f7e6f2;color:#8b1a6b;border:1px solid #d9a8c9;border-radius:6px;cursor:pointer;font-family:inherit;font-weight:600">NDPS</button>
-          <button id="btn-h1" data-onclick="openH1Tab" title="Schedule H1 register" style="min-height:32px;font-size:10px;padding:3px 8px;background:#e3f0ff;color:#1a4080;border:1px solid #a8c8f0;border-radius:6px;cursor:pointer;font-family:inherit;font-weight:600">H1</button>
-          <button data-onclick="openBillsTab" title="Find and reprint pharmacy bills and receipts (any date)" style="min-height:32px;font-size:10px;padding:3px 8px;background:#fff;color:var(--green-deep);border:1px solid var(--border);border-radius:6px;cursor:pointer;font-family:inherit;font-weight:600">🧾 Bills</button>
+        <div class="q-filters disp-qtabs" id="q-filters" role="tablist" aria-label="Which prescriptions">
+          <button type="button" class="q-filter disp-qtab active" role="tab" aria-selected="true" data-filter="opd" data-onclick="setFilter" data-onclick-a0="opd" data-onclick-a1="@this">OPD<br><span id="qn-opd">0</span></button>
+          <button type="button" class="q-filter disp-qtab" role="tab" aria-selected="false" data-filter="ipd" data-onclick="setFilter" data-onclick-a0="ipd" data-onclick-a1="@this">IPD indents<br><span id="qn-ipd">0</span></button>
+          <button type="button" class="q-filter disp-qtab" role="tab" aria-selected="false" data-filter="done" data-onclick="setFilter" data-onclick-a0="done" data-onclick-a1="@this">Done today<br><span id="qn-done">0</span></button>
+        </div>
+        <input id="q-search" class="d3-field disp-qsearch" type="search" maxlength="60" autocomplete="off" placeholder="🔍 Patient, UHID or Rx no." aria-label="Find a prescription: patient, UHID or Rx no." data-oninput="filterQueue"/>
+      </div>
+
+      <div class="q-list" id="q-list" role="tabpanel">
+        <div class="q-empty"><div class="q-empty-icon"><img src="assets/AyurXpert_Tree_Only.png" alt=""></div>Loading…</div>
+      </div>
+
+      <!-- §21u — Dispensing Register panel (menu: Registers › Dispensing register) -->
+      <div id="register-panel" style="display:none">
+        <h3 style="margin:0 0 4px;font-size:16px;font-weight:800;color:var(--d3-ink-strong)">📋 Dispensing register</h3>
+        <div style="font-size:12px;color:var(--d3-ink-3);margin-bottom:10px">NCISM — Separate OPD &amp; IPD dispensing registers mandatory</div>
+        <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+          <input type="date" id="reg-date" class="d3-field" style="width:auto" aria-label="Date" data-onchange="loadRegisterTable"/>
+          <select id="reg-type" class="d3-field" style="width:auto" aria-label="OPD or IPD" data-onchange="loadRegisterTable">
+            <option value="">All</option>
+            <option value="opd">OPD Only</option>
+            <option value="ipd">IPD Only</option>
+          </select>
+          <button type="button" class="d3-btn d3-btn-outline d3-btn-sm" data-onclick="exportRegisterCSV">Print/CSV</button>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="d3-table" style="font-size:12.5px">
+            <thead><tr><th>#</th><th>Time</th><th>Patient</th><th>Doctor</th><th>Complaint</th><th>Type</th></tr></thead>
+            <tbody id="reg-tbody"></tbody>
+          </table>
         </div>
       </div>
-      <!-- Session 307 — H1 / NDPS supplies with no register entry (last 7 days) -->
-      <div id="unreg-box" style="display:none;margin:0 0 10px;padding:10px 12px;background:#fdecea;border:1.5px solid #f5b8b8;border-radius:8px">
-        <button type="button" data-onclick="toggleUnregistered" style="all:unset;cursor:pointer;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#8b1a1a;min-height:32px">
-          ⚠ Dispensed — not in register: <span id="unreg-count">0</span> (H1 / NDPS, last 7 days)
-        </button>
-        <div id="unreg-list"></div>
-      </div>
-      <div class="q-filters" id="q-filters">
-        <button class="q-filter active" data-filter="pending" data-onclick="setFilter" data-onclick-a0="pending" data-onclick-a1="@this">Pending</button>
-        <button class="q-filter" data-filter="all" data-onclick="setFilter" data-onclick-a0="all" data-onclick-a1="@this">All Today</button>
-        <button class="q-filter" data-filter="register" data-onclick="setFilter" data-onclick-a0="register" data-onclick-a1="@this">📋 Register</button>
-      </div>
-    </div>
 
-    <div class="q-list" id="q-list">
-      <div class="q-empty"><div class="q-empty-icon"><img src="assets/AyurXpert_Tree_Only.png" alt=""></div>Loading…</div>
-    </div>
-
-    <!-- §21u — Dispensing Register panel (shown when Register filter active) -->
-    <div id="register-panel" style="display:none;padding:12px;flex:1;overflow-y:auto">
-      <div style="font-weight:600;font-size:13px;color:var(--green-deep);margin-bottom:8px">📋 Dispensing Register</div>
-      <div style="font-size:11px;color:var(--text-muted);margin-bottom:10px">NCISM — Separate OPD &amp; IPD dispensing registers mandatory</div>
-      <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
-        <input type="date" id="reg-date" style="height:30px;border:1.5px solid var(--border);border-radius:6px;padding:0 8px;font-size:12px;font-family:inherit" data-onchange="loadRegisterTable"/>
-        <select id="reg-type" style="height:30px;border:1.5px solid var(--border);border-radius:6px;padding:0 8px;font-size:12px;font-family:inherit" data-onchange="loadRegisterTable">
-          <option value="">All</option>
-          <option value="opd">OPD Only</option>
-          <option value="ipd">IPD Only</option>
-        </select>
-        <button data-onclick="exportRegisterCSV" style="height:44px;padding:0 10px;border:1.5px solid var(--green-mid);background:#fff;color:var(--green-mid);border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit">Print/CSV</button>
+      <!-- Session 341: a pharmacy-only organisation / a cashier has no prescription queue -- counter sales only -->
+      <div class="q-empty" id="counter-only-note" hidden>
+        <div class="q-empty-icon"><img src="assets/AyurXpert_Tree_Only.png" alt=""></div>
+        Counter sales — no prescription queue here.<br>Find past bills and receipts under 🧾 Bills &amp; receipts.
       </div>
-      <div style="overflow-x:auto">
-        <table style="width:100%;border-collapse:collapse;font-size:12px">
-          <thead><tr style="background:#f5faf7">
-            <th style="padding:6px 8px;text-align:left;border-bottom:1.5px solid var(--border)">#</th>
-            <th style="padding:6px 8px;text-align:left;border-bottom:1.5px solid var(--border)">Time</th>
-            <th style="padding:6px 8px;text-align:left;border-bottom:1.5px solid var(--border)">Patient</th>
-            <th style="padding:6px 8px;text-align:left;border-bottom:1.5px solid var(--border)">Doctor</th>
-            <th style="padding:6px 8px;text-align:left;border-bottom:1.5px solid var(--border)">Complaint</th>
-            <th style="padding:6px 8px;text-align:left;border-bottom:1.5px solid var(--border)">Type</th>
-          </tr></thead>
-          <tbody id="reg-tbody"></tbody>
-        </table>
+
+      <div class="q-foot" id="q-foot">
+        <div class="live-dot"></div>
+        Live · real-time updates
       </div>
-    </div>
-
-    <!-- Session 341: a pharmacy-only organisation / a cashier has no prescription queue -- counter sales only -->
-    <div class="q-empty" id="counter-only-note" hidden>
-      <div class="q-empty-icon"><img src="assets/AyurXpert_Tree_Only.png" alt=""></div>
-      Counter sales — no prescription queue here.<br>Find past bills and receipts under 🧾 Bills.
-    </div>
-
-    <div class="q-foot" id="q-foot">
-      <div class="live-dot"></div>
-      Live · real-time updates
-    </div>
+    </section>
   </aside>
 
-  <!-- ── Dispensing Panel ───────────────────────── -->
-  <main class="d-panel" id="main-panel">
+  <!-- ── Main column ───────────────────────── -->
+  <main class="d-panel disp-col" id="main-panel">
 
     <div class="welcome" id="welcome">
       <div class="welcome-icon"><img src="assets/AyurXpert_Tree_Only.png" alt="AyurXpert"></div>
       <div class="welcome-title" id="welcome-title">Dispensary</div>
-      <div class="welcome-sub" id="welcome-sub" role="status">Select a prescription from the queue to begin dispensing</div>
-      <!-- Session 365a: one click to the pharmacy dashboard (sales, stock value, low stock, expiry) -->
-      <a href="pharmacy-dashboard.html" style="display:inline-flex;align-items:center;min-height:44px;margin-top:14px;padding:0 16px;border:1.5px solid var(--green-deep,#1a4a2e);border-radius:8px;color:var(--green-deep,#1a4a2e);text-decoration:none;font-size:13px">📊 Pharmacy dashboard</a>
+      <div class="welcome-sub" id="welcome-sub" role="status">Select a prescription from the list to begin dispensing</div>
+      <div class="d3-btn-row" style="justify-content:center;margin-top:16px">
+        <button type="button" class="d3-btn d3-btn-outline" data-onclick="openBillsTab" title="Find and reprint pharmacy bills and receipts (any date)">🧾 Bills &amp; receipts</button>
+        <button type="button" class="d3-btn d3-btn-outline" id="btn-ndps" data-onclick="openNDPSTab" title="NDPS register (narcotic / psychotropic drugs)">📕 NDPS register</button>
+        <button type="button" class="d3-btn d3-btn-outline" id="btn-h1" data-onclick="openH1Tab" title="Schedule H1 register">📘 Schedule H1</button>
+        <!-- Session 365a: one click to the pharmacy dashboard (sales, stock value, low stock, expiry) -->
+        <a href="pharmacy-dashboard.html" class="d3-btn d3-btn-outline" id="lnk-dashboard">📊 Pharmacy dashboard</a>
+      </div>
     </div>
 
     <div class="d-active" id="d-active" style="display:none">
 
       <div class="print-header" id="print-header"></div>
 
-      <!-- Session 341: Counter sale header -- optional customer, optional patient of this organisation -->
-      <div class="pt-hdr" id="counter-hdr" hidden>
-        <div class="pt-hdr-row1">
-          <div class="pt-token" aria-hidden="true">🛒</div>
-          <div class="pt-name-block">
-            <h2 class="pt-name">Counter sale</h2>
-            <div class="pt-sub">No prescription · NDPS, Schedule H1 and Schedule H medicines cannot be sold here</div>
-          </div>
+      <!-- Session 341: Counter sale -- optional customer, optional patient of this organisation (board: counter_sale.png) -->
+      <section class="pt-hdr" id="counter-hdr" hidden aria-labelledby="cs-h">
+        <div class="disp-card-h">
+          <h2 class="pt-name" id="cs-h" style="font-size:20px">Counter sale</h2>
+          <span class="disp-sub">no prescription · NDPS, Schedule H1 and Schedule H medicines cannot be sold here</span>
         </div>
         <div class="cs-grid">
-          <div><label for="cs-name">Customer name (optional)</label><input id="cs-name" class="cs-input" type="text" maxlength="100" autocomplete="off"/></div>
-          <div><label for="cs-phone">Phone (optional)</label><input id="cs-phone" class="cs-input" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="10-digit mobile"/></div>
-          <button type="button" class="cs-btn" data-onclick="counterWalkIn">Walk-in (no details)</button>
-        </div>
-        <div class="cs-find">
-          <label for="cs-find">Find a patient of this organisation (optional)</label>
-          <input id="cs-find" class="cs-input" type="search" maxlength="60" autocomplete="off" placeholder="Name, phone or UHID"/>
-          <div class="cs-results" id="cs-find-results" aria-live="polite"></div>
-          <div class="cs-patient" id="cs-patient" hidden>
-            <span id="cs-patient-text"></span>
-            <button type="button" class="cs-btn" data-onclick="counterClearPatient">✕ Not this patient</button>
+          <div class="cs-find">
+            <label for="cs-find" class="d3-label">Find a patient of this hospital (optional)</label>
+            <input id="cs-find" class="cs-input d3-field" type="search" maxlength="60" autocomplete="off" placeholder="Name, phone or UHID"/>
           </div>
+          <div><label for="cs-name" class="d3-label">Customer name (optional)</label><input id="cs-name" class="cs-input d3-field" type="text" maxlength="100" autocomplete="off"/></div>
+          <div><label for="cs-phone" class="d3-label">Phone (optional)</label><input id="cs-phone" class="cs-input d3-field" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="10-digit mobile"/></div>
+          <button type="button" class="cs-btn d3-btn d3-btn-primary" data-onclick="counterWalkIn">Walk-in (no details)</button>
         </div>
-        <div class="cs-state" id="cs-state" role="status">Walk-in customer — no details (both fields are optional).</div>
-        <div class="cs-state">The phone is printed on the bill and used only to find the bill later.</div>
-      </div>
+        <div class="cs-results" id="cs-find-results" aria-live="polite"></div>
+        <div class="cs-patient" id="cs-patient" hidden>
+          <span id="cs-patient-text"></span>
+          <button type="button" class="cs-btn d3-btn d3-btn-outline d3-btn-sm" data-onclick="counterClearPatient">✕ Not this patient</button>
+        </div>
+        <div class="cs-state cs-oneline"><span id="cs-state" role="status">Walk-in customer — no details (both fields are optional).</span> <span class="cs-help">· The phone is printed on the bill and used only to find it later.</span></div>
+      </section>
 
-      <!-- Patient / Rx header -->
-      <div class="pt-hdr" id="rx-hdr">
-        <div class="pt-hdr-row1">
-          <div class="pt-token" id="pt-token">—</div>
-          <div class="pt-name-block">
-            <div class="pt-name" id="pt-name">—</div>
-            <div class="pt-sub" id="pt-sub">—</div>
+      <!-- Patient / Rx header (board: pharmacy_pos.png) -- owner round 2 (9 Dec 2026), item 1: ONE compact row (~48 px, like doctor OD19):
+           token · name · age / sex · UHID · Rx no. · allergy chip · "Rx by … · Reg … · time · Dx …" · View Rx; the phone behind ▾ More -->
+      <section class="pt-hdr pt-compact" id="rx-hdr" aria-labelledby="pt-name">
+        <div class="pt-token" id="pt-token">—</div>
+        <h2 class="pt-name" id="pt-name">—</h2>
+        <span class="pt-sub" id="pt-sub">—</span>
+        <div id="allergy-banner" role="note" style="display:none;align-items:center;gap:6px">
+          <strong>⚠ Allergy:</strong>
+          <span id="allergy-banner-text"></span>
+        </div>
+        <div class="pt-rxline" title="">Rx by <strong id="pt-doctor">—</strong><span id="pt-diag-wrap" style="display:none"> · Dx <span id="pt-diag">—</span></span></div>
+        <details class="pt-more">
+          <summary>▾ More</summary>
+          <div class="pt-more-body">
+            <div class="pt-meta"><span id="pt-rxno">—</span> · prescribed at <span id="pt-rxtime"></span></div>
+            <div class="pt-meta">Phone: <span id="pt-phone">—</span></div>
           </div>
+        </details>
+        <button type="button" class="d3-btn d3-btn-outline d3-btn-sm" id="btn-view-rx" data-onclick="viewRx">📄 View Rx</button>
+      </section>
+
+      <!-- Dispense / sale lines -->
+      <section class="disp-card" id="disp-lines" aria-labelledby="items-title">
+        <div class="disp-card-h" id="disp-lines-h">
+          <h2 class="disp-h" id="items-title">Dispense</h2>
+          <span class="disp-sub" id="items-sub">the batch is picked by the server at the sale: earliest expiry first (shown per line) · change the quantity if needed</span>
+          <button type="button" class="d3-btn d3-btn-outline" id="btn-add-item" data-onclick="toggleAddItem" aria-expanded="false" aria-controls="add-wrap">+ Add item</button>
         </div>
-        <div class="pt-hdr-row2">
-          <div class="pt-meta">Phone: <span id="pt-phone">—</span></div>
-          <div class="pt-meta">Doctor: <span id="pt-doctor">—</span></div>
-          <div class="pt-meta" id="pt-diag-wrap" style="display:none">Dx: <span id="pt-diag">—</span></div>
-        </div>
-      </div>
-
-      <!-- NABH Allergy Banner -->
-      <div id="allergy-banner" style="display:none;padding:9px 16px;background:#fff3cd;border:2px solid #e0a800;border-radius:8px;margin:10px 16px 0;font-size:12.5px;align-items:center;gap:8px;flex-wrap:wrap">
-        <span style="font-size:15px">⚠️</span>
-        <strong style="color:#7a4a00">PATIENT ALLERGIES:</strong>
-        <span id="allergy-banner-text" style="color:#7a4a00"></span>
-      </div>
-
-      <!-- Body -->
-      <div class="d-body">
-
-        <!-- Prescribed medicines -->
-        <div class="section">
-          <div class="section-title" id="items-title">Prescribed Medicines</div>
-          <div class="rx-list" id="rx-list"></div>
-        </div>
-
-        <!-- Add extra item -->
-        <div class="section">
-          <div class="section-title" id="add-title">Add Item Manually</div>
-          <div class="search-wrap">
-            <input id="med-search" type="text" placeholder="Search medicine to add…" autocomplete="off" aria-label="Search medicine to add"/>
-            <div class="typeahead" id="med-ta"></div>
-          </div>
-        </div>
-
-        <!-- Totals + Payment -->
-        <div class="section">
-          <div class="section-title">Bill Summary</div>
-          <div class="totals-box">
-            <div class="totals-row">
-              <label>Subtotal</label>
-              <span id="subtotal">₹0</span>
+        <div class="section" id="add-wrap" hidden>
+          <label class="d3-label" id="add-title" for="med-search">Add Item Manually</label>
+          <div class="disp-search">
+            <div class="search-wrap">
+              <input id="med-search" type="text" placeholder="Search medicine to add…" autocomplete="off" aria-label="Search medicine to add"/>
+              <div class="typeahead" id="med-ta"></div>
             </div>
-            <div class="totals-row">
-              <label>Discount</label>
-              <div style="display:flex;align-items:center;gap:6px">
-                <input class="discount-input" id="discount-pct" type="number" placeholder="0" min="0" max="100" step="0.1" value="0" data-oninput="recalcTotal" style="width:55px"/>
-                <span style="font-size:12.5px;color:var(--text-muted)">%</span>
-                <span style="font-size:12.5px;color:var(--text-muted)">=</span>
-                <span id="discount-amount" style="font-size:13px;color:var(--text-mid);min-width:66px;text-align:right">− ₹0.00</span>
-              </div>
-            </div>
-            <div class="totals-row">
-              <label>Total Payable</label>
-              <span id="total-payable">₹0</span>
-            </div>
+            <button type="button" class="d3-btn d3-btn-apply" id="btn-med-search" data-onclick="searchMedicine">Search</button>
           </div>
         </div>
-
-        <div class="section">
-          <div class="section-title">Payment Method</div>
-          <div class="pay-methods" id="pay-methods">
-            <button class="pay-btn active" data-method="Cash" data-onclick="selectPay" data-onclick-a0="@this">Cash</button>
-            <button class="pay-btn" data-method="Card" data-onclick="selectPay" data-onclick-a0="@this">Card</button>
-            <button class="pay-btn" data-method="UPI" data-onclick="selectPay" data-onclick-a0="@this">UPI</button>
-            <button class="pay-btn" data-method="Credit" data-onclick="selectPay" data-onclick-a0="@this">Credit / Due</button>
-          </div>
-          <div id="pay-ref-wrap" style="display:none;margin-top:8px">
-            <label for="pay-ref" style="font-size:12px;font-weight:600;color:var(--text-mid)">Transaction reference (UPI / card) — required</label>
-            <input id="pay-ref" type="text" maxlength="60" autocomplete="off" placeholder="e.g. UPI ref no. / card approval code" style="width:100%;height:44px;margin-top:4px;padding:0 10px;border:1.5px solid var(--border);border-radius:8px;font-size:14px;font-family:'DM Sans',sans-serif"/>
-          </div>
+        <!-- owner hands-on 9 Dec 2026 (fix 1): the lines scroll inside this area; the header above and the total bar below stay put -->
+        <div class="disp-scroll" id="disp-scroll">
+          <div class="disp-table-wrap"><div class="rx-list" id="rx-list"></div></div>
+          <!-- Prescription: Patient label & advice (one line) -->
+          <section class="disp-subcard disp-oneline" id="label-card" aria-labelledby="label-h">
+            <span class="disp-info" tabindex="0" role="note" title="One label per item: medicine · dose · timing · before / after food · anupana — in English.">ⓘ</span>
+            <strong id="label-h">Patient label &amp; advice:</strong> one label per line — press its 🏷 (English)
+          </section>
+          <!-- Counter sale: notes -- owner round 2, item 5: ONE ⓘ line (the full text on hover / focus) -->
+          <section class="disp-subcard disp-oneline" id="notes-card" hidden aria-label="Notes">
+            <span class="disp-info" tabindex="0" role="note" title="Prescription-only medicines (NDPS, Schedule H1, Schedule H) are refused here with a clear message — use Prescriptions. The batch is picked by the server at the sale: earliest expiry first; expired batches are never sold. The bill shows the phone if given (to find the bill later); no other personal data is needed.">ⓘ</span>
+            Prescription-only medicines need a doctor's prescription — use Prescriptions · earliest-expiry batch first · the phone only to find the bill
+          </section>
         </div>
+      </section>
 
-        <div style="height:20px"></div>
-      </div>
+      <!-- Bill: ONE compact row (~44 px) pinned directly above the action bar (owner fix 2 + round 2 item 4): Items · Gross · Discount % ·
+           Round-off · Total payable · Cash / UPI / Card (· Credit / Due) · on a counter sale Cash received → Return to customer; the note
+           behind ⓘ. The total follows the server's rounding (fix 5). -->
+      <section class="disp-totalbar section" id="bill-card" aria-label="Bill">
+        <span class="disp-tb-fig"><span class="disp-tb-l">Items</span> <strong id="bar-items">0</strong></span>
+        <span class="disp-tb-fig totals-row"><label class="disp-tb-l" id="gross-label">Gross</label> <strong id="subtotal">₹0</strong></span>
+        <span class="disp-tb-fig totals-row"><label class="disp-tb-l" for="discount-pct">Discount %</label>
+          <input class="discount-input" id="discount-pct" type="number" placeholder="0" min="0" max="100" step="0.1" value="0" data-oninput="recalcTotal"/>
+          <strong id="discount-amount">− ₹0.00</strong></span>
+        <span class="disp-tb-fig" id="round-wrap"><span class="disp-tb-l">Round-off</span> <strong id="round-off">₹0.00</strong></span>
+        <span class="disp-tb-fig disp-tb-total totals-row"><label class="disp-tb-l" for="total-payable">Total payable</label> <strong id="total-payable">₹0</strong></span>
+        <span class="pay-methods" id="pay-methods" role="group" aria-label="Payment method">
+          <button type="button" class="pay-btn active" data-method="Cash" data-onclick="selectPay" data-onclick-a0="@this">Cash</button>
+          <button type="button" class="pay-btn" data-method="UPI" data-onclick="selectPay" data-onclick-a0="@this">UPI</button>
+          <button type="button" class="pay-btn" data-method="Card" data-onclick="selectPay" data-onclick-a0="@this">Card</button>
+          <button type="button" class="pay-btn" data-method="Credit" data-onclick="selectPay" data-onclick-a0="@this">Credit / Due</button>
+        </span>
+        <span id="pay-ref-wrap" class="disp-tb-fig disp-tb-extra" style="display:none">
+          <label for="pay-ref" class="disp-tb-l">Ref.</label>
+          <input id="pay-ref" class="d3-field" type="text" maxlength="60" autocomplete="off" placeholder="UPI / card ref. (required)"/>
+        </span>
+        <span class="disp-tb-fig disp-cash" id="cash-wrap" hidden>
+          <label for="cash-received" class="disp-tb-l">Cash recd</label>
+          <input id="cash-received" type="number" min="0" step="1" inputmode="decimal" autocomplete="off" data-oninput="recalcTotal"/>
+          <span class="disp-tb-l" id="cash-change-l">Return</span>
+          <output id="cash-change" aria-labelledby="cash-change-l">—</output>
+        </span>
+        <!-- owner 18:52 (9 Dec 2026) fix 1: a real button; the note opens fully visible ABOVE the bar; a second click or Esc closes it -->
+        <span class="disp-note-wrap">
+          <button type="button" class="disp-info" id="bill-note-i" aria-expanded="false" aria-controls="bill-note" aria-label="About this total" data-onclick="toggleBillNote">ⓘ</button>
+          <span class="disp-tip" id="bill-note" role="note" hidden>GST as per tax settings — shown in the review before you confirm</span>
+        </span>
+      </section>
 
       <!-- Action bar -->
-      <div class="action-bar">
-        <button class="btn-dispense" id="btn-dispense">✓ Dispense &amp; Generate Bill</button>
-        <button type="button" class="btn-close-rx" id="btn-close" title="Close" aria-label="Close">✕</button>
+      <div class="action-bar" role="group" aria-label="Actions">
+        <span class="d3-sr-only" id="dispense-off-why" aria-live="polite"></span>
+        <button type="button" class="btn-dispense" id="btn-dispense">✓ Dispense &amp; bill (F9)</button>
+        <button type="button" class="disp-ghost" id="btn-next-rx" data-onclick="nextPrescription">Next prescription ›</button>
+        <span class="disp-spacer"></span>
+        <button type="button" class="disp-ghost" id="btn-reprint-last" data-onclick="reprintLast" hidden>🖨 Reprint last</button>
+        <button type="button" class="btn-close-rx" id="btn-close" title="Close" aria-label="Close">✕ Close</button>
       </div>
 
     </div>
@@ -636,21 +649,55 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
   </div>
 </div>
 
-<!-- Session 334 — Pharmacy bills & receipts: find and reprint any past bill / receipt (Visits & Bills search, pharmacy only) -->
-<div id="bills-panel" style="display:none;position:fixed;inset:0;background:var(--cream);z-index:200;overflow-y:auto;padding:20px">
-  <div style="max-width:1000px;margin:0 auto">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;gap:12px;flex-wrap:wrap">
-      <div>
-        <div style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:600;color:var(--green-deep)">🧾 Pharmacy Bills, Receipts &amp; Returns</div>
-        <div style="font-size:12px;color:var(--text-muted)">Return or cancel a bill · returns waiting for approval · search by bill no. (B/…), receipt no. (RCPT/…), return no. (RTN/…), UHID, patient or counter-sale customer name or phone · reprints are marked Duplicate copy</div>
-      </div>
-      <button data-onclick="closeBillsTab" style="height:44px;padding:0 16px;border:1.5px solid var(--border);background:#fff;border-radius:8px;cursor:pointer;font-family:inherit;font-size:13px">← Back to Dispensary</button>
+<!-- Session 334 — Pharmacy bills & receipts; Dispensary Part B1 (owner, 9 Dec 2026, board pharmacy_bills.png): a view of this page --
+     the bills list (search, Today / This week / Custom, Rx / Counter) and the chosen bill's details with Reprint (COPY), View Rx and the
+     per-line return (refund in the mode paid); the returns waiting for approval; the any-date Visits & Bills search -->
+<div id="bills-panel" style="display:none">
+  <div class="disp-panel-top">
+    <div>
+      <h1 class="disp-title">🧾 Bills &amp; receipts</h1>
+      <div class="disp-sub">Pharmacy bills (prescription and counter sale): find, reprint (marked as a copy), view the prescription, return medicines · returns waiting for approval · the any-date search by bill no. (B/…), receipt no. (RCPT/…), return no. (RTN/…) or UHID</div>
     </div>
-    <!-- Session 344b: Return / Cancel panel + the returns waiting for approval (js/modules/pharmacy/) -->
-    <div id="return-panel-root"></div>
-    <div id="returns-queue-root"></div>
-    <div id="bills-search-root"></div>
+    <button type="button" class="d3-btn d3-btn-outline" data-onclick="closeBillsTab">← Back to Dispensary</button>
   </div>
+  <div class="bl-grid">
+    <section class="disp-card" id="bl-left" aria-labelledby="bl-h">
+      <div class="disp-card-h"><h2 class="disp-h" id="bl-h">Bills &amp; receipts</h2><span class="disp-sub" id="bl-sum" style="text-align:right"></span></div>
+      <!-- owner hands-on fix 9: ONE search box -- a bill / receipt / return no. or a UHID (anything with "/") searches ALL dates through the
+           server's Visits & Bills search; a name or phone searches the period chosen below -->
+      <div id="bills-search-root">
+        <input id="bl-q" class="d3-field" type="search" maxlength="60" autocomplete="off" placeholder="🔍 Bill, receipt or return no., UHID, patient or phone" aria-label="Find a bill: bill, receipt or return no., UHID (all dates), patient or phone" aria-describedby="bl-q-hint" data-oninput="blSearch"/>
+        <div class="d3-muted" id="bl-q-hint" style="font-size:12px;margin-top:4px">A bill, receipt (RCPT/…) or return (RTN/…) no. or a UHID searches all dates; a name or phone the period below.</div>
+      </div>
+      <div class="bl-chips" role="group" aria-label="Period" style="margin-top:10px">
+        <button type="button" class="d3-chip d3-chip-btn" data-bl-range="today" aria-pressed="true" data-onclick="blRange" data-onclick-a0="today">Today</button>
+        <button type="button" class="d3-chip d3-chip-btn" data-bl-range="week" aria-pressed="false" data-onclick="blRange" data-onclick-a0="week">This week</button>
+        <button type="button" class="d3-chip d3-chip-btn" data-bl-range="custom" aria-pressed="false" data-onclick="blRange" data-onclick-a0="custom">Custom</button>
+      </div>
+      <div class="bl-chips" id="bl-custom" hidden style="margin-top:8px">
+        <label class="d3-sr-only" for="bl-from">From</label><input type="date" id="bl-from" class="d3-field" style="width:auto" data-onchange="blReload"/>
+        <span style="align-self:center">to</span>
+        <label class="d3-sr-only" for="bl-to">To</label><input type="date" id="bl-to" class="d3-field" style="width:auto" data-onchange="blReload"/>
+      </div>
+      <div style="margin-top:8px"><label class="d3-sr-only" for="bl-kind">Which bills</label>
+        <select id="bl-kind" class="d3-field" style="width:auto" data-onchange="blReload">
+          <option value="">All · Rx · Counter</option>
+          <option value="prescription">Rx (prescription)</option>
+          <option value="counter">Counter sale</option>
+        </select>
+      </div>
+      <div class="bl-list" id="bl-list" style="margin-top:10px" aria-live="polite"></div>
+      <button type="button" class="d3-btn d3-btn-outline d3-btn-sm bl-more" id="bl-more" data-onclick="blMore" hidden>Load more ›</button>
+    </section>
+    <div class="disp-col" id="bl-right">
+      <section class="disp-card" id="bl-detail" aria-live="polite"><p class="d3-muted" style="margin:0">Choose a bill on the left to see it, reprint it or return medicines from it.</p></section>
+      <!-- Session 344b: the Return / Cancel panel (js/modules/pharmacy/returnPanel.js, embedded for the chosen bill) -->
+      <div id="return-panel-root" hidden></div>
+    </div>
+  </div>
+  <section class="disp-card bl-section" id="bl-returns" aria-label="Returns waiting for approval">
+    <div id="returns-queue-root"></div>
+  </section>
 </div>
 
 <!-- Session 307 — Schedule H1 Register Panel (Drugs & Cosmetics Rules: prescriber, patient, drug, quantity; kept 3 years) -->

@@ -481,7 +481,8 @@ function _injectD3Header(profile, tenant, role, secondaryRole, hasMonitoringAcce
 //     pages stay in the header's dropdowns). The page's own menu never gets the main menu's items (OD17: the "Admin tools" stacking is gone).
 // No copy of the home menu yet (the home page not opened in this browser by this user): column 1 = a link to the home page + the page
 // groups (data-d3-main-source="fallback"); the next visit to the home page saves the real one.
-const D3_TIER_A_HOMES = ['admin.html', 'ms-desk.html', 'doctor.html', 'reception.html', 'finance.html'];
+// + dispensaryPOS.html (Dispensary Part B1, owner 9 Dec 2026): the pharmacist's home draws its own menu (owner D1) -- column 1 elsewhere
+const D3_TIER_A_HOMES = ['admin.html', 'ms-desk.html', 'doctor.html', 'reception.html', 'finance.html', 'dispensaryPOS.html'];
 function _d3TwoLevelMenus(profile, role, groups, currentPage, { shiftOk, manualUrl, refShelfOk }) {
   const shell = document.querySelector('.d3-shell');
   const pageMenu = document.getElementById('d3-menu');

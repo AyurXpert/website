@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quick start — Reception | AyurXpert HMS</title>
+  <link rel="stylesheet" href="../css/fonts/pj-400-500-600-700-800.css"/>
+  <link rel="stylesheet" href="quickstart.css"/>
+<script src="../js/utils/printButton.js" defer></script>
+</head>
+<body>
+<header class="qs-top">
+  <div>
+    <h1>Quick start — Reception</h1>
+    <div class="qs-sub">Your home, your menu, your 5 daily tasks · receptionist, cashier, nurse on reception duty</div>
+  </div>
+  <div class="qs-actions">
+    <a class="qs-btn qs-btn-outline" href="../user-manual.html#reception">📖 Full guide: Reception</a>
+    <a class="qs-btn qs-btn-outline" href="../user-manual.html#moving-around">🧭 Moving around</a>
+    <button type="button" class="qs-btn qs-btn-apply" data-print>🖨 Print</button>
+  </div>
+</header>
+<main>
+
+  <section class="qs-card" aria-labelledby="home-h">
+    <h2 id="home-h">Your home: the Reception page</h2>
+    <p>The page has two sides:</p>
+    <ul>
+      <li><strong>Left — the registration form</strong>: <span class="qs-ui">🚶 Walk-in</span> or <span class="qs-ui">📅 Book Appointment</span>, then ① Find patient · ② Patient details · ③ Visit · ④ Payment, and the <span class="qs-ui">Register &amp; Create Visit</span> bar at the bottom.</li>
+      <li><strong>Right — Today's work</strong>: the list you chose in the menu (the queue, bills, appointments …).</li>
+    </ul>
+    <p>The line at the top shows <strong>NCISM OPD today</strong> (patients seen / target) and the three <strong>Layout</strong> buttons: <span class="qs-ui">Side by side</span>, <span class="qs-ui">Registration full</span>, <span class="qs-ui">Today's work full</span>. Your choice is remembered.</p>
+    <p class="qs-note"><strong>The menu never clears the form.</strong> You can look at the queue or a bill while you are half-way through a registration; what you typed stays.</p>
+  </section>
+
+  <section class="qs-card" aria-labelledby="menu-h">
+    <h2 id="menu-h">Your menu (the dark column on the left)</h2>
+    <p>At the top of the menu: your duty — <span class="qs-ui">Go On Registration Duty</span> / <span class="qs-ui">End Registration Duty</span>, and <span class="qs-ui">Switch Duty</span> on a shared desk. Numbers on the items are what is waiting.</p>
+    <div class="qs-menu">
+      <div class="qs-group"><p class="qs-group-h">Registration</p><ul><li>➕ New patient visit</li><li>🪪 ABHA / ABDM ("soon" when ABDM is off)</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Patients</p><ul><li>Queue</li><li>Appointments</li><li>Incomplete registrations</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Billing</p><ul><li>Visits &amp; Bills</li><li>Lab &amp; Imaging Bills</li><li>🩹 Procedures</li><li>Admission billing ↗ (IPD, new tab)</li><li>Discharge billing ↗ (IPD, new tab)</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Admissions</p><ul><li>Admission Requests</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Lab Reports</p><ul><li>Waiting for reports</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">More</p><ul><li>ABHA Req. Queue</li><li>PK Care Plans</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">At the bottom</p><ul><li>🤝 Close my shift</li><li>⚙ Arrange this menu</li></ul></div>
+    </div>
+    <p class="qs-note">Queue, Appointments, Incomplete, Waiting for reports and Lab &amp; Imaging Bills open on the right and keep the form beside them. Visits &amp; Bills, Procedures, Admission Requests and PK Care Plans open full width, with <span class="qs-ui">← Back to side by side</span>. ⚙ Arrange this menu changes which groups are shown and in what order (the rest go under More). A <strong>cashier</strong> sees only Lab &amp; Imaging Bills and Procedures.</p>
+  </section>
+
+  <section class="qs-card" aria-labelledby="tasks-h">
+    <h2 id="tasks-h">Your 5 daily tasks</h2>
+    <ol class="qs-tasks">
+      <li><strong>Start your duty</strong>Press <span class="qs-ui">Go On Registration Duty</span> at the top of the menu. On a shared desk, use <span class="qs-ui">Switch Duty</span> to take over. (A nurse can use Reception only on night duty or with today's Reception cover duty.)</li>
+      <li><strong>Register a patient</strong><span class="qs-ui">➕ New patient visit</span> → Find patient (mobile, name or UHID) → check or fill the Patient details → choose the Visit → Payment → <span class="qs-ui">Register &amp; Create Visit</span>. The <strong>⚠️ Known allergies</strong> panel belongs to the patient on the form. If the visit is saved but the bill is refused, the screen says so: press <span class="qs-ui">💰 Make the bill — Token #N</span> — <strong>do not register the patient again</strong>.</li>
+      <li><strong>Collect for tests and procedures</strong><span class="qs-path">Billing › Lab &amp; Imaging Bills</span>: collect before the test is done (an emergency can be marked Urgent with a reason; the charge stays owed). <span class="qs-path">Billing › Procedures</span>: bill only what was sent for billing — this sitting or the whole course.</li>
+      <li><strong>Admit a patient</strong><span class="qs-path">Admissions › Admission Requests</span> → <span class="qs-ui">Collect deposit &amp; admit →</span>. Admission and discharge billing themselves open the IPD page in a new tab.</li>
+      <li><strong>Close the day</strong>If a red line says visits from previous days are still open, press <span class="qs-ui">Close Day ▸</span>, give a reason, tick the visits and press <span class="qs-ui">Mark Selected as Incomplete</span>. Then <span class="qs-ui">🤝 Close my shift</span> (hand over the cash) and <span class="qs-ui">End Registration Duty</span>.</li>
+    </ol>
+  </section>
+
+</main>
+<footer>Last updated: 9 Dec 2026 · AyurXpert HMS · AyurXpert Technologies&#8482; · support@ayurxpert.com</footer>
+</body>
+</html>

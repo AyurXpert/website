@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quick start — Medical Superintendent | AyurXpert HMS</title>
+  <link rel="stylesheet" href="../css/fonts/pj-400-500-600-700-800.css"/>
+  <link rel="stylesheet" href="quickstart.css"/>
+<script src="../js/utils/printButton.js" defer></script>
+</head>
+<body>
+<header class="qs-top">
+  <div>
+    <h1>Quick start — Medical Superintendent</h1>
+    <div class="qs-sub">Your home, your menu, your 5 daily tasks</div>
+  </div>
+  <div class="qs-actions">
+    <a class="qs-btn qs-btn-outline" href="../user-manual.html#ms-desk">📖 Full guide: MS desk</a>
+    <a class="qs-btn qs-btn-outline" href="../user-manual.html#moving-around">🧭 Moving around</a>
+    <button type="button" class="qs-btn qs-btn-apply" data-print>🖨 Print</button>
+  </div>
+</header>
+<main>
+
+  <section class="qs-card" aria-labelledby="home-h">
+    <h2 id="home-h">Your home: the MS desk</h2>
+    <p>An account whose designation is <strong>Medical Superintendent</strong> (role Doctor or Dept Admin) lands on <span class="qs-ui">MS desk</span> after sign-in. The Deputy MS and the RMO keep the Doctor page as home.</p>
+    <ul>
+      <li><strong>Top row</strong> — "MS desk · date, time · whole hospital", <span class="qs-ui">↻ Refresh</span> and <span class="qs-ui">🩺 My OPD queue</span> (your own patients).</li>
+      <li><strong>Two NCISM bands</strong> — hospital OPD today against the target (with the 75 % line) and hospital IPD beds.</li>
+      <li><strong>Needs my decision</strong> — tiles with how many are <em>waiting</em>: Emergency admissions to confirm, Deposits due, Fees to approve (final step), IPD charge requests, Unpriced items, Urgent lab waivers, Leave requests, Credentials to verify, Intern roster to approve. The emergency tile turns red with the word <strong>Urgent</strong> when one is over 24 hours. A count is what is waiting in the hospital, not only what you may decide.</li>
+      <li><strong>Emergency admissions to confirm</strong> — patient, department, consultant, admitted time, the chips <strong>Urgent · over 24 h</strong> and <strong>Consultant not on roster</strong>, and <span class="qs-ui">Open ›</span> to the admission.</li>
+      <li><strong>Staffing today</strong> — OPD doctors active today, Screening counters active (with how many are waiting now).</li>
+      <li><strong>Beds by department</strong> and <strong>Quality this week</strong> (the last 7 days: incidents open, patient feedback, grievances open, HAI, status overrides).</li>
+    </ul>
+    <p class="qs-note">A figure that could not be read shows <strong>"could not load"</strong>, never 0.</p>
+  </section>
+
+  <section class="qs-card" aria-labelledby="menu-h">
+    <h2 id="menu-h">Your menu (the dark column on the left)</h2>
+    <p>Items marked <strong>↗</strong> open another page. Some items show only when you also hold the <strong>Dept Admin</strong> role (marked *).</p>
+    <div class="qs-menu">
+      <div class="qs-group"><p class="qs-group-h">Overview</p><ul><li>MS desk</li><li>Needs my decision</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Patient flow</p><ul><li>Emergency admissions</li><li>Admissions &amp; beds ↗</li><li>Screening OPD ↗</li><li>Today's OPD doctors ↗ *</li><li>Emergency OPD ↗</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Staff &amp; duty</p><ul><li>Duty roster ↗ *</li><li>Screening duty ↗</li><li>Nursing staffing ↗ *</li><li>Intern roster ↗</li><li>Leave ↗ *</li><li>Credentials ↗ *</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Money decisions</p><ul><li>Deposits due ↗ *</li><li>Deposit waivers ↗ *</li><li>Fees to approve ↗</li><li>IPD charge requests ↗</li><li>Unpriced items ↗ *</li><li>Urgent lab waivers ↗ *</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Quality &amp; compliance</p><ul><li>NCISM compliance ↗ *</li><li>Quality &amp; incidents ↗ *</li><li>NABH KPI ↗ *</li><li>Monthly report ↗ *</li><li>OPD / IPD registers ↗</li><li>SOPs ↗ *</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">My clinical work</p><ul><li>My OPD queue ↗</li><li>My admitted patients ↗</li></ul></div>
+    </div>
+    <p class="qs-note">Not on the MS desk yet: <strong>⚖️ Approvals</strong> (Deputy MS, nursing cycle, PK roster requests) — open the header <strong>Admin ▾</strong> → Dashboard → Staff &amp; HR › ⚖️ Approvals (needs the Dept Admin role). <strong>Feature modules</strong> (e.g. the department bay-flow switch) is in the same place, under Settings.</p>
+    <p class="qs-note">Your <strong>Help → User Guide</strong> link opens the guide for your role (Doctor or Dept Admin); bookmark this page to come back to it.</p>
+  </section>
+
+  <section class="qs-card" aria-labelledby="tasks-h">
+    <h2 id="tasks-h">Your 5 daily tasks</h2>
+    <ol class="qs-tasks">
+      <li><strong>Confirm emergency admissions</strong>Start with the red tile. In the Emergency admissions table press <span class="qs-ui">Open ›</span> on each row and follow up with the consultant — first the rows marked <strong>Urgent · over 24 h</strong> and <strong>Consultant not on roster</strong>.</li>
+      <li><strong>Make the money decisions</strong>Fees to approve (final step) → Fee structure: approve, or reject with a reason. IPD charge requests and Unpriced items → open the admission / Finance and decide. Deposits due → Reception › Admissions. Urgent lab waivers → the Lab owed list.</li>
+      <li><strong>Check today's OPD</strong>The OPD band and <span class="qs-ui">Staffing today</span>: are enough OPD doctors active and Screening counters open? Set today's doctors in <span class="qs-path">Patient flow › Today's OPD doctors ↗</span>; the screening duty list in <span class="qs-path">Staff &amp; duty › Screening duty ↗</span>.</li>
+      <li><strong>Approve staff matters</strong>Leave requests, Credentials to verify and Intern roster to approve — each tile opens its page. You never decide a request you made yourself while another person can decide it.</li>
+      <li><strong>Look at quality</strong>Quality this week: open incidents and grievances, HAI, and the status overrides of the week (the Monday 08:30 reminder lists them too). Beds by department shows where beds are short.</li>
+    </ol>
+  </section>
+
+</main>
+<footer>Last updated: 9 Dec 2026 · AyurXpert HMS · AyurXpert Technologies&#8482; · support@ayurxpert.com</footer>
+</body>
+</html>

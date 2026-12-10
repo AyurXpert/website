@@ -8,6 +8,7 @@
 // server when the print page opens (record_document_print); this module only opens the documents.
 // Built with createElement / textContent only (no innerHTML): patient names are user-entered text.
 import { el } from './invoiceLayout.js'
+import { prescriberName } from '../../utils/prescriberName.js'   // Dispensary B1 (owner, 9 Dec 2026): never a raw role code such as "(doctor)"
 import { openBill, openReceipt, isCombinedPayment } from './opdPayments.js'
 import { safeErrorMessage } from '../../utils/errors.js'
 import { todayISTStr } from '../../utils/dateUtils.js'
@@ -125,7 +126,7 @@ function prescriptionRow(rx) {
   const b = printButton('🖨 Prescription', rx.prints, () => window.open(`printPrescription.html?rxId=${encodeURIComponent(rx.id)}`, '_blank'))
   return el('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--border)' },
     el('span', { style: 'min-width:130px;font-weight:600' }, 'Prescription'),
-    el('span', { style: 'min-width:160px;color:var(--text-mid);font-size:12px' }, `${day(rx.created_at)}${rx.prescriber ? ' · ' + rx.prescriber : ''}`),
+    el('span', { style: 'min-width:160px;color:var(--text-mid);font-size:12px' }, `${day(rx.created_at)}${rx.prescriber ? ' · ' + prescriberName(rx.prescriber) : ''}`),
     b)
 }
 
@@ -169,7 +170,7 @@ function resultCard(row, onReturn, ctx = {}) {
   const sub = v
     ? el('div', { style: 'font-size:12px;color:var(--text-mid);margin-bottom:4px' },
         `${when(v.created_at)} · Token ${v.token ?? '—'} · ${STATUS_LABEL[v.status] || v.status || '—'}`
-        + `${v.doctor ? ' · ' + v.doctor : ''}${v.opd ? ' · ' + v.opd : ''}`)
+        + `${v.doctor ? ' · ' + prescriberName(v.doctor) : ''}${v.opd ? ' · ' + v.opd : ''}`)
     : el('div', { style: 'font-size:12px;color:var(--text-mid);margin-bottom:4px' },
         row.counter
           ? `Counter sale — no prescription · ${day(row.bills?.[0]?.created_at)}`
@@ -197,7 +198,10 @@ function resultCard(row, onReturn, ctx = {}) {
 }
 
 // onCreditNote(number) (Finance only, Session 345l): a credit-note number searched here is opened in Finance -> 🧾 Credit notes
-export function mountVisitsBillsSearch(root, { supabase, onReturn = null, onCreditNote = null }) {
+// preset (Dispensary B1, owner hands-on fix 9, 9 Dec 2026): run ONCE for this number (all dates) with the search row hidden -- the
+// dispensary's bill details show this bill's own row (reprints, receipts, return slips, credit notes, the visit's prescription) with
+// the same server answer and the same buttons as before; without preset nothing changes
+export function mountVisitsBillsSearch(root, { supabase, onReturn = null, onCreditNote = null, preset = null }) {
   const today = todayISTStr()
   const showCerts = CERTIFICATE_ROLES.includes(getCurrentRole())
   const q = el('input', { type: 'text', id: 'vb-q', maxlength: '80', style: INPUT + ';flex:1;min-width:240px',
@@ -212,16 +216,15 @@ export function mountVisitsBillsSearch(root, { supabase, onReturn = null, onCred
   const status = el('div', { role: 'status', 'aria-live': 'polite', style: 'font-size:12px;color:var(--text-mid);margin:6px 0' })
   const results = el('div', { id: 'vb-results' })
 
-  root.replaceChildren(
-    el('div', { style: 'padding:12px' },
-      el('div', { style: 'font-size:12px;color:var(--text-muted);margin-bottom:8px' },
+  const intro = el('div', { style: 'font-size:12px;color:var(--text-muted);margin-bottom:8px' },
         (showCerts
           ? 'Open and completed visits with their OPD / lab bills, receipts, prescriptions and medical certificates. A UHID, any bill or invoice no. of this organisation (B/…, Tax Invoice TI/…, Bill of Supply BS/…), receipt no. (RCPT/…), pharmacy return no. (RTN/…) or certificate no. (MC/…) is searched across ALL dates. '
           : 'Open and completed visits with their bills, receipts, pharmacy returns and prescriptions. A UHID, any bill or invoice no. of this organisation (B/…, Tax Invoice TI/…, Bill of Supply BS/…), receipt no. (RCPT/…) or pharmacy return no. (RTN/…) is searched across ALL dates. ')
         + 'A name or phone uses the date range (at most 31 days) unless you tick “All dates”. Newest first, at most 100 shown. '
-        + 'Every reprint is marked with its copy number — “REPRINT · … No. N” on a Tax Invoice, “DUPLICATE COPY · No. N” on other documents.'),
-      el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, q, from, el('span', null, 'to'), to, allLabel, go, clear),
-      status, results))
+        + 'Every reprint is marked with its copy number — “REPRINT · … No. N” on a Tax Invoice, “DUPLICATE COPY · No. N” on other documents.')
+  const controls = el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, q, from, el('span', null, 'to'), to, allLabel, go, clear)
+  if (preset) { intro.hidden = true; controls.hidden = true; q.value = String(preset); all.checked = true }
+  root.replaceChildren(el('div', { style: preset ? 'padding:0' : 'padding:12px' }, intro, controls, status, results))
 
   // UHID / bill / receipt / return numbers run only on Enter or the button; a name or phone also runs by itself once typing pauses.
   const isNumberPattern = v => /^(B|RCPT|RTN|MC)\//i.test(v) || /^[A-Za-z]{2,6}\/\d{4}\//.test(v)

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quick start — Finance | AyurXpert HMS</title>
+  <link rel="stylesheet" href="../css/fonts/pj-400-500-600-700-800.css"/>
+  <link rel="stylesheet" href="quickstart.css"/>
+<script src="../js/utils/printButton.js" defer></script>
+</head>
+<body>
+<header class="qs-top">
+  <div>
+    <h1>Quick start — Finance</h1>
+    <div class="qs-sub">Your home, your menu, your 5 daily tasks · accountant, finance manager, cashier</div>
+  </div>
+  <div class="qs-actions">
+    <a class="qs-btn qs-btn-outline" href="finance.html">📖 Full finance guide</a>
+    <a class="qs-btn qs-btn-outline" href="../user-manual.html#moving-around">🧭 Moving around</a>
+    <button type="button" class="qs-btn qs-btn-apply" data-print>🖨 Print</button>
+  </div>
+</header>
+<main>
+
+  <section class="qs-card" aria-labelledby="home-h">
+    <h2 id="home-h">Your home: Finance &amp; Accounts</h2>
+    <p>Finance opens on <span class="qs-ui">All receipts</span>. From the top down:</p>
+    <ul>
+      <li><strong>Title row</strong> — the page title and <span class="qs-ui">Export CSV</span> (the revenue list; each list also has its own Export).</li>
+      <li><strong>Three group buttons</strong> — <span class="qs-ui">💵 Revenue Tracking</span>, <span class="qs-ui">🏥 Insurance Cycles</span>, <span class="qs-ui">📊 Expenses &amp; Audits</span>. Insurance and Expenses keep their own tabs inside.</li>
+      <li><strong>Period</strong> — Today · This week · This month · Custom, and <span class="qs-ui">More ▾</span> for This quarter / This year; then <span class="qs-ui">Apply</span>.</li>
+      <li><strong>Four figures</strong> — Net revenue, Collected (receipts − refunds of the period), Outstanding (with <span class="qs-ui">follow up →</span>), Bills · expenses.</li>
+      <li><strong>Cards that need you</strong> — <strong>OPD procedures with no price</strong> (at the top, only when there is one); a <strong>red card</strong> when a credit-note cash refund is 7 days or more overdue; <strong>OPD treatment deposits held</strong> and <strong>Treatment refunds due</strong>, each with <span class="qs-ui">Open ›</span>.</li>
+    </ul>
+    <p class="qs-note">Returns and cancellations count on the day they are completed; a bill keeps its own amount on its own day, so a closed day never changes. Every total shows Gross / Returns / Net.</p>
+  </section>
+
+  <section class="qs-card" aria-labelledby="menu-h">
+    <h2 id="menu-h">Your menu (the dark column on the left)</h2>
+    <div class="qs-menu">
+      <div class="qs-group"><p class="qs-group-h">Collections</p><ul><li>All receipts</li><li>Outstanding</li><li>Daily cash</li><li>Visits &amp; bills</li><li>Credit notes</li><li>Pharmacy returns</li><li>Lab owed &amp; waived</li><li>Deposit waivers (MS / Super Admin)</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Tax &amp; GST</p><ul><li>Medicine tax</li><li>GST returns</li><li>Tax settings</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Controls</p><ul><li>Shift handovers ↗</li></ul></div>
+    </div>
+    <p class="qs-note"><strong>Cashier</strong> (line under the title: "Billing Mode"): no Expenses &amp; Audits, no Pharmacy returns, no Tax &amp; GST. <strong>Receptionist</strong> ("Insurance Operations Mode"): the menu holds only Claims register and Pre-auth tracking. On a narrow screen (below 1024 px) the menu is inside the <strong>☰</strong> button at the top.</p>
+  </section>
+
+  <section class="qs-card" aria-labelledby="tasks-h">
+    <h2 id="tasks-h">Your 5 daily tasks</h2>
+    <ol class="qs-tasks">
+      <li><strong>Read today's numbers</strong>Choose the period (Today) and press <span class="qs-ui">Apply</span>. Read the four figures and open any card that has appeared.</li>
+      <li><strong>Collect what is owed</strong><span class="qs-path">Collections › Outstanding</span> → <span class="qs-ui">💰 Collect</span> on the row (choose the mode, add the reference). Collect works for self-pay OPD and investigation bills; an IPD bill shows <span class="qs-ui">Open in IPD →</span>. There is no separate "new receipt" — every receipt comes from a bill.</li>
+      <li><strong>Check the cash</strong><span class="qs-path">Collections › Daily cash</span>: collections by payment mode, with Sales (gross), Returns and "Mode not recorded". Then <span class="qs-path">Controls › Shift handovers ↗</span> to review the handovers of the day.</li>
+      <li><strong>Pay refunds on time</strong><span class="qs-path">Collections › Credit notes</span> → Cash refunds due (the red card warns at 7 days). Treatment refunds due → <span class="qs-ui">Open ›</span>. OPD procedures with no price → <span class="qs-ui">Open ›</span>; the people allowed to decide billing price or cancel each one.</li>
+      <li><strong>Move the insurance claims</strong><span class="qs-ui">🏥 Insurance Cycles</span> → Claims register → <span class="qs-ui">✏️ Edit</span> to enter the approved / settled amounts; Pre-Auth Tracking for pre-authorisations. Unrecoverable amounts: ask for a write-off on the Insurance Claims page — a finance manager (or the Super Admin) who did not ask approves it.</li>
+    </ol>
+    <p class="qs-warn">Money, tax and claim fields change only through these screens. If an amount looks wrong, note the bill number and tell your Super Admin — never try to fix it another way.</p>
+  </section>
+
+</main>
+<footer>Last updated: 9 Dec 2026 · AyurXpert HMS · AyurXpert Technologies&#8482; · support@ayurxpert.com</footer>
+</body>
+</html>

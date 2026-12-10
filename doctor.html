@@ -3335,30 +3335,8 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
             <!-- Session 386d-1 (§602): OPD procedure orders (js/modules/opd/opdProcedureOrders.js) -->
             <div id="opd-proc-orders"></div>
             <!-- D3 (owner D91): the department procedures box moved to its own 🩹 Procedures tab (after Assessment & Diagnosis) -->
-            <div class="field">
-              <label>Ayurveda Assessments</label>
-              <input id="as-inv-ayurveda" type="text" placeholder="Roga Bala, Rogi Bala, specific Dosha assessment…"/>
-            </div>
-            <div class="field">
-              <label>Clinical Reasoning</label>
-              <textarea id="as-reasoning" placeholder="Clinical reasoning, why these investigations are needed, what you expect to confirm or rule out…" style="min-height:72px"></textarea>
-            </div>
           </div>
 
-          <!-- §18ai — Mental Health Flag -->
-          <div style="margin-top:20px;padding-top:14px;border-top:1px dashed var(--purple-border)">
-            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
-              <div>
-                <div style="font-size:13px;font-weight:600;color:var(--purple)">🧠 Mental Health — Manovaha (§18ai)</div>
-                <div style="font-size:11px;color:var(--text-muted);margin-top:2px">Flag mental health concerns & generate MHA 2017 consent</div>
-              </div>
-              <div style="display:flex;gap:8px">
-                <button data-onclick="openMhaFlag" style="display:inline-flex;align-items:center;gap:6px;background:var(--purple-light);border:1.5px solid var(--purple-border);border-radius:8px;padding:0 14px;height:44px;font-size:12px;font-weight:500;color:var(--purple);cursor:pointer;font-family:'DM Sans',sans-serif">🚩 Flag Mental Health Concern</button>
-                <button data-onclick="openMhaConsent" style="display:inline-flex;align-items:center;gap:6px;background:#fff;border:1.5px solid var(--purple-border);border-radius:8px;padding:0 14px;height:44px;font-size:12px;font-weight:500;color:var(--purple);cursor:pointer;font-family:'DM Sans',sans-serif">📋 MHA 2017 Consent</button>
-              </div>
-            </div>
-            <div id="mha-flag-summary" style="display:none;margin-top:10px;background:var(--purple-light);border:1.5px solid var(--purple-border);border-radius:8px;padding:10px 14px;font-size:12px;color:var(--purple)"></div>
-          </div>
 
           <div style="height:20px"></div>
         </div><!-- /tab-assess -->
@@ -3536,6 +3514,33 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
             </div>
           </div>
 
+          <!-- D3 OD20 (owner, 9 Dec 2026): Ayurveda Assessments + Clinical Reasoning (coverage D92 / D93) and the Mental Health block
+               (D94) moved here from Investigations, unchanged (same ids / handlers) -->
+          <div class="section">
+            <div class="section-title">Clinical reasoning</div>
+            <div class="field">
+              <label>Ayurveda Assessments</label>
+              <input id="as-inv-ayurveda" type="text" placeholder="Roga Bala, Rogi Bala, specific Dosha assessment…"/>
+            </div>
+            <div class="field">
+              <label>Clinical Reasoning</label>
+              <textarea id="as-reasoning" placeholder="Clinical reasoning, why these investigations are needed, what you expect to confirm or rule out…" style="min-height:72px"></textarea>
+            </div>
+          </div>
+          <!-- §18ai — Mental Health Flag -->
+          <div style="margin-top:20px;padding-top:14px;border-top:1px dashed var(--purple-border)">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+              <div>
+                <div style="font-size:13px;font-weight:600;color:var(--purple)">🧠 Mental Health — Manovaha (§18ai)</div>
+                <div style="font-size:11px;color:var(--text-muted);margin-top:2px">Flag mental health concerns & generate MHA 2017 consent</div>
+              </div>
+              <div style="display:flex;gap:8px">
+                <button data-onclick="openMhaFlag" style="display:inline-flex;align-items:center;gap:6px;background:var(--purple-light);border:1.5px solid var(--purple-border);border-radius:8px;padding:0 14px;height:44px;font-size:12px;font-weight:500;color:var(--purple);cursor:pointer;font-family:'DM Sans',sans-serif">🚩 Flag Mental Health Concern</button>
+                <button data-onclick="openMhaConsent" style="display:inline-flex;align-items:center;gap:6px;background:#fff;border:1.5px solid var(--purple-border);border-radius:8px;padding:0 14px;height:44px;font-size:12px;font-weight:500;color:var(--purple);cursor:pointer;font-family:'DM Sans',sans-serif">📋 MHA 2017 Consent</button>
+              </div>
+            </div>
+            <div id="mha-flag-summary" style="display:none;margin-top:10px;background:var(--purple-light);border:1.5px solid var(--purple-border);border-radius:8px;padding:10px 14px;font-size:12px;color:var(--purple)"></div>
+          </div>
           <div style="height:20px"></div>
         </div><!-- /tab-diag -->
 

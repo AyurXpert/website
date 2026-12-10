@@ -139,6 +139,8 @@ function renderTable() {
   if (filterStk === 'out')  rows = rows.filter(i => i.stock_quantity <= 0);
   else if (filterStk === 'low') rows = rows.filter(i => { const t = i.reorder_level || 0; return i.stock_quantity > 0 && i.stock_quantity <= t && t > 0; });
   else if (filterStk === 'ok')  rows = rows.filter(i => i.stock_quantity > (i.reorder_level || 0));
+  // Dispensary Part B1 (owner, 9 Dec 2026): the pharmacist menu's "Expiring ≤ 90 d" -- the same rule as the Expiring Soon card
+  else if (filterStk === 'expiring') rows = rows.filter(i => i.expiry_date && i.expiry_date <= IN_90_DAYS && i.expiry_date >= TODAY);
 
   if (search) rows = rows.filter(i => {
     const inds = Array.isArray(i.medicine.indications) ? i.medicine.indications : [];
@@ -863,9 +865,15 @@ async function markPracticalUse(invId, name, currentStock, expiryDate, batchNumb
 
 async function deleteMedicine(invId, name) {
   if (!confirm(`Remove "${name}" from inventory?\n\nThis deletes the stock record for your dispensary. The medicine name stays in the catalogue.`)) return;
-  const { error } = await supabase.from('inventory')
-    .delete().eq('id', invId).eq('tenant_id', tenantId);
+  // Dispensary Part A5 (owner, 8 Dec 2026): say what REALLY happened -- the database removes a row only where a rule allows it
+  // (today none does for inventory), and a refused delete comes back as "0 rows", not as an error. Never "removed" for nothing.
+  const { data: gone, error } = await supabase.from('inventory')
+    .delete().eq('id', invId).eq('tenant_id', tenantId).select('id');
   if (error) { _alert('error', safeErrorMessage(error, 'Delete failed.')); return; }
+  if (!gone?.length) {
+    _alert('error', `"${name}" was NOT removed — stock records cannot be deleted. To stop stocking it, let the stock run out, or record a removal with ± (disposal register).`);
+    return;
+  }
   _selectedIds.delete(invId);
   _alert('success', `"${name}" removed from inventory.`);
   await loadInventory();
@@ -910,11 +918,15 @@ document.getElementById('btn-bulk-del').addEventListener('click', async () => {
   const ids = [..._selectedIds];
   if (!ids.length) return;
   if (!confirm(`Remove ${ids.length} medicine(s) from inventory?\n\nStock records will be deleted. Medicine names stay in the catalogue.`)) return;
-  const { error } = await supabase.from('inventory')
-    .delete().in('id', ids).eq('tenant_id', tenantId);
+  // Part A5: report the rows the database actually removed (0 when no rule allows it), never the number selected
+  const { data: gone, error } = await supabase.from('inventory')
+    .delete().in('id', ids).eq('tenant_id', tenantId).select('id');
   if (error) { _alert('error', safeErrorMessage(error, 'Bulk delete failed.')); return; }
-  _selectedIds.clear();
-  _alert('success', `${ids.length} medicine(s) removed from inventory.`);
+  const n = gone?.length || 0;
+  for (const r of gone || []) _selectedIds.delete(r.id);
+  if (!n) { _alert('error', `Nothing was removed — stock records cannot be deleted (${ids.length} selected).`); return; }
+  _alert(n === ids.length ? 'success' : 'error', n === ids.length ? `${n} medicine(s) removed from inventory.`
+    : `Only ${n} of ${ids.length} selected medicine(s) were removed; the others cannot be deleted.`);
   await loadInventory();
 });
 
@@ -1226,4 +1238,10 @@ document.getElementById('btn-do-import').addEventListener('click', async () => {
   _alert(errors > 0 ? 'warning' : 'success', resultMsg);
 });
 
+// Dispensary Part B1: the menu's Low stock / Expiring ≤ 90 d open this page already filtered (?stock=low | expiring)
+{
+  const want = new URLSearchParams(location.search).get('stock');
+  const sel = document.getElementById('filter-stock');
+  if (want && [...sel.options].some(o => o.value === want)) sel.value = want;
+}
 await loadInventory();

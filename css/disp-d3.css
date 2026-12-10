@@ -1,0 +1,442 @@
+/* Dispensary on the D3 tokens (owner, 9 Dec 2026: Part B1 -- the approved boards docs/handoff/disp_boards/pharmacy_pos.png,
+   counter_sale.png, pharmacy_bills.png). Only the dispensary page's own parts; every selector under body.d3.disp. No new colour:
+   the D3 tokens of css/d3.css only. */
+
+.d3.disp .page {
+  display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: 16px; align-items: start;
+  padding: 16px; min-height: 0; height: auto; overflow: visible; background: transparent;
+}
+.d3.disp .page.disp-wide { grid-template-columns: minmax(0, 1fr); }
+.d3.disp .disp-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+/* ---- the left column: Prescriptions waiting ---- */
+.d3.disp .q-panel {
+  background: var(--d3-card); border: 1px solid var(--d3-card-border); border-radius: var(--d3-radius-card);
+  box-shadow: var(--d3-card-shadow); padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  width: auto; height: auto; max-height: none; position: static; overflow: visible;
+}
+.d3.disp .q-hdr { padding: 0; border: 0; background: transparent; }
+.d3.disp .q-hdr-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.d3.disp .q-hdr .panel-title { font-size: 18px; font-weight: 800; color: var(--d3-ink-strong); font-family: inherit; }
+.d3.disp .q-hdr .panel-sub { font-size: 12px; color: var(--d3-ink-3); }
+.d3.disp .q-count { background: transparent; color: var(--d3-ink-2); font-size: 14px; font-weight: 700; min-width: 0; height: auto; padding: 0; }
+.d3.disp .disp-qtabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.d3.disp .disp-qtab {
+  min-height: var(--d3-ctl-h); padding: 4px 6px; border: 1px solid var(--d3-tab-border); border-radius: var(--d3-radius-ctl);
+  background: var(--d3-inset); color: var(--d3-ink); font: inherit; font-size: 13px; font-weight: 700; line-height: 1.2; cursor: pointer;
+}
+.d3.disp .disp-qtab[aria-selected="true"] { background: var(--d3-primary); border-color: var(--d3-primary); color: var(--d3-on-primary); }
+.d3.disp .disp-qsearch { width: 100%; }
+.d3.disp .q-list { padding: 0; overflow: visible; max-height: none; display: flex; flex-direction: column; gap: 8px; }
+.d3.disp .rx-card {
+  background: var(--d3-inset); border: 1px solid var(--d3-card-border); border-radius: 12px; padding: 10px 12px; margin: 0;
+  cursor: pointer; box-shadow: none;
+}
+.d3.disp .rx-card.active { border: 2px solid var(--d3-primary); background: var(--d3-inset); }
+.d3.disp .rx-card.done { opacity: .85; cursor: default; }
+.d3.disp .rx-card-top { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; }
+.d3.disp .rx-token {
+  min-width: 44px; height: 44px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--d3-wait-bg); color: var(--d3-ink-strong); font-weight: 800; font-size: 15px;
+}
+.d3.disp .rx-card.active .rx-token { background: var(--d3-saffron); color: var(--d3-on-saffron); }
+.d3.disp .rx-name { font-weight: 800; color: var(--d3-ink-strong); font-size: 15px; }
+.d3.disp .rx-sub { font-size: 12.5px; color: var(--d3-ink-2); margin-top: 2px; }
+.d3.disp .rx-time { font-size: 12px; color: var(--d3-ink-3); white-space: nowrap; }
+.d3.disp .rx-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.d3.disp .rx-meta .badge { font-size: 11px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; border-radius: 6px; padding: 2px 7px; border: 0; }
+.d3.disp .q-foot { border: 0; padding: 0; background: transparent; }
+.d3.disp #register-panel { padding: 0; }
+
+/* ---- cards of the main column ---- */
+.d3.disp .d-panel { background: transparent; border: 0; box-shadow: none; overflow: visible; min-width: 0; }
+.d3.disp .d-active { flex-direction: column; gap: 16px; }
+.d3.disp .disp-card {
+  background: var(--d3-card); border: 1px solid var(--d3-card-border); border-radius: var(--d3-radius-card);
+  box-shadow: var(--d3-card-shadow); padding: 16px 18px;
+}
+.d3.disp .disp-card-h { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.d3.disp .disp-card-h h2, .d3.disp .disp-card-h .disp-h { margin: 0; font-size: 18px; font-weight: 800; color: var(--d3-ink-strong); }
+.d3.disp .disp-card-h .disp-sub { font-size: 12.5px; color: var(--d3-ink-2); flex: 1 1 260px; }
+
+/* patient header */
+.d3.disp .pt-hdr { background: var(--d3-card); border: 1px solid var(--d3-card-border); border-radius: var(--d3-radius-card); box-shadow: var(--d3-card-shadow); padding: 16px 18px; margin: 0; }
+.d3.disp .pt-hdr-row1 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.d3.disp .pt-token { min-width: 52px; height: 52px; border-radius: 12px; background: var(--d3-saffron); color: var(--d3-on-saffron); font-weight: 800; font-size: 18px; display: inline-flex; align-items: center; justify-content: center; }
+.d3.disp .pt-name-block { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; flex: 1 1 auto; }
+.d3.disp .pt-name { font-size: 24px; font-weight: 800; color: var(--d3-ink-strong); margin: 0; font-family: inherit; }
+.d3.disp .pt-sub { font-size: 14px; color: var(--d3-ink-2); }
+.d3.disp .pt-hdr-row2 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; font-size: 14px; color: var(--d3-ink-2); }
+.d3.disp .pt-rxline { flex: 1 1 360px; }
+.d3.disp .pt-rxline strong { color: var(--d3-ink-strong); }
+.d3.disp #allergy-banner { margin: 0; padding: 3px 10px; border: 0; border-radius: var(--d3-radius-pill); background: var(--d3-urgent-bg); color: var(--d3-urgent-ink); font-size: 13px; font-weight: 800; }
+.d3.disp #allergy-banner strong, .d3.disp #allergy-banner span { color: var(--d3-urgent-ink) !important; }
+.d3.disp .pt-meta { font-size: 13px; color: var(--d3-ink-3); }
+
+/* dispense / sale table */
+.d3.disp .disp-table-wrap { overflow-x: auto; margin: 0 -18px; }
+.d3.disp table.disp-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.d3.disp table.disp-table th {
+  background: var(--d3-header); color: var(--d3-header-text); text-align: left; padding: 11px 12px;
+  font-size: 12px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap;
+}
+.d3.disp table.disp-table td { padding: 12px; border-top: 1px solid var(--d3-table-rule); vertical-align: middle; background: var(--d3-inset); }
+.d3.disp table.disp-table tr.out-of-stock td { background: var(--d3-urgent-bg); }
+.d3.disp table.disp-table tr.needs-pick td { background: var(--d3-amber-bg); }
+.d3.disp .disp-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.d3.disp .rx-item-name { font-weight: 800; color: var(--d3-ink-strong); }
+.d3.disp .rx-item-detail { font-size: 12.5px; color: var(--d3-ink-2); }
+.d3.disp .disp-batch { font-size: 13px; font-weight: 700; color: var(--d3-ink); white-space: nowrap; }
+.d3.disp .disp-batch-sub { font-size: 11.5px; color: var(--d3-ink-3); }
+.d3.disp .stock-badge { background: transparent; border: 0; padding: 0; font-size: 13.5px; font-weight: 800; white-space: nowrap; }
+.d3.disp .stock-badge.stock-in { color: var(--d3-ok-ink); }
+.d3.disp .stock-badge.stock-low { color: var(--d3-amber-ink); }
+.d3.disp .stock-badge.stock-out { color: var(--d3-danger-ink); }
+.d3.disp .disp-qty { width: 84px; min-height: var(--d3-ctl-h); text-align: center; border: 1px solid var(--d3-field-border); border-radius: var(--d3-radius-ctl); font: inherit; font-weight: 700; background: var(--d3-inset); }
+.d3.disp .disp-step { display: inline-flex; align-items: center; gap: 6px; }
+.d3.disp .disp-step button { min-width: var(--d3-ctl-h); min-height: var(--d3-ctl-h); border: 1px solid var(--d3-field-border); border-radius: var(--d3-radius-ctl); background: var(--d3-inset); font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }
+.d3.disp .disp-step .disp-qty { width: 64px; }
+.d3.disp .disp-rowbtns { display: inline-flex; gap: 6px; }
+.d3.disp .disp-x, .d3.disp .disp-lbl {
+  min-width: var(--d3-ctl-h); min-height: var(--d3-ctl-h); border-radius: var(--d3-radius-ctl); font: inherit; font-weight: 800; cursor: pointer;
+}
+.d3.disp .disp-x { border: 1.5px solid var(--d3-danger); background: var(--d3-inset); color: var(--d3-danger-ink); }
+.d3.disp .disp-lbl { border: 1.5px solid var(--d3-card-border); background: var(--d3-inset); color: var(--d3-ink-strong); font-size: 12px; padding: 0 8px; }
+.d3.disp .ctrl-tag { display: inline-block; margin-top: 4px; font-size: 11.5px; font-weight: 800; }
+.d3.disp .rx-pick select { min-height: var(--d3-ctl-h); }
+.d3.disp .rx-list > .disp-empty { padding: 14px 0; color: var(--d3-ink-2); font-size: 14px; }
+
+/* add a medicine (prescription: behind "+ Add item"; counter: the big search box, F2) */
+.d3.disp .disp-search { display: flex; gap: 10px; align-items: stretch; position: relative; }
+.d3.disp .disp-search .search-wrap { flex: 1 1 auto; position: relative; }
+.d3.disp #med-search { width: 100%; min-height: 52px; font-size: 16px; padding: 0 14px; border: 1px solid var(--d3-field-border); border-radius: var(--d3-radius-ctl); background: var(--d3-inset); }
+.d3.disp .typeahead { z-index: 40; }
+
+/* label & advice + bill */
+.d3.disp .disp-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); gap: 16px; align-items: stretch; }
+.d3.disp .disp-pair > .disp-card { margin: 0; }
+.d3.disp .disp-note { font-size: 14px; color: var(--d3-ink); line-height: 1.5; margin: 0 0 8px; }
+.d3.disp .disp-bill-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 0; font-size: 14.5px; }
+.d3.disp .disp-bill-row.total { border-top: 2px solid var(--d3-total-rule); margin-top: 6px; padding-top: 10px; font-size: 22px; font-weight: 800; color: var(--d3-ink-strong); }
+.d3.disp .disp-bill-small { font-size: 12.5px; color: var(--d3-ink-3); }
+.d3.disp .totals-box { background: transparent; border: 0; padding: 0; }
+.d3.disp .totals-row { padding: 4px 0; }
+.d3.disp .discount-input { width: 64px; min-height: var(--d3-ctl-h); text-align: center; }
+.d3.disp .pay-methods { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.d3.disp .pay-btn {
+  min-height: var(--d3-ctl-h); padding: 0 16px; border: 1px solid var(--d3-tab-border); border-radius: var(--d3-radius-ctl);
+  background: var(--d3-inset); color: var(--d3-ink); font: inherit; font-weight: 700; cursor: pointer;
+}
+.d3.disp .pay-btn.active { background: var(--d3-primary); border-color: var(--d3-primary); color: var(--d3-on-primary); }
+.d3.disp .disp-cash { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.d3.disp .disp-cash input { width: 100%; min-height: var(--d3-ctl-h); padding: 0 12px; border: 1px solid var(--d3-field-border); border-radius: var(--d3-radius-ctl); font: inherit; font-weight: 700; background: var(--d3-inset); }
+.d3.disp .disp-cash output { display: flex; align-items: center; min-height: var(--d3-ctl-h); padding: 0 12px; border: 1px solid var(--d3-field-border); border-radius: var(--d3-radius-ctl); background: var(--d3-inset); font-weight: 800; color: var(--d3-ok-ink); }
+
+/* action bar (dark, sticky) */
+.d3.disp .action-bar {
+  display: flex; align-items: center; gap: var(--d3-gap); flex-wrap: wrap; padding: 12px 16px;
+  background: var(--d3-header); border-radius: var(--d3-radius-card); position: sticky; bottom: 8px; z-index: 20; margin: 0; border: 0;
+}
+.d3.disp .action-bar .disp-spacer { flex: 1 1 auto; }
+.d3.disp .action-bar .btn-dispense {
+  flex: 0 0 auto; width: auto; min-height: 48px; padding: 0 20px; border: 0; border-radius: var(--d3-radius-ctl);
+  background: var(--d3-go); color: var(--d3-on-go); font: inherit; font-size: 16px; font-weight: 800; cursor: pointer;
+}
+.d3.disp .action-bar .btn-dispense:disabled { opacity: .55; cursor: not-allowed; }
+.d3.disp .action-bar .disp-ghost {
+  min-height: 48px; padding: 0 18px; border: 1.5px solid var(--d3-header-btn-border); border-radius: var(--d3-radius-ctl);
+  background: transparent; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.d3.disp .action-bar .btn-close-rx {
+  min-height: 48px; width: auto; padding: 0 18px; border: 0; border-radius: var(--d3-radius-ctl);
+  background: var(--d3-danger); color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer;
+}
+.d3.disp .action-bar :focus-visible { outline: 3px solid var(--d3-focus-dark); outline-offset: 2px; }
+
+/* the welcome screen */
+.d3.disp .welcome { background: var(--d3-card); border: 1px solid var(--d3-card-border); border-radius: var(--d3-radius-card); box-shadow: var(--d3-card-shadow); padding: 40px 20px; }
+
+/* Bills & receipts */
+.d3.disp #bills-panel { position: static; inset: auto; z-index: auto; background: transparent; padding: 0; overflow: visible; }
+.d3.disp .bl-grid { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.d3.disp .bl-list { display: flex; flex-direction: column; gap: 8px; }
+.d3.disp .bl-card {
+  display: block; width: 100%; text-align: left; background: var(--d3-inset); border: 1px solid var(--d3-card-border); border-radius: 12px;
+  padding: 10px 12px; font: inherit; color: var(--d3-ink); cursor: pointer;
+}
+.d3.disp .bl-card[aria-current="true"] { border: 2px solid var(--d3-primary); }
+.d3.disp .bl-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.d3.disp .bl-no { font-weight: 800; color: var(--d3-ink-strong); }
+.d3.disp .bl-time { margin-left: auto; font-size: 12.5px; color: var(--d3-ink-3); }
+.d3.disp .bl-who { font-size: 13px; color: var(--d3-ink-2); margin-top: 2px; }
+.d3.disp .bl-amt { display: flex; justify-content: space-between; align-items: baseline; margin-top: 4px; }
+.d3.disp .bl-amt strong { font-size: 18px; color: var(--d3-ink-strong); }
+.d3.disp .bl-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; font-size: 14.5px; }
+.d3.disp .bl-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.d3.disp .bl-more { margin-top: 4px; }
+.d3.disp .bl-section + .bl-section { margin-top: 16px; }
+
+/* the view switcher */
+.d3.disp [data-disp-view][hidden] { display: none !important; }
+
+@media (max-width: 1100px) {
+  .d3.disp .page { grid-template-columns: minmax(0, 1fr); }
+  .d3.disp .disp-pair, .d3.disp .bl-grid { grid-template-columns: minmax(0, 1fr); }
+  .d3.disp .bl-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* the full-width views (Bills & receipts, NDPS, H1): part of the page, not a layer over the menu */
+body.d3.disp { overflow: auto; }
+.d3.disp #bills-panel, .d3.disp #ndps-panel, .d3.disp #h1-panel {
+  position: static !important; inset: auto !important; z-index: auto !important; background: transparent !important;
+  padding: 16px !important; overflow: visible !important;
+}
+.d3.disp #ndps-panel > div, .d3.disp #h1-panel > div { max-width: none !important; }
+.d3.disp .disp-panel-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.d3.disp .disp-title { margin: 0; font-size: 26px; font-weight: 800; color: var(--d3-ink-strong); }
+.d3.disp .disp-panel-top .disp-sub { font-size: 13px; color: var(--d3-ink-2); max-width: 820px; }
+.d3.disp #bl-detail h2 { margin: 0; font-size: 22px; font-weight: 800; color: var(--d3-ink-strong); }
+.d3.disp .bl-meta { font-size: 13.5px; color: var(--d3-ink-2); }
+
+/* the older page styles (inline <style>) that the board layout replaces */
+.d3.disp .page { margin-top: 0; height: auto; }
+.d3.disp .rx-list { display: block; margin: 0; gap: 0; }
+.d3.disp tr.rx-item { display: table-row; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.d3.disp tr.rx-item.out-of-stock, .d3.disp tr.rx-item.needs-pick { border: 0; }
+.d3.disp .rx-item-name { font-size: 14.5px; }
+.d3.disp .rx-item-stock { padding: 12px; border-radius: 0; text-align: left; font-size: inherit; }
+.d3.disp .rx-item-qty input.disp-qty { width: 84px; height: auto; min-height: var(--d3-ctl-h); background: var(--d3-inset); }
+.d3.disp .disp-step .rx-item-qty input.disp-qty, .d3.disp .disp-step input.disp-qty { width: 64px; }
+.d3.disp .rx-item-price { font-size: 14.5px; text-align: right; }
+.d3.disp .stock-in, .d3.disp .stock-low, .d3.disp .stock-out { background: transparent; }
+.d3.disp .d-active { height: auto; overflow: visible; }
+.d3.disp .d-body { overflow: visible; padding: 0; }
+.d3.disp .section { margin: 0; }
+.d3.disp .section-title { margin: 0; padding: 0; border: 0; font-size: 18px; font-weight: 800; color: var(--d3-ink-strong); font-family: inherit; text-transform: none; letter-spacing: 0; }
+.d3.disp .action-bar { left: auto; right: auto; box-shadow: none; }
+.d3.disp .welcome { flex: 0 0 auto; }
+.d3.disp .welcome-title { font-family: inherit; font-weight: 800; color: var(--d3-ink-strong); }
+.d3.disp .welcome-sub { color: var(--d3-ink-2); max-width: 420px; }
+
+/* fit the board's columns at 1366 px (menu + queue + table) */
+.d3.disp .page { grid-template-columns: minmax(270px, 300px) minmax(0, 1fr); }
+.d3.disp table.disp-table th, .d3.disp table.disp-table td { padding: 10px 8px; }
+.d3.disp table.disp-table td:first-child, .d3.disp table.disp-table th:first-child { padding-left: 16px; }
+.d3.disp .disp-qty, .d3.disp .rx-item-qty input.disp-qty { width: 64px; }
+.d3.disp .disp-lbl { padding: 0; min-width: var(--d3-ctl-h); font-size: 16px; }
+.d3.disp .disp-lbl .disp-lbl-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.d3.disp .rx-item-detail { font-size: 12px; }
+.d3.disp .pt-name-block { flex: 0 1 auto; }
+.d3.disp .pt-hdr-row1 #allergy-banner { margin-left: 4px; }
+.d3.disp .page { padding: 12px 12px 16px 0; grid-template-columns: minmax(250px, 270px) minmax(0, 1fr); gap: 12px; }
+.d3.disp .disp-card { padding: 14px 16px; }
+.d3.disp .disp-table-wrap { margin: 0 -16px; }
+.d3.disp .d3-main { padding: 16px 12px 24px 16px; }
+.d3.disp .page { padding: 0; }
+.d3.disp .disp-rowbtns { flex-direction: column; gap: 4px; }
+.d3.disp table.disp-table td:last-child { padding-right: 12px; }
+/* the counter sale's customer row (board): Find a patient · Customer name · Phone · Walk-in, one row */
+.d3.disp #counter-hdr .cs-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; margin: 0; }
+.d3.disp #counter-hdr .cs-grid label, .d3.disp #counter-hdr .cs-find label { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 700; color: var(--d3-ink-2); margin: 0 0 4px; }
+.d3.disp #counter-hdr .cs-find { margin: 0; }
+.d3.disp #counter-hdr .cs-input { width: 100%; height: auto; min-height: var(--d3-ctl-h); }
+.d3.disp #counter-hdr .cs-btn { width: auto; min-height: var(--d3-ctl-h); white-space: nowrap; }
+.d3.disp #counter-hdr .cs-state { margin-top: 6px; font-size: 12.5px; color: var(--d3-ink-3); }
+@media (max-width: 900px) { .d3.disp #counter-hdr .cs-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* narrow screens (last, so it wins over the width rules above): one column; the table scrolls sideways inside its card */
+@media (max-width: 1100px) {
+  .d3.disp .page, .d3.disp .disp-pair, .d3.disp .bl-grid { grid-template-columns: minmax(0, 1fr); }
+  .d3.disp .bl-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .d3.disp .d3-main { padding: 10px 8px 24px; }
+  .d3.disp .pt-name { font-size: 20px; }
+  .d3.disp .pt-hdr-row1, .d3.disp .pt-hdr-row2 { gap: 8px; }
+  .d3.disp .action-bar { padding: 8px; }
+  .d3.disp .action-bar .btn-dispense, .d3.disp .action-bar .disp-ghost, .d3.disp .action-bar .btn-close-rx { min-height: 44px; padding: 0 12px; font-size: 14px; }
+  .d3.disp .action-bar .disp-spacer { display: none; }
+}
+/* the "Returned — re-dispense" pill keeps its words as written (older checks and screen readers read the text) */
+.d3.disp .rx-meta .badge.badge-returned { text-transform: none; letter-spacing: 0; }
+/* the queue card: a long name wraps, the time never leaves the card; the title row wraps under "+ Counter sale" */
+.d3.disp .rx-card-top > div:nth-child(2) { min-width: 0; }
+.d3.disp .rx-name { overflow-wrap: anywhere; }
+.d3.disp .rx-time { font-size: 11.5px; }
+.d3.disp .q-hdr-top { flex-wrap: wrap; }
+.d3.disp .q-hdr .panel-title { font-size: 17px; }
+.d3.disp .rx-name { white-space: normal; text-overflow: clip; overflow: visible; }
+
+/* ---- owner hands-on 9 Dec 2026: fix 1 (the page itself does not scroll; the queue and the lines scroll in their own areas; the
+   patient header stays at the top) and fix 2 (one total bar pinned directly above the action bar). Wide screens only; a narrow screen
+   keeps the normal page flow. ---- */
+.d3.disp .disp-subcard { margin: 14px 16px 6px; padding: 12px 14px; border: 1px solid var(--d3-card-border); border-radius: 12px; background: var(--d3-inset); }
+.d3.disp .disp-h3 { margin: 0 0 6px; font-size: 15px; font-weight: 800; color: var(--d3-ink-strong); }
+.d3.disp .disp-totalbar {
+  display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin: 0; padding: 10px 14px;
+  background: var(--d3-card); border: 1px solid var(--d3-card-border); border-radius: var(--d3-radius-card); box-shadow: var(--d3-card-shadow);
+}
+.d3.disp .disp-tb-figs { display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap; }
+.d3.disp .disp-tb-fig { display: flex; flex-direction: column; gap: 1px; padding: 0; }
+.d3.disp .disp-tb-l { font-size: 11.5px; font-weight: 700; color: var(--d3-ink-3); text-transform: none; letter-spacing: 0; margin: 0; }
+.d3.disp .disp-tb-fig strong { font-size: 15px; color: var(--d3-ink-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.d3.disp .disp-tb-disc { display: inline-flex; align-items: center; gap: 6px; }
+.d3.disp .disp-tb-disc .discount-input { width: 58px; min-height: 36px; }
+.d3.disp .disp-tb-total strong { font-size: 22px; font-weight: 800; }
+.d3.disp .disp-totalbar .pay-methods { margin: 0; }
+.d3.disp .disp-tb-extra { display: flex; align-items: flex-end; gap: 8px; }
+.d3.disp .disp-tb-extra .d3-field, .d3.disp .disp-tb-extra input { width: 150px; min-height: var(--d3-ctl-h); }
+.d3.disp .disp-totalbar .disp-cash { display: flex; gap: 10px; margin: 0; }
+.d3.disp .disp-totalbar .disp-cash[hidden] { display: none; }
+.d3.disp .disp-totalbar .disp-cash output { min-width: 110px; }
+.d3.disp .disp-tb-note { flex: 1 1 100%; font-size: 11.5px; color: var(--d3-ink-3); }
+@media (min-width: 1101px) {
+  .d3.disp .page { height: calc(100vh - var(--d3-header-h) - 28px); align-items: stretch; overflow: hidden; }
+  .d3.disp #disp-left { min-height: 0; overflow: hidden; }
+  .d3.disp #disp-left .q-panel { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+  .d3.disp #disp-left .q-list, .d3.disp #disp-left #register-panel { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .d3.disp #main-panel { min-height: 0; overflow: hidden; }
+  .d3.disp #d-active { flex: 1 1 auto; min-height: 0; gap: 12px; }
+  .d3.disp #rx-hdr, .d3.disp #counter-hdr, .d3.disp .disp-totalbar, .d3.disp .action-bar { flex: 0 0 auto; }
+  .d3.disp #disp-lines { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .d3.disp #disp-lines > .disp-card-h, .d3.disp #disp-lines > #add-wrap { flex: 0 0 auto; }
+  .d3.disp #disp-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -16px -14px; }
+  .d3.disp #disp-scroll .disp-table-wrap { margin: 0; }
+  .d3.disp #disp-scroll table.disp-table thead th { position: sticky; top: 0; z-index: 2; }
+  .d3.disp .action-bar { position: static; }
+  .d3.disp .welcome { flex: 1 1 auto; }
+}
+/* Dispense is off while a prescribed line has no stock item chosen (fix 4) */
+.d3.disp .action-bar .btn-dispense.is-off { opacity: .55; cursor: not-allowed; }
+/* fix 1: the main column is one screen high; the work page takes what is left above the (compact) "Powered by" line, so nothing scrolls
+   the page itself. A full-width view (Bills, NDPS, H1) scrolls inside the main column. */
+@media (min-width: 1101px) {
+  .d3.disp .d3-main { height: calc(100vh - var(--d3-header-h)); display: flex; flex-direction: column; overflow-y: auto; padding-bottom: 4px; }
+  .d3.disp .d3-main > .page { flex: 1 1 0; height: auto; min-height: 0; }
+  .d3.disp .d3-main > .page:not([hidden]) ~ #ax-watermark { margin: 4px auto 0; min-height: 22px; line-height: 22px; }
+}
+.d3.disp .bl-tools-h { margin-top: 14px; font-size: 13px; font-weight: 800; color: var(--d3-ink-2); }
+
+/* ---- owner round 2 (9 Dec 2026): the medicine list is the highlight of the page at 1366 x 768 ---- */
+/* 1: the patient header in ONE compact row (~48 px) */
+.d3.disp #rx-hdr.pt-compact { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; padding: 6px 12px; min-height: 48px; overflow: visible; }
+.d3.disp .pt-compact .pt-token { min-width: 36px; height: 36px; font-size: 14px; border-radius: 9px; flex: 0 0 auto; }
+.d3.disp .pt-compact .pt-name { font-size: 17px; white-space: nowrap; flex: 0 0 auto; }
+.d3.disp .pt-compact .pt-sub { font-size: 12.5px; white-space: nowrap; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; min-width: 60px; }
+.d3.disp .pt-compact #allergy-banner { flex: 0 0 auto; padding: 2px 8px; font-size: 12px; white-space: nowrap; }
+.d3.disp .pt-compact .pt-rxline { flex: 1 1 0; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d3.disp .pt-compact .pt-more { position: relative; flex: 0 0 auto; }
+.d3.disp .pt-compact .pt-more summary { min-height: 36px; display: flex; align-items: center; padding: 0 8px; cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--d3-primary); list-style: none; border-radius: 8px; }
+.d3.disp .pt-compact .pt-more summary::-webkit-details-marker { display: none; }
+.d3.disp .pt-compact .pt-more-body { position: absolute; right: 0; top: 100%; z-index: 30; background: var(--d3-inset); border: 1px solid var(--d3-card-border); border-radius: 10px; padding: 8px 12px; box-shadow: var(--d3-lift-shadow); white-space: nowrap; }
+.d3.disp .pt-compact #btn-view-rx { flex: 0 0 auto; min-height: 36px; }
+
+/* 2: the "+ Add item" search: a clear gap above the table header */
+.d3.disp #add-wrap { margin: 0 0 10px; }
+.d3.disp #disp-lines > .disp-card-h { margin-bottom: 8px; }
+
+/* 3: the medicine table -- tight columns, zebra rows, a faint shade on every other column, more rows on screen */
+.d3.disp table.disp-table { font-size: 13.5px; }
+.d3.disp table.disp-table th { padding: 8px 8px; font-size: 11.5px; }
+.d3.disp table.disp-table td { padding: 4px 8px; }
+.d3.disp table.disp-table tbody tr:nth-child(even) td { background: var(--d3-row-hover); }
+.d3.disp table.disp-table tbody td:nth-child(even) { box-shadow: inset 0 0 0 9999px rgba(20, 83, 45, 0.035); }
+.d3.disp table.disp-table th:first-child, .d3.disp table.disp-table td:first-child { width: 34px; padding-left: 12px; }
+.d3.disp .rx-item-name { font-size: 13.5px; line-height: 1.25; }
+.d3.disp .rx-item-detail { font-size: 11.5px; line-height: 1.25; max-width: 330px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d3.disp .disp-batch { font-size: 12.5px; }
+.d3.disp .disp-batch-sub { font-size: 11px; }
+.d3.disp .disp-rowbtns { flex-direction: row; gap: 4px; }
+.d3.disp .disp-qty, .d3.disp .rx-item-qty input.disp-qty { width: 58px; min-height: 40px; }
+.d3.disp .disp-step button { min-width: 40px; min-height: 40px; }
+.d3.disp .disp-x, .d3.disp .disp-lbl { min-width: 40px; min-height: 40px; }
+.d3.disp table.disp-table td.rx-item-stock { padding: 4px 8px; white-space: nowrap; }
+
+/* 4: the total bar in ONE compact row (~44 px), the whole width; the note behind ⓘ */
+.d3.disp .disp-totalbar { flex-wrap: nowrap; gap: 6px 14px; padding: 4px 12px; min-height: 48px; overflow-x: auto; }
+.d3.disp .disp-tb-fig { display: inline-flex; flex-direction: row; align-items: baseline; gap: 5px; white-space: nowrap; flex: 0 0 auto; }
+.d3.disp .disp-tb-fig strong { font-size: 14.5px; }
+.d3.disp .disp-tb-total strong { font-size: 19px; }
+.d3.disp .disp-tb-l { font-size: 11.5px; }
+.d3.disp .disp-totalbar .discount-input { width: 52px; min-height: 36px; padding: 0 4px; align-self: center; }
+.d3.disp .disp-totalbar .pay-methods { flex: 0 0 auto; gap: 6px; flex-wrap: nowrap; }
+.d3.disp .disp-totalbar .pay-btn { min-height: 40px; padding: 0 12px; }
+.d3.disp .disp-totalbar .disp-cash { align-items: center; gap: 6px; }
+.d3.disp .disp-totalbar .disp-cash input { width: 86px; min-height: 36px; padding: 0 8px; }
+.d3.disp .disp-totalbar .disp-cash output { min-width: 84px; min-height: 36px; padding: 0 8px; }
+.d3.disp .disp-totalbar .disp-tb-extra input { width: 150px; min-height: 36px; }
+.d3.disp .disp-totalbar #pay-ref-wrap { align-items: center; }
+.d3.disp .disp-info { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; border-radius: 50%;
+  border: 1px solid var(--d3-card-border); background: var(--d3-inset); color: var(--d3-primary); font-weight: 800; cursor: help; flex: 0 0 auto; }
+.d3.disp .disp-info .disp-tip { display: none; position: absolute; right: 0; bottom: calc(100% + 6px); width: 280px; padding: 8px 10px; border-radius: 8px; background: var(--d3-ink-strong);
+  color: #FFFFFF; font-size: 12px; font-weight: 600; line-height: 1.4; white-space: normal; z-index: 40; text-align: left; }
+.d3.disp .disp-info:hover .disp-tip, .d3.disp .disp-info:focus .disp-tip { display: block; }
+.d3.disp .disp-tb-note { display: none; }
+
+/* 5: one-line notes (counter sale) and the label line (prescription) */
+.d3.disp .disp-oneline { display: flex; align-items: center; gap: 8px; margin: 8px 12px 6px; padding: 4px 10px; font-size: 12.5px; color: var(--d3-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d3.disp .cs-oneline { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; margin-top: 4px; color: var(--d3-ink-3); }
+.d3.disp #counter-hdr { padding: 8px 14px; }
+.d3.disp #counter-hdr .disp-card-h { margin-bottom: 4px; }
+.d3.disp #counter-hdr .cs-grid label { font-size: 12px; }
+.d3.disp #counter-hdr .cs-input { min-height: 40px; }
+.d3.disp #counter-hdr .cs-btn { min-height: 40px; }
+.d3.disp #counter-hdr .cs-state { margin-top: 2px; }
+.d3.disp #med-search { min-height: 44px; font-size: 15px; }
+.d3.disp .action-bar { padding: 8px 12px; }
+.d3.disp .action-bar .btn-dispense, .d3.disp .action-bar .disp-ghost, .d3.disp .action-bar .btn-close-rx { min-height: 44px; }
+.d3.disp #disp-lines { padding: 10px 14px; }
+.d3.disp #disp-lines > .disp-card-h h2 { font-size: 16px; }
+@media (min-width: 1101px) { .d3.disp #disp-scroll { margin: 0 -14px -10px; } }
+/* round 2 polish: every figure on one centre line; the counter bar fits 1366 px with its ⓘ; the counter's search label is for screen readers */
+.d3.disp .disp-tb-fig { align-items: center; }
+.d3.disp .disp-totalbar { gap: 6px 10px; }
+.d3.disp .disp-totalbar .pay-btn { padding: 0 10px; }
+.d3.disp .disp-totalbar .disp-cash input { width: 76px; }
+.d3.disp .disp-totalbar .disp-cash output { min-width: 76px; }
+.d3.disp .disp-totalbar .disp-tb-total strong { font-size: 18px; }
+.d3.disp.disp-counter #add-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* owner final round (9 Dec 2026): a queue card is ONE line -- token · patient name · exception pills · waiting time */
+.d3.disp .rx-card.rx-compact { display: flex; align-items: center; gap: 8px; padding: 6px 10px; min-height: 48px; }
+.d3.disp .rx-compact .rx-token { min-width: 36px; height: 36px; font-size: 13px; border-radius: 9px; flex: 0 0 auto; }
+.d3.disp .rx-compact .rx-name { flex: 1 1 auto; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d3.disp .rx-compact .rx-meta { margin: 0; flex: 0 0 auto; flex-wrap: nowrap; }
+.d3.disp .rx-compact .rx-meta:empty { display: none; }
+.d3.disp .rx-compact .rx-time { flex: 0 0 auto; }
+.d3.disp .q-list { gap: 6px; }
+/* owner final round: "Rx by Dr … · Reg … · Dx …" in FULL at 1366 px -- it may take two short lines inside the same 48 px row */
+.d3.disp #rx-hdr.pt-compact { gap: 8px; }
+.d3.disp .pt-compact .pt-name { font-size: 16px; }
+.d3.disp .pt-compact .pt-rxline { white-space: normal; overflow: visible; text-overflow: clip; font-size: 12px; line-height: 1.25; min-width: 220px; }
+.d3.disp .pt-compact #btn-view-rx { padding: 0 10px; }
+.d3.disp .pt-compact .pt-more summary { padding: 0 6px; }
+/* the patient name keeps priority on the one-line card; exception pills and the time are small */
+.d3.disp .rx-compact { gap: 6px; padding: 6px 8px; }
+.d3.disp .rx-compact .rx-name { flex: 1 1 auto; min-width: 96px; font-size: 13.5px; }
+.d3.disp .rx-compact .rx-meta { gap: 3px; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.d3.disp .rx-compact .rx-meta .badge { font-size: 9.5px; padding: 1px 4px; letter-spacing: 0; }
+.d3.disp .rx-compact .rx-time { font-size: 10.5px; }
+.d3.disp .rx-compact .rx-token { min-width: 34px; height: 34px; font-size: 12.5px; }
+/* an exception pill (NDPS, H1, IPD, Insurance, Returned) is never cut: it keeps its width; the name gives way (full name on hover) */
+.d3.disp .rx-compact .rx-meta { flex: 0 0 auto; overflow: visible; }
+.d3.disp .rx-compact .rx-meta .badge { white-space: nowrap; }
+.d3.disp .rx-compact .rx-name { min-width: 0; flex: 1 1 0; }
+
+/* owner 18:52 (9 Dec 2026): fix 1 -- the ⓘ note opens fully visible above the bar (the bar no longer clips it); fix 2 -- the total bar is a
+   soft green tint (owner's #E4EEDF) with a 2 px primary top border, distinct from the ivory list panel; "Total payable" in #14532D bold.
+   Contrast on #E4EEDF: labels #5B6475 4.99:1, #475569 6.35:1, the total #14532D 7.63:1, #166534 5.97:1. */
+.d3.disp .disp-totalbar { --disp-bar-bg: #E4EEDF; background: var(--disp-bar-bg); border-top: 2px solid var(--d3-primary); overflow: visible; position: relative; }
+.d3.disp .disp-tb-total strong, .d3.disp #total-payable { color: var(--d3-header); font-weight: 800; }
+.d3.disp .disp-note-wrap { position: relative; display: inline-flex; flex: 0 0 auto; }
+.d3.disp button.disp-info { min-width: 32px; min-height: 32px; padding: 0; font: inherit; font-weight: 800; cursor: pointer; }
+.d3.disp .disp-note-wrap .disp-tip { display: block; position: absolute; right: 0; bottom: calc(100% + 10px); width: 300px; z-index: 60;
+  padding: 10px 12px; border-radius: 10px; background: var(--d3-ink-strong); color: #FFFFFF; font-size: 12.5px; font-weight: 600; line-height: 1.45;
+  white-space: normal; box-shadow: var(--d3-lift-shadow); }
+.d3.disp .disp-note-wrap .disp-tip[hidden] { display: none; }
+.d3.disp .disp-info:hover .disp-tip, .d3.disp .disp-info:focus .disp-tip { display: none; }
+@media (min-width: 1101px) { .d3.disp #d-active { overflow: visible; } .d3.disp #main-panel { overflow: visible; } }
+/* page gate 9 Dec 2026 (21:30): with overflow visible (the ⓘ note) a one-row bar widened the PAGE on narrow screens (cashier, 360 px:
+   1154 px). The bar now wraps only when its row does not fit (one row at 1366 x 768 as before); the note never wider than the screen. */
+.d3.disp .disp-totalbar { flex-wrap: wrap; }
+.d3.disp .disp-note-wrap .disp-tip { max-width: calc(100vw - 24px); }

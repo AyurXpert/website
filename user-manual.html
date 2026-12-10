@@ -143,6 +143,8 @@ p:last-child{margin-bottom:0}
   </div>
   <div class="sidebar-nav">
     <div class="nav-section">Overview</div>
+    <a class="nav-link" href="#whats-new-dec">What's new (Dec 2026)</a>
+    <a class="nav-link" href="#moving-around">Moving around (menus)</a>
     <a class="nav-link" href="#whats-new">What's new (Nov 2026)</a>
     <a class="nav-link" href="#overview">System Overview</a>
     <a class="nav-link" href="#roles">Roles & Access</a>
@@ -167,12 +169,15 @@ p:last-child{margin-bottom:0}
     <a class="nav-link" href="#therapy">PK Therapy</a>
 
     <div class="nav-section">Nursing Administration</div>
+    <a class="nav-link" href="#nursing-ward">Nursing — the ward</a>
+    <a class="nav-link" href="#lab">Lab &amp; imaging</a>
     <a class="nav-link" href="#nursing-admin">Nursing Superintendent</a>
 
     <div class="nav-section">Admin Modules</div>
     <a class="nav-link" href="#reports">Reports</a>
     <a class="nav-link" href="#purchase">Purchasing</a>
     <a class="nav-link" href="#dashboard">Dashboard</a>
+    <a class="nav-link" href="#ms-desk">MS desk</a>
 
     <div class="nav-section">ABDM / ABHA</div>
     <a class="nav-link" href="#abha">ABHA Features</a>
@@ -187,12 +192,75 @@ p:last-child{margin-bottom:0}
 <main class="main ax-print-root">
 
   <div class="main-title">AyurXpert HMS</div>
-  <div class="main-subtitle">Complete User Manual — updated 4 Nov 2026</div>
+  <div class="main-subtitle">Complete User Manual — updated 9 Dec 2026</div>
 
   <!-- Session 167: role-scoped landing -- populated by the script at the bottom of the page.
        Deliberately never hides any other section (per Dr. Venkatesh's explicit instruction) --
        this is purely a scroll-to + a visible way back, nothing here is removed or hidden. -->
   <div id="role-banner" class="no-print" style="display:none"></div>
+
+  <!-- ══════════════════════════════════════════════
+       WHAT'S NEW — DECEMBER 2026 (user guide Step 2, 9 Dec 2026)
+       ══════════════════════════════════════════════ -->
+  <div class="section" id="whats-new-dec">
+    <div class="section-title">What's new — December 2026</div>
+    <p>The main screens have a new look and a new way to move around. Nothing was taken away: every button is still there, sometimes in a new place. Start with <a href="#moving-around">Moving around</a>, then the quick start for your role.</p>
+    <table class="feature-table">
+      <tr><th>Who</th><th>What changed</th></tr>
+      <tr><td>Everyone</td><td>A new top bar and a dark menu on the left (<a href="#moving-around">how it works</a>). <strong>🧾 Help → 📖 User Guide</strong> now opens a one-page <strong>quick start</strong> for your role; the full manual is one click away from it.</td></tr>
+      <tr><td>Super Admin, Dept Admin</td><td>The admin home is now the <strong>Dashboard</strong>: <em>Needs my decision</em> (what is waiting), the two NCISM bands, six figures and <em>Departments today</em>; the menu groups Overview · People · Hospital · Compliance &amp; reports · Settings (<a href="#dashboard">details</a>, <a href="user-guide/start-super-admin.html">quick start</a>). The ABDM page is view only: the Facility ID is set by AyurXpert.</td></tr>
+      <tr><td>Medical Superintendent</td><td>Your own home page, the <strong>MS desk</strong> (<a href="#ms-desk">details</a>, <a href="user-guide/start-ms.html">quick start</a>). The Deputy MS and the RMO keep the Doctor page.</td></tr>
+      <tr><td>Receptionist, cashier</td><td>The Today's work tabs became the left menu (Patients · Billing · Admissions · Lab Reports · More); <em>Pull out / Push in</em> is gone — use the three Layout buttons; your duty is at the top of the menu and <strong>🤝 Close my shift</strong> at the bottom. New: <strong>💰 Make the bill — Token #N</strong> when a visit was saved without its bill, the <strong>Known allergies</strong> panel that follows the patient, and the <strong>Close Day</strong> dialog (<a href="#reception">details</a>, <a href="user-guide/start-reception.html">quick start</a>).</td></tr>
+      <tr><td>Doctor, PG scholar, intern</td><td>One header row with chips (allergy, Screening, referral, high-risk pregnancy; ABHA under <strong>▾ More</strong>), tabs in one row with a <strong>✓</strong> when done, <strong>🩹 Procedures</strong> as its own tab, and one action bar: <strong>✓ Complete &amp; Send to Pharmacy</strong> stays grey until a provisional diagnosis is entered (the <strong>ⓘ</strong> says why), then <strong>Next patient ›</strong>. New in the menu: <strong>My admitted patients</strong> and <strong>My stats</strong> (<a href="#doctor">details</a>, <a href="user-guide/start-doctor.html">quick start</a>).</td></tr>
+      <tr><td>Screener; MS, Deputy MS, Super Admin</td><td>The Screening page opens with the <strong>NCISM OPD card</strong> and a <strong>▾ Departments</strong> strip (closed by default). Colours show only for the MS, Deputy MS and Super Admin (<a href="#screening">details</a>).</td></tr>
+      <tr><td>Accountant, Finance Manager, cashier</td><td>Finance has a left menu (Collections · Tax &amp; GST · Controls), one Period box with <strong>Apply</strong>, four figures and cards for what needs you. Receipts are taken only with <strong>💰 Collect</strong> on an Outstanding bill (<a href="user-guide/finance.html">finance guide</a>, <a href="user-guide/start-finance.html">quick start</a>).</td></tr>
+      <tr><td>Nurse, therapist, lab, pharmacy staff</td><td>Your pages keep their tabs and buttons, with the new top bar and colours; the other pages you use are in the <strong>Pages</strong> column on the left (<a href="#moving-around">how it works</a>).</td></tr>
+    </table>
+  </div>
+
+  <!-- ══════════════════════════════════════════════
+       MOVING AROUND (D3 header + two-level menu, OD17)
+       ══════════════════════════════════════════════ -->
+  <div class="section" id="moving-around">
+    <div class="section-title">Moving around: the top bar and the menus</div>
+
+    <div class="subsection">
+      <div class="subsection-title">The top bar (every page)</div>
+      <ul>
+        <li><strong>Left:</strong> your organisation's name, its type and its code.</li>
+        <li><strong>Middle:</strong> the page groups you may open — <strong>OPD</strong>, <strong>IPD</strong>, <strong>Dispensary</strong>, <strong>Admin</strong> (only the ones your role has) — and <strong>🧾 Help</strong>: My Duties, Shift Close &amp; Handover (where you hand over cash), Copy Organisation Code, 📖 User Guide, and 📚 Reference Documents (teaching hospitals and colleges).</li>
+        <li><strong>Right:</strong> the <strong>🔔 bell</strong>, your name and role, and <strong>Log out</strong>.</li>
+      </ul>
+    </div>
+
+    <div class="subsection">
+      <div class="subsection-title">The menu on the left: two columns</div>
+      <table class="feature-table">
+        <tr><th>Column</th><th>What it holds</th></tr>
+        <tr><td><strong>Main menu</strong> (the darker one)</td><td>The menu of your role's home page, the same on every page you open, so you can always jump back to your own work. It starts <strong>pulled in</strong> to a narrow strip of icons (hold the mouse over an icon to see its name). The <strong>›</strong> handle at its top pulls it out; <strong>‹</strong> pulls it in. Your choice is remembered. On your home page itself there is no separate Main menu — the page's own menu is it. (Until you have opened your home page once on a computer, this column shows a link to your home page and the list of pages.)</td></tr>
+        <tr><td><strong>This page's menu</strong></td><td>Only on the redesigned pages — the Dashboard, the MS desk, Reception, Doctor and Finance. Its title shows the page's name. Clicking an item changes only that page's own area; on Reception and Doctor it never clears a form or closes the open patient.</td></tr>
+        <tr><td><strong>Pages</strong></td><td>On pages with the new look but no page menu (IPD, Screening, Therapist, Nursing, Lab, Fee structure, OPD setup, NCISM compliance and the pharmacy pages), the left column lists the pages of your role. Those pages keep their own tabs and buttons exactly as before.</td></tr>
+      </table>
+      <div class="note"><strong>Numbers on menu items</strong> show what is waiting. When a number could not be read, the item shows no number and says "could not load" when you hold the mouse over it — the screens never show 0 for a figure they could not read.</div>
+    </div>
+
+    <div class="subsection">
+      <div class="subsection-title">Narrow screens, tablets and phones (below 1024 px wide)</div>
+      <p>The left columns move into the <strong>☰</strong> button at the top. It opens a drawer with three parts: <strong>Main menu</strong>, <strong>This page</strong> and <strong>All pages</strong> (the page groups of the top bar).</p>
+    </div>
+
+    <div class="subsection">
+      <div class="subsection-title">Pages that still have the old look</div>
+      <p>Pages not redesigned yet (for example HR, Bed setup and Nursing administration) look as before; on them the Super Admin and Dept Admin still have the old icon bar on the left. They will get the new look before the pilot.</p>
+    </div>
+
+    <div class="tip"><strong>Quick starts — one page per role:</strong>
+      <a href="user-guide/start-super-admin.html">Super Admin</a> ·
+      <a href="user-guide/start-ms.html">Medical Superintendent</a> ·
+      <a href="user-guide/start-reception.html">Reception</a> ·
+      <a href="user-guide/start-doctor.html">Doctor</a> ·
+      <a href="user-guide/start-finance.html">Finance</a></div>
+  </div>
 
   <!-- ══════════════════════════════════════════════
        WHAT'S NEW
@@ -212,7 +280,7 @@ p:last-child{margin-bottom:0}
       <tr><td>Receptionist</td><td><a href="#reception">A new reception page</a>: two panes (Registration · Today's work), the server chooses the fee and says why, and the patient card shows the ABHA. A patient routed by Screening keeps the doctor and Visit Type Screening gave: ask the Screening counter to Re-route. Changing the doctor of any other visit needs a reason.</td></tr>
       <tr><td>Screener (nurse, doctor, intern)</td><td><a href="#role-screener">A new Screening desk</a>: you screen only when you are on today's duty list and have pressed 🟢 Start Triaging. The server shares the patients between the counters; a stopped counter's patients move at once, and a patient waiting too long shows at every counter. <strong>🔁 Routed today → Re-route…</strong> corrects your own routing before the doctor opens the visit.</td></tr>
       <tr><td>Intern, PG scholar</td><td><a href="#role-intern">Your own guide</a>: an intern on the duty list screens with a supervising doctor; PG scholars do not screen. Ask your consultant to send back a wrongly routed patient.</td></tr>
-      <tr><td>Doctor</td><td><a href="#doctor-day">Your day, step by step</a>: the 🩺 Screening findings box, <strong>↩ Return to Screening</strong> for a patient sent to the wrong OPD, the ABHA on the patient's name line, and a line with <strong>↻ Retry</strong> if ABDM refused to link a record.</td></tr>
+      <tr><td>Doctor</td><td><em>(The look changed again in December — see <a href="#whats-new-dec">What's new — December 2026</a>.)</em> <a href="#doctor-day">Your day, step by step</a>: the 🩺 Screening findings box, <strong>↩ Return to Screening</strong> for a patient sent to the wrong OPD, the ABHA on the patient's name line, and a line with <strong>↻ Retry</strong> if ABDM refused to link a record.</td></tr>
       <tr><td>Medical Superintendent, Deputy MS, RMO</td><td><a href="#role-offices">Your own guide</a>: the MS sets the doctors of <em>every</em> OPD. The MS, Deputy MS and RMO keep the Screening duty list, re-route a patient and see the warning "no counter active".</td></tr>
       <tr><td>Super Admin</td><td><a href="#role-admin">Your own guide</a>: the Screening waiting time, the follow-up window, OPD department targets and the daily routine. Full settings: <a href="user-guide/tenant-admin.html">Tenant Administration guide</a>.</td></tr>
     </table>
@@ -232,7 +300,7 @@ p:last-child{margin-bottom:0}
       <table class="feature-table">
         <tr><th>Module</th><th>What it does</th></tr>
         <tr><td>Reception</td><td>Patient registration, OPD visit creation, fee collection, ABHA enrollment</td></tr>
-        <tr><td>Doctor Queue</td><td>Live waiting list, full 9-tab clinical documentation, NAMASTE + ICD-10 dual coding, prescription writing</td></tr>
+        <tr><td>Doctor Queue</td><td>Live waiting list, the consultation tabs in visit order, NAMASTE + ICD-10 dual coding, prescription writing, ward rounds, My stats</td></tr>
         <tr><td>Dispensary POS</td><td>Prescription fulfilment, stock deduction, dispensary invoice</td></tr>
         <tr><td>Inventory</td><td>Medicine master, stock levels, expiry tracking, CSV import/export</td></tr>
         <tr><td>Purchasing</td><td>Goods Receipt Notes (GRN), supplier management, barcode scan, AI receipt OCR, auto Purchase Orders</td></tr>
@@ -242,7 +310,8 @@ p:last-child{margin-bottom:0}
         <tr><td>OPD Admin</td><td>OPD creation, NCISM seeding, doctor assignment, daily availability</td></tr>
         <tr><td>IPD Setup</td><td>Department configuration, bed matrix, NCISM compliance monitoring</td></tr>
         <tr><td>Reports</td><td>Billing dashboard, date-range collections, role-filtered views</td></tr>
-        <tr><td>Dashboard</td><td>Staff approval, tenant summary, module shortcuts</td></tr>
+        <tr><td>Dashboard</td><td>The Super Admin's home: Needs my decision, NCISM bands, the day's figures, departments today</td></tr>
+        <tr><td>MS desk</td><td>The Medical Superintendent's home: what is waiting, emergency admissions to confirm, staffing, beds, quality</td></tr>
         <tr><td>ABDM / ABHA</td><td>ABHA enrollment via Aadhaar OTP, all 4 verify methods, Scan &amp; Share QR</td></tr>
       </table>
     </div>
@@ -262,22 +331,22 @@ p:last-child{margin-bottom:0}
       <div class="role-card">
         <div class="role-name">Super Admin</div>
         <div class="role-home">→ admin.html</div>
-        <div class="role-desc">Full access to all modules. Approves staff and fees. Typically the owner or IT manager.</div>
+        <div class="role-desc">Full access to all modules. Home = the <a href="#dashboard" style="color:var(--green-deep)">Dashboard</a> with <em>Needs my decision</em>. Approves staff and fees. Typically the owner or IT manager. <a href="user-guide/start-super-admin.html" style="color:var(--green-deep)">Quick start</a>.</div>
       </div>
       <div class="role-card">
         <div class="role-name">Dept Admin</div>
-        <div class="role-home">→ admin.html</div>
+        <div class="role-home">→ admin.html (with the MS designation → ms-desk.html)</div>
         <div class="role-desc">Department-level management. Creates fees; approves a fee's first step as the department head; manages OPDs and IPD setup.</div>
       </div>
       <div class="role-card">
         <div class="role-name">Doctor</div>
         <div class="role-home">→ doctor.html</div>
-        <div class="role-desc">Views patient queue, records consultation notes, writes prescriptions, requests IPD admission. Screens patients when on the day's Screening duty list.</div>
+        <div class="role-desc">Views patient queue, records consultation notes, writes prescriptions, requests IPD admission, sees My admitted patients and My stats. Screens patients when on the day's Screening duty list. <a href="user-guide/start-doctor.html" style="color:var(--green-deep)">Quick start</a>.</div>
       </div>
       <div class="role-card">
         <div class="role-name">Receptionist</div>
         <div class="role-home">→ reception.html</div>
-        <div class="role-desc">Registers patients, creates visits, collects fees, enrolls ABHA, manages live queue.</div>
+        <div class="role-desc">Registers patients, creates visits, collects fees, enrolls ABHA, manages live queue. <a href="user-guide/start-reception.html" style="color:var(--green-deep)">Quick start</a>.</div>
       </div>
       <div class="role-card">
         <div class="role-name">Pharmacist</div>
@@ -290,7 +359,7 @@ p:last-child{margin-bottom:0}
              Notes/Shift Handover); corrected while adding role-scoped landing for this file. -->
         <div class="role-name">Nurse</div>
         <div class="role-home">→ nursing.html</div>
-        <div class="role-desc">Bedside IPD nursing — vitals chart, medication administration record, intake-output, nursing notes and shift handover. Also assigned duty shifts via the Nursing Superintendent's roster. Screens patients when on the day's Screening duty list (<a href="#role-screener" style="color:var(--green-deep)">guide</a>).</div>
+        <div class="role-desc">Bedside IPD nursing (<a href="#nursing-ward" style="color:var(--green-deep)">guide</a>) — vitals chart, medication administration record, intake-output, nursing notes and shift handover. Also assigned duty shifts via the Nursing Superintendent's roster. Screens patients when on the day's Screening duty list (<a href="#role-screener" style="color:var(--green-deep)">guide</a>).</div>
       </div>
       <div class="role-card">
         <div class="role-name">Nursing Superintendent</div>
@@ -304,8 +373,8 @@ p:last-child{margin-bottom:0}
       </div>
       <div class="role-card">
         <div class="role-name">Medical Superintendent · Deputy MS · RMO</div>
-        <div class="role-home">designations, not roles</div>
-        <div class="role-desc">The Medical Superintendent sets the doctors of every OPD. All three keep the Screening duty list and can re-route a patient. See <a href="#role-offices" style="color:var(--green-deep)">the guide</a>.</div>
+        <div class="role-home">designations, not roles · MS → ms-desk.html · Deputy MS, RMO → doctor.html</div>
+        <div class="role-desc">The Medical Superintendent's home is the <a href="#ms-desk" style="color:var(--green-deep)">MS desk</a> (<a href="user-guide/start-ms.html" style="color:var(--green-deep)">quick start</a>) and sets the doctors of every OPD. All three keep the Screening duty list and can re-route a patient. See <a href="#role-offices" style="color:var(--green-deep)">the guide</a>.</div>
       </div>
       <div class="role-card">
         <div class="role-name">Therapist</div>
@@ -315,14 +384,24 @@ p:last-child{margin-bottom:0}
       <div class="role-card">
         <div class="role-name">Accountant</div>
         <div class="role-home">→ finance.html</div>
-        <div class="role-desc">Creates fee structures (pending approval), views billing reports and collections.</div>
+        <div class="role-desc">Creates fee structures (pending approval), views billing reports and collections, collects outstanding bills, asks for write-offs. <a href="user-guide/start-finance.html" style="color:var(--green-deep)">Quick start</a>.</div>
+      </div>
+      <div class="role-card">
+        <div class="role-name">Finance Manager</div>
+        <div class="role-home">→ finance.html</div>
+        <div class="role-desc">Everything the accountant does, plus approves write-offs, waivers and tax / fee decisions as the final step (never their own request). <a href="user-guide/start-finance.html" style="color:var(--green-deep)">Quick start</a>.</div>
+      </div>
+      <div class="role-card">
+        <div class="role-name">Cashier</div>
+        <div class="role-home">→ finance.html</div>
+        <div class="role-desc">Collects at the counter: Finance (no Expenses, no Tax &amp; GST) and at Reception only Lab &amp; Imaging Bills and Procedures; closes the shift with the cash handover. <a href="user-guide/start-finance.html" style="color:var(--green-deep)">Quick start</a>.</div>
       </div>
       <div class="role-card">
         <!-- Session 167: was "→ reports.html, placeholder for future lab module" -- wrong,
              lab.html is a full built page (Pathology/Radiology/AERB/PCPNDT), not a placeholder. -->
         <div class="role-name">Lab Tech</div>
         <div class="role-home">→ lab.html</div>
-        <div class="role-desc">Pathology Lab (sample collection, result entry, critical alerts), Radiology &amp; Imaging, AERB Log and PCPNDT Register.</div>
+        <div class="role-desc">Pathology Lab (sample collection, result entry, critical alerts), Radiology &amp; Imaging, AERB Log and PCPNDT Register (<a href="#lab" style="color:var(--green-deep)">guide</a>).</div>
       </div>
     </div>
 
@@ -414,22 +493,24 @@ p:last-child{margin-bottom:0}
 
     <div class="subsection" id="role-receptionist">
       <div class="subsection-title">Receptionist</div>
+      <p>One page to keep at the desk: <a href="user-guide/start-reception.html">⭐ Reception quick start</a>.</p>
       <div class="steps">
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Start your duty</div><div class="step-desc">Click <strong>Go On Registration Duty</strong> at the top of the Reception menu (on a shared desk: <strong>Switch Duty</strong>).</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Find the patient</div><div class="step-desc">Type a mobile number, name or UHID in <strong>① Find patient</strong>. You see: the patient card with the <strong>ABHA number · address</strong>, or nothing for a new patient. Details: <a href="#reception">Reception</a>.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Fill the visit</div><div class="step-desc">A new patient or a new complaint goes to the Screening OPD where the hospital has one: the Doctor box says <strong>— assigned at Screening —</strong>. A follow-up goes to the previous OPD.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Collect and register</div><div class="step-desc">Check the fee the server chose and its reason in <strong>④ Payment</strong>, take the payment, click <strong>Register &amp; Create Visit</strong>. You see: the token, and the bill or receipt to print. Send the patient to the Screening desk (or the OPD).</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Watch the warning</div><div class="step-desc">A red line under the tabs of Today's work, <strong>"⚠ N patients waiting at Screening — no counter active. Tell the Medical Superintendent."</strong>, means no screener is working. Tell the MS.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Watch the warning</div><div class="step-desc">A red line just above the queue, <strong>"⚠ N patients waiting at Screening — no counter active. Tell the Medical Superintendent."</strong>, means no screener is working. Tell the MS.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Wrong doctor or OPD</div><div class="step-desc">Click <strong>✎</strong> on the queue card. On a visit routed by Screening the Doctor and Visit Type boxes are greyed and only the complaint can change: ask the Screening counter to Re-route. On any other visit, changing the doctor asks for a reason.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Wrong name, mobile or age</div><div class="step-desc">Click <strong>✎ Correct patient details</strong> and give a reason. Reception may correct while the patient has a visit today not yet consulted; after that it is Medical Records or the Super Admin.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">End of shift</div><div class="step-desc">Click <strong>🤝 Close my shift</strong>, then <strong>Logout</strong>.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">End of shift</div><div class="step-desc">If the red line offers <strong>Close Day ▸</strong>, close the old visits first (<a href="#reception">details</a>). Click <strong>🤝 Close my shift</strong> at the bottom of the menu, then <strong>Log out</strong>.</div></div></div>
       </div>
     </div>
 
     <div class="subsection" id="role-screener">
       <div class="subsection-title">Screener — nurse, doctor or intern on Screening duty</div>
-      <p>This guide covers Screening only. A nurse's ward work is on nursing.html.</p>
+      <p>This guide covers Screening only. A nurse's ward work is on nursing.html (<a href="#nursing-ward">Nursing — the ward</a>).</p>
       <div class="steps">
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Open Screening OPD</div><div class="step-desc">Click <strong>Screening OPD</strong> in the menu. You see: the counter box. If you see "You are not on Screening duty today. Ask the Medical Superintendent.", you are not on today's list: ask the MS, Deputy MS or RMO to add you.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Open Screening OPD</div><div class="step-desc">Click <strong>Screening OPD</strong> (top bar <strong>OPD ▾</strong>, or the <strong>Pages</strong> column on the left). You see: the NCISM OPD card at the top, then the counter box. If you see "You are not on Screening duty today. Ask the Medical Superintendent.", you are not on today's list: ask the MS, Deputy MS or RMO to add you.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Start your counter</div><div class="step-desc">Check the counter name and click <strong>🟢 Start Triaging</strong>. You see: "On duty at Counter 1" and your share of the waiting patients.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Choose from the queue</div><div class="step-desc">At the top: <strong>↩ Returned by …</strong> (a doctor sent the patient back; every counter sees it). Below: your own patients, and <strong>⏱ Waiting N min</strong> (waited too long; every counter sees it). The list refreshes every 20 seconds.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Screen and route</div><div class="step-desc">Click the patient → choose the triage level → enter complaint and vitals → choose the <strong>OPD</strong> (and doctor, or leave it for the OPD's shared queue) → <strong>↗ Route to …</strong>. You see: "… routed to Kayachikitsa OPD — token #4".</div></div></div>
@@ -442,8 +523,8 @@ p:last-child{margin-bottom:0}
     <div class="subsection" id="role-intern">
       <div class="subsection-title">Intern and PG Scholar</div>
       <div class="steps">
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">On the doctor page</div><div class="step-desc">You land on doctor.html with your posting department's queue. Open a patient and record the case; you can order investigations.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Submit for Review</div><div class="step-desc">Where the hospital uses verification, your button reads <strong>📝 Submit for Review</strong>: your <strong>whole draft</strong> — every tab, the medicines, how the visit should finish, education and referral — goes to a consultant, who opens it from <strong>📝 Review</strong> with the form already filled, checks and edits it, and presses <strong>✓ Finalize</strong>. One draft per visit. The signed note is in the consultant's name, crediting you; your draft stays as your logbook entry. This applies to every intern and PG scholar, also one whose account has the role Doctor. Where verification is off, consultants complete every consultation. A trainee's draft does not reach the lab until it is finalised.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">On the doctor page</div><div class="step-desc">You land on doctor.html with your posting department's queue (the <a href="user-guide/start-doctor.html">⭐ Doctor quick start</a> shows the page). Open a patient and record the case; you can order investigations. The rule "Complete needs a provisional diagnosis" greys the consultant's Complete button, not your 📝 Submit for Review.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Submit for Review</div><div class="step-desc">Where the hospital uses verification, your button reads <strong>📝 Submit for Review</strong>: your <strong>whole draft</strong> — every tab, the medicines, how the visit should finish, education and referral — goes to a consultant, who opens it from <strong>Review (trainees)</strong> in the menu (My work) with the form already filled, checks and edits it, and presses <strong>✓ Finalize</strong>. One draft per visit. The signed note is in the consultant's name, crediting you; your draft stays as your logbook entry. This applies to every intern and PG scholar, also one whose account has the role Doctor. Where verification is off, consultants complete every consultation. A trainee's draft does not reach the lab until it is finalised.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Screening — interns only</div><div class="step-desc">An intern on today's duty list screens like any screener, but must choose the <strong>supervising doctor</strong> before routing; the name is recorded. PG scholars do not screen.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Patient in the wrong OPD</div><div class="step-desc">You cannot press ↩ Return to Screening yourself: the server allows only a consultant. Ask the visit's doctor, a doctor on duty in that OPD, or the Medical Superintendent.</div></div></div>
       </div>
@@ -451,14 +532,15 @@ p:last-child{margin-bottom:0}
 
     <div class="subsection" id="role-doctor">
       <div class="subsection-title">Doctor</div>
-      <p>Your day step by step is at the top of the <a href="#doctor-day">Doctor section</a>. If you also screen, follow the <a href="#role-screener">Screener guide</a>.</p>
+      <p>Your day step by step is at the top of the <a href="#doctor-day">Doctor section</a>; one page to keep open: <a href="user-guide/start-doctor.html">⭐ Doctor quick start</a>. If you also screen, follow the <a href="#role-screener">Screener guide</a>.</p>
     </div>
 
     <div class="subsection" id="role-offices">
       <div class="subsection-title">Medical Superintendent, Deputy MS and RMO</div>
+      <p><strong>Home page:</strong> the Medical Superintendent lands on the <a href="#ms-desk">MS desk</a> (<a href="user-guide/start-ms.html">⭐ MS quick start</a>). The Deputy MS and the RMO land on the Doctor page. <em>The Help → User Guide link opens the guide of your role (Doctor or Dept Admin) — bookmark the MS quick start.</em></p>
       <table class="feature-table">
         <tr><th>Task</th><th>MS</th><th>Deputy MS</th><th>RMO</th><th>Medical Director</th></tr>
-        <tr><td>Set the doctors of any OPD (OPD Setup)</td><td>Yes</td><td>No</td><td>No</td><td>No</td></tr>
+        <tr><td>Set the doctors of any OPD (OPD Setup — on the MS desk: Today's OPD doctors)</td><td>Yes</td><td>No</td><td>No</td><td>No</td></tr>
         <tr><td>Keep the Screening duty list</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Sees it only</td></tr>
         <tr><td>See the Screening queue (read-only)</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
         <tr><td>Re-route a patient</td><td>Yes</td><td>Yes</td><td>Yes</td><td>No</td></tr>
@@ -467,10 +549,11 @@ p:last-child{margin-bottom:0}
         <tr><td>↩ Return to Screening</td><td>Yes</td><td colspan="2">Only as a doctor on duty in that OPD</td><td>No</td></tr>
         <tr><td>📋 Screener log, Release… a counter's patient</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
       </table>
+      <div class="note">⚖️ Approvals is on the admin Dashboard (<strong>Staff &amp; HR › ⚖️ Approvals</strong>), which opens only for an account that also holds the <strong>Dept Admin</strong> role. It is not on the MS desk yet.</div>
       <div class="steps">
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Before OPD opens: doctors (MS)</div><div class="step-desc">Click <strong>OPD Setup</strong> → an OPD → <strong>↻ Copy yesterday's doctors</strong>, or tick each doctor <strong>Active today</strong>. <strong>✓ All Active Today</strong> ticks everyone in that OPD. You see: "N of M doctors active today". Repeat for each OPD. Every change is recorded. The HOD can do the same for their own department on My Department.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Before OPD opens: screeners</div><div class="step-desc">Click <strong>Screening OPD</strong> → <strong>🗓 Screening duty</strong> → <strong>＋ Add</strong> each nurse, doctor or intern for today (up to 7 days ahead). <strong>Take off…</strong> needs a reason; the entry stays, struck through.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">During OPD</div><div class="step-desc">Your Screening page shows the queue read-only; clicking a patient only tells you why it will not open. You see <strong>"⚠ N patients waiting at Screening — no counter active."</strong> when nobody is working: get a screener to press 🟢 Start Triaging, or add one to the list.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Before OPD opens: doctors (MS)</div><div class="step-desc">Click <strong>OPD Setup</strong> (on the MS desk: <strong>Patient flow › Today's OPD doctors ↗</strong>) → an OPD → <strong>↻ Copy yesterday's doctors</strong>, or tick each doctor <strong>Active today</strong>. <strong>✓ All Active Today</strong> ticks everyone in that OPD. You see: "N of M doctors active today". Repeat for each OPD. Every change is recorded. The HOD can do the same for their own department on My Department.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Before OPD opens: screeners</div><div class="step-desc">Click <strong>Screening OPD</strong> (on the MS desk: <strong>Staff &amp; duty › Screening duty ↗</strong>) → <strong>🗓 Screening duty</strong> → <strong>＋ Add</strong> each nurse, doctor or intern for today (up to 7 days ahead). <strong>Take off…</strong> needs a reason; the entry stays, struck through.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">During OPD</div><div class="step-desc">The MS desk shows <strong>Screening counters active · N waiting now</strong> under Staffing today. Your Screening page shows the queue read-only; clicking a patient only tells you why it will not open. You see <strong>"⚠ N patients waiting at Screening — no counter active."</strong> when nobody is working: get a screener to press 🟢 Start Triaging, or add one to the list.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">A wrongly routed patient</div><div class="step-desc">Before the doctor opens the visit: <strong>🔁 Routed today, not yet seen</strong> → <strong>Re-route…</strong> → OPD, doctor, reason. After the doctor opens it, the doctor uses ↩ Return to Screening.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Review</div><div class="step-desc">Click <strong>📋 Screener log</strong>, pick the period. You see: per screener, the patients, Re-routed / Returned, and what was corrected; ⬇ Excel downloads it.</div></div></div>
       </div>
@@ -484,10 +567,11 @@ p:last-child{margin-bottom:0}
 
     <div class="subsection" id="role-admin">
       <div class="subsection-title">Super Admin</div>
+      <p>Your home is the <a href="#dashboard">Dashboard</a>; one page to keep open: <a href="user-guide/start-super-admin.html">⭐ Super Admin quick start</a>.</p>
       <div class="steps">
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Once, at set-up</div><div class="step-desc">Admin → 🔧 Feature Modules → <strong>🩺 OPD workflow</strong>: the Screening OPD and Intern / PG verification switches. OPD Setup → <strong>Mark as Emergency OPD</strong>. Fee Management → the fees and <strong>↩ Follow-up consultation window</strong> (not set = 30 days).</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Optional settings</div><div class="step-desc">Admin → 🔧 Feature Modules: <strong>⏱ Screening: waiting time before every counter sees a patient</strong> (not set = 10 minutes), <strong>🎯 OPD department targets</strong> and <strong>🔗 Share health records via ABDM</strong>. Each needs a reason and is recorded.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Every morning</div><div class="step-desc">If nobody else does it: the doctors Active today (OPD Setup) and the Screening duty list, as in the guide above.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Once, at set-up</div><div class="step-desc">Dashboard menu <strong>Settings › Feature modules</strong> → <strong>🩺 OPD workflow</strong>: the Screening OPD and Intern / PG verification switches. <strong>Hospital › OPD setup ↗</strong> → <strong>Mark as Emergency OPD</strong>. <strong>Hospital › Fee structure ↗</strong> → the fees and <strong>↩ Follow-up consultation window</strong> (not set = 30 days).</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Optional settings</div><div class="step-desc"><strong>Settings › Feature modules</strong>: <strong>⏱ Screening: waiting time before every counter sees a patient</strong> (not set = 10 minutes), <strong>🎯 OPD department targets</strong> and <strong>🔗 Share health records via ABDM</strong>. Each needs a reason and is recorded.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Every morning</div><div class="step-desc">Clear <strong>Needs my decision</strong> on the Dashboard. If nobody else does it: the doctors Active today (OPD Setup) and the Screening duty list, as in the guide above.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">If you screen</div><div class="step-desc">Being Super Admin does not put you at a counter: you see the queue read-only until you are on the duty list. Full reference: <a href="user-guide/tenant-admin.html">Tenant Administration guide</a>.</div></div></div>
       </div>
     </div>
@@ -498,12 +582,12 @@ p:last-child{margin-bottom:0}
        ══════════════════════════════════════════════ -->
   <div class="section" id="setup-org">
     <div class="section-title">1. Register Your Organisation</div>
-    <p>Done once by the owner/super_admin. Opens <strong>register.html</strong> — no login required.</p>
+    <p>Done once, by AyurXpert. A new organisation is created by the AyurXpert platform team (not by a public sign-up form), with its type, its staff limit and its UHID prefix.</p>
     <div class="steps">
-      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Go to register.html</div><div class="step-desc">Fill in organisation name, type (clinic / hospital / PK centre / dispensary / college), city, state, owner full name, email, and password.</div></div></div>
-      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Submit the form</div><div class="step-desc">AyurXpert creates your organisation record and assigns you the <strong>super_admin</strong> role automatically.</div></div></div>
-      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Note your Tenant Code</div><div class="step-desc">After registration, your unique Tenant Code appears (e.g. <code>SRST-4821</code>). Share this code with all staff so they can join your organisation.</div></div></div>
-      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Log in</div><div class="step-desc">Go to login.html, enter your email → your name and role appear → enter password. You land on admin.html.</div></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Your organisation is created</div><div class="step-desc">AyurXpert creates the organisation and sends a one-time invite to its first Super Admin (one email address, valid 14 days).</div></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The first Super Admin joins</div><div class="step-desc">Open the invite link, enter your name, phone and password (with the invited email). You are active at once as the <strong>super_admin</strong>.</div></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Note your hospital code</div><div class="step-desc">Your hospital code is shown on the Dashboard (<strong>Copy organisation code</strong> at the bottom of the menu). Your staff sign in at <strong>login.html?t=YOURCODE</strong>.</div></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Log in</div><div class="step-desc">Go to login.html, enter your email and then your password. You land on the <a href="#dashboard">Dashboard</a> (admin.html).</div></div></div>
     </div>
   </div>
 
@@ -517,7 +601,7 @@ p:last-child{margin-bottom:0}
       <div class="subsection-title">Invite Staff (by invitation only)</div>
       <p>New staff join only through an invite link from the hospital. The link carries the role, works for 14 days and can be used once.</p>
       <div class="steps">
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The admin sends the invite</div><div class="step-desc">Click <strong>+ Invite</strong> on a position in Human Resources, or <strong>📨 Bulk invite</strong> (Super Admin) for many people at once. Send the link with <strong>📧 Send by email</strong> or <strong>💬 WhatsApp</strong>.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The admin sends the invite</div><div class="step-desc">Click <strong>+ Invite</strong> on a position in <strong>Staff &amp; HR</strong> (Dashboard menu: People), or <strong>📨 Bulk invite</strong> (Super Admin) for many people at once. Send the link with <strong>📧 Send by email</strong> or <strong>💬 WhatsApp</strong>.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The staff member opens the link</div><div class="step-desc">On their own device, they enter their name, phone, email and password. The hospital and role are already set. If the invite has an email, they must sign up with exactly that email.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Submit</div><div class="step-desc">The account waits for approval. They cannot log in until approved.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Link expired or lost</div><div class="step-desc">The person sees "This invite link has expired. Please ask your admin for a new one." The admin presses <strong>🔄 Re-send (new link)</strong>; the old link stops working.</div></div></div>
@@ -527,9 +611,9 @@ p:last-child{margin-bottom:0}
 
     <div class="subsection">
       <div class="subsection-title">Approve Staff (admin.html)</div>
-      <p>Super admin or dept_admin approves pending staff from the Dashboard.</p>
+      <p>Super admin or dept_admin approves pending staff: Dashboard → <em>Needs my decision</em> → <strong>Staff sign-ups to approve</strong>, which opens <strong>Staff &amp; HR › Login Access</strong>.</p>
       <div class="steps">
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Open admin.html</div><div class="step-desc">The "Pending Approvals" section shows all staff awaiting approval with their name, role, and phone.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Open Login Access</div><div class="step-desc">The list shows everyone awaiting approval with their name, role and phone. A row that joined by a clean invite can be ticked and approved with others; every other row is approved one by one.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Click Approve or Reject</div><div class="step-desc">Approved staff status changes to <strong>active</strong> and they can log in immediately.</div></div></div>
       </div>
     </div>
@@ -593,7 +677,7 @@ p:last-child{margin-bottom:0}
 
     <div class="subsection" id="ask-to-add">
       <div class="subsection-title">Ask-to-add requests (the Fee committee)</div>
-      <p>When your hospital has switched on <strong>Ask to add a procedure</strong> (Super Admin → 🔧 Feature Modules; not set = OFF), a doctor, nurse or therapist can ask for a procedure that is not in the list: its name, the section, a reason (required) and a suggested price (optional). Nothing is recorded or billed then. The Fee committee is alerted; open the chip <strong>Ask-to-add requests</strong>, check the reason, set the price (the suggested price is filled in) and press <strong>Approve with this price</strong> — or reject with a reason. Approving adds a <strong>Pending</strong> fee: its price still goes through the fee approval above, and nobody decides their own request. Every copy of the alert then shows <strong>✓ Done — added to the fee list (price waits for approval) by …</strong>, and when the fee is activated a second line <strong>✓ Done — price approved by …</strong>. The staff member then records the procedure from the list.</p>
+      <p>When your hospital has switched on <strong>Ask to add a procedure</strong> (Dashboard menu: Settings › Feature modules; not set = OFF), a doctor, nurse or therapist can ask for a procedure that is not in the list: its name, the section, a reason (required) and a suggested price (optional). Nothing is recorded or billed then. The Fee committee is alerted; open the chip <strong>Ask-to-add requests</strong>, check the reason, set the price (the suggested price is filled in) and press <strong>Approve with this price</strong> — or reject with a reason. Approving adds a <strong>Pending</strong> fee: its price still goes through the fee approval above, and nobody decides their own request. Every copy of the alert then shows <strong>✓ Done — added to the fee list (price waits for approval) by …</strong>, and when the fee is activated a second line <strong>✓ Done — price approved by …</strong>. The staff member then records the procedure from the list.</p>
     </div>
   </div>
 
@@ -602,7 +686,7 @@ p:last-child{margin-bottom:0}
        ══════════════════════════════════════════════ -->
   <div class="section" id="setup-tax">
     <div class="section-title">4a. Tax &amp; Invoicing</div>
-    <p>Where: <strong>Admin → Settings → 🧾 Tax &amp; Invoicing</strong> (Super Admin, Dept Admin) &nbsp;|&nbsp; <strong>Finance → 🧾 Tax settings</strong> (Accountant, Finance Manager). Cashiers, pharmacists and other staff do not see it.</p>
+    <p>Where: <strong>Dashboard menu: Settings › Feature modules → 🧾 Tax &amp; Invoicing</strong> (Super Admin, Dept Admin) &nbsp;|&nbsp; <strong>Finance › Tax &amp; GST › Tax settings</strong> (Accountant, Finance Manager). Cashiers, pharmacists and other staff do not see it.</p>
     <p>Changes to the IP-medicines choice and the default tax profiles need a <strong>second person's approval</strong> (a Super Admin or Finance Manager — never the person who asked, except an organisation's only Super Admin when nobody else could decide it (a colleague on leave does not count)). Bills already issued never change.</p>
 
     <div class="steps">
@@ -614,7 +698,7 @@ p:last-child{margin-bottom:0}
       <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Finding a bill by its number (Session 345c2c)</div><div class="step-desc">🔎 <strong>Visits &amp; Bills</strong> (Reception, Finance, Dispensary) finds any bill or invoice of your organisation by its number — <code>B/…</code>, a Tax Invoice <code>TI/…</code>, a Bill of Supply <code>BS/…</code> (and any prefix your organisation's documents use), a receipt <code>RCPT/…</code> or a return slip <code>RTN/…</code> — across ALL dates. A UHID still finds the patient. Only your own organisation's documents are ever found.</div></div></div>
       <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">IPD medicines when a tax setting needs fixing (Session 345c2c)</div><div class="step-desc">A tax setting never stops treatment. If the IP-medicines choice is EXEMPT but its tax profile is not exempt on the day, the pharmacist still issues the medicines: the <strong>Review issue to the IPD stay</strong> panel shows the warning under "Before you hand it over", and the Issued panel repeats it. The IPD <strong>bill</strong> is refused until an administrator corrects the tax profile or the IP-medicines choice here. Only when there is no IP-medicines choice at all is the dispense itself refused.</div></div></div>
       <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Pharmacy GST go-live (Super Admin)</div><div class="step-desc">The date your pharmacy starts GST billing. The server refuses it, with the reason shown on the card, until the pharmacy is ready (every stocked medicine has an HSN record and an approved sale profile, the IP-medicines choice is recorded, the date is not before your GST go-live or in the past). Pharmacy GST stays off platform-wide until credit notes (Stage 6) are ready.</div></div></div>
-      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Deciding a request</div><div class="step-desc">Finance → 🧾 Tax settings (top table) or HR → ⚖️ Approvals (the "Tax settings waiting for approval" table): each request shows who asked, why, and old → new. Approve, or Reject with a reason (at least 5 characters). The badge on the Finance tab counts every tax decision waiting for you (these two kinds and medicine tax changes).</div></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Deciding a request</div><div class="step-desc">Finance › Tax &amp; GST › Tax settings (top table) or Staff &amp; HR › ⚖️ Approvals (the "Tax settings waiting for approval" table): each request shows who asked, why, and old → new. Approve, or Reject with a reason (at least 5 characters). The badge on the Finance tab counts every tax decision waiting for you (these two kinds and medicine tax changes).</div></div></div>
     </div>
   </div>
 
@@ -695,14 +779,15 @@ p:last-child{margin-bottom:0}
        ══════════════════════════════════════════════ -->
   <div class="section" id="reception">
     <div class="section-title">Reception</div>
-    <p>Page: <strong>reception.html</strong> &nbsp;|&nbsp; Access: receptionist, nurse, dept_admin, super_admin (a cashier sees only 💰 Lab &amp; Imaging Bills; doctors only at a clinic, PK centre or dispensary)</p>
+    <p>Page: <strong>reception.html</strong> &nbsp;|&nbsp; Access: receptionist, cashier, nurse, dept_admin, super_admin (a cashier sees only Lab &amp; Imaging Bills and 🩹 Procedures; a nurse only on night duty or with today's Reception cover duty — otherwise the page says "Reception access not active"; doctors only at a clinic, PK centre or dispensary) &nbsp;|&nbsp; <a href="user-guide/start-reception.html">⭐ Quick start</a></p>
     <p>This is where every patient's day begins. You find or register the patient, the server works out the fee, you collect the payment, and the patient joins the doctor's queue. The steps below follow the order of a working day: <strong>what to click</strong>, then <strong>what you should see</strong>.</p>
 
     <div class="subsection">
       <div class="subsection-title">1. Open the page — what is where</div>
       <div class="steps">
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The two panes</div><div class="step-desc">Click: nothing yet. You see: <strong>Registration</strong> (teal) on the left and <strong>Today's work</strong> (blue) on the right. In NCISM teaching hospitals and colleges the purple <strong>NCISM OPD strip</strong> sits above them. The slim line under the strip shows your registration duty, <strong>🤝 Close my shift</strong> and the <strong>Layout</strong> buttons.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Pull out / Push in</div><div class="step-desc">Click: <strong>Pull out ⤢</strong> on the Registration pane, then <strong>⇤ Push in</strong>; the same on Today's work (<strong>⤢ Pull out</strong> / <strong>Push in ⇥</strong>). You see: that pane fills the screen and the other becomes a thin coloured strip with its counts — click the strip to bring it back. The pane header with these buttons stays just below the top bar while you scroll. <strong>Side by side</strong> shows the two panes at equal width. Your layout is remembered for you on any computer.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The two sides and the menu</div><div class="step-desc">Click: nothing yet. You see: the <strong>Reception menu</strong> on the left (see <a href="#moving-around">Moving around</a>), the <strong>registration form</strong> in the middle and <strong>Today's work</strong> on the right. In NCISM teaching hospitals and colleges the <strong>NCISM OPD strip</strong> sits above them. At the <strong>top of the menu</strong> is your duty: <strong>Go On Registration Duty</strong> / <strong>End Registration Duty</strong>, and on a shared desk the <strong>Active Duty</strong> line with <strong>Switch Duty</strong>. At the <strong>bottom of the menu</strong>: <strong>🤝 Close my shift</strong> and <strong>⚙ Arrange this menu</strong>. The numbers on the menu items are what is waiting.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Layout</div><div class="step-desc">Click: one of the three <strong>Layout</strong> buttons — <strong>Side by side</strong>, <strong>Registration full</strong> or <strong>Today's work full</strong>. You see: the form, Today's work, or both. Your choice is remembered for you on any computer. (The old <em>Pull out / Push in</em> buttons and the thin coloured strips are gone; their counts are now on the menu items.)</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The menu never clears the form</div><div class="step-desc">Click: any menu item. You see: <strong>Queue</strong>, <strong>Appointments</strong>, <strong>Incomplete registrations</strong>, <strong>Waiting for reports</strong> and <strong>Lab &amp; Imaging Bills</strong> open on the right, beside the form. <strong>Visits &amp; Bills</strong>, <strong>🩹 Procedures</strong>, <strong>Admission Requests</strong> and <strong>PK Care Plans</strong> open full width with <strong>← Back to side by side</strong>. <strong>➕ New patient visit</strong> brings the form back and puts the cursor in Find patient. Whatever you had typed in the form is still there.</div></div></div>
       </div>
     </div>
 
@@ -720,7 +805,7 @@ p:last-child{margin-bottom:0}
     <div class="subsection">
       <div class="subsection-title">3. ABHA / ABDM tab (optional)</div>
       <div class="steps">
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Verify an ABHA</div><div class="step-desc">Click: the <strong>ABHA / ABDM</strong> tab → <strong>Verify</strong> → one of the four method tabs: <strong>ABHA No.</strong>, <strong>Aadhaar</strong>, <strong>Mobile</strong>, <strong>ABHA Address</strong> → enter it → OTP → verify. You see: the details from ABHA, each marked <strong>from ABHA</strong>; for a new patient the mobile and address are filled from the ABHA profile. If this person is <strong>already registered here</strong> (same ABHA, or the same mobile + name + year of birth) the record is listed — open it as a follow-up; nothing is merged automatically. If the ABHA is linked to another record, the message names that record's UHID.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Verify an ABHA</div><div class="step-desc">Click: <strong>🪪 ABHA / ABDM</strong> in the menu (Registration) — it says "soon" while ABDM is not switched on for your hospital — → <strong>Verify</strong> → one of the four method tabs: <strong>ABHA No.</strong>, <strong>Aadhaar</strong>, <strong>Mobile</strong>, <strong>ABHA Address</strong> → enter it → OTP → verify. You see: the details from ABHA, each marked <strong>from ABHA</strong>; for a new patient the mobile and address are filled from the ABHA profile. If this person is <strong>already registered here</strong> (same ABHA, or the same mobile + name + year of birth) the record is listed — open it as a follow-up; nothing is merged automatically. If the ABHA is linked to another record, the message names that record's UHID.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Scan QR / + Enroll / Fetch by mobile</div><div class="step-desc">Click: <strong>Scan QR</strong> (the patient scans the hospital's code with the ABHA app — their details arrive in ABHA Req. Queue), <strong>+ Enroll</strong> (a new ABHA with Aadhaar OTP) or <strong>Fetch by mobile</strong>. Then <strong>Continue to registration →</strong>. You see: the Walk-in registration tab with the details filled. Changing a "from ABHA" detail shows a warning — ABDM records carry the details you save.</div></div></div>
       </div>
     </div>
@@ -733,6 +818,8 @@ p:last-child{margin-bottom:0}
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">③ Visit</div><div class="step-desc"><strong>Same complaint (Follow-up):</strong> the visit goes straight to the previous OPD (Screening is skipped). The Doctor box shows the previous doctor when that doctor is <strong>on duty today</strong> (locked); otherwise it shows <strong>— choose —</strong> — choose a doctor, or leave it for the OPD's queue. It is never blank.<br><strong>New complaint:</strong> press <strong>🆕 Different issue this time</strong> (or choose another visit category). Where the hospital uses a Screening OPD, the visit goes to Screening and the Doctor box says <strong>— assigned at Screening —</strong> (you cannot choose one there). The one exception: tick <strong>On Request by Doctor</strong> when the patient asks for a particular doctor — the Doctor box then lists every doctor on duty today, choose the one asked for; the surcharge is added. Then the chief complaint.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">④ Payment — the server's fee</div><div class="step-desc">You see: the fee the <strong>server chose</strong>, with its reason. Registration only for a patient who has never visited. The <strong>follow-up rate</strong> when the last consultation in the <em>same OPD</em> was within the hospital's follow-up window (or a doctor referred the patient to this OPD) — the line says it in one sentence, e.g. "Follow-up rate — last consultation in this OPD 3 days ago (window: 30 days)." A hospital that has not set its window uses the <strong>default of 30 days</strong>. A visit at the Screening OPD, and "Different issue this time", pay the full fee. To charge another consultation fee press <strong>Change (needs reason)</strong>, choose the fee and give a reason (at least 5 characters) — it is recorded for Finance. Then who is paying and Cash / UPI / Card / Pay later. A <strong>teleconsultation</strong> is priced only with the Teleconsultation fee and paid online only — no Cash: UPI / Card / Pay later (a payment-link payment = UPI or Card with the gateway's reference). <strong>For the pilot teleconsultation is switched off</strong> for every hospital: the Teleconsultation option does not appear and nothing tele-related can be booked.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Register &amp; Create Visit</div><div class="step-desc">Click: <strong>Register &amp; Create Visit</strong> in the dark bar at the bottom. You see: "added to queue" with the token — only after the server has saved the visit and the bill — and the bill / receipt to print. When no doctor was chosen the card shows the doctor as <strong>OPD queue (no doctor assigned)</strong>: the first doctor of that OPD to open the visit takes it.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">If the visit is saved but the bill is not</div><div class="step-desc">You see: "Token #N for … was saved, but NO bill was made: …" with the reason, and the button becomes <strong>💰 Make the bill — Token #N</strong>. Click it after fixing the reason: it makes the bill of that visit only. <strong>Do not register this patient again</strong> — the visit and token already exist.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">⚠️ Known allergies</div><div class="step-desc">You see: the <strong>⚠️ Known allergies (NABH patient safety)</strong> panel of the patient on the form, with <strong>+ Add / View</strong>. It always belongs to the patient shown: it clears when you press ✕, search again, or after Register.</div></div></div>
       </div>
     </div>
 
@@ -755,7 +842,7 @@ p:last-child{margin-bottom:0}
       <div class="subsection-title">7. Appointments</div>
       <div class="steps">
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">📅 Book Appointment</div><div class="step-desc">Click: the <strong>📅 Book Appointment</strong> chip → the patient (a new patient needs name, mobile or "no mobile", age, gender) → date and time → save. The OPD and doctor follow the same rule as a visit: a new patient (or a new complaint) in a hospital with Screening = the Screening OPD and <strong>no doctor</strong>, unless "On Request by Doctor" names one (surcharge); a follow-up = the previous OPD and doctor; a hospital without Screening = choose the OPD, the doctor is optional. Missing details are refused on the page first.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">See the appointments</div><div class="step-desc">Click: Today's work → <strong>Patients</strong> → <strong>📅 Appointments</strong>. You see: today's list, and above it <strong>‹</strong> (previous day) · the date (click it for a calendar) · <strong>›</strong> (next day) · <strong>Today</strong> · <strong>Upcoming 7 days</strong> (the next 7 days, grouped by day). The count on the tab is today's still-expected appointments.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">See the appointments</div><div class="step-desc">Click: <strong>Patients › 📅 Appointments</strong> in the menu. You see: today's list, and above it <strong>‹</strong> (previous day) · the date (click it for a calendar) · <strong>›</strong> (next day) · <strong>Today</strong> · <strong>Upcoming 7 days</strong> (the next 7 days, grouped by day). The count on the menu item is today's still-expected appointments.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Check In (on the day)</div><div class="step-desc">Click: <strong>Check In</strong> (shown only on today's list). You see: the appointment marked Arrived and the patient filled into the registration form — the visit rule decides the OPD / doctor again. Then press <strong>Register &amp; Create Visit</strong> as for any visit: only the visit is counted for NCISM, never the appointment. An appointment nobody checks in simply stays "Scheduled" (there is no No-show button yet).</div></div></div>
       </div>
     </div>
@@ -763,8 +850,8 @@ p:last-child{margin-bottom:0}
     <div class="subsection">
       <div class="subsection-title">8. Lab-only walk-in</div>
       <div class="steps">
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Billing → 💰 Lab &amp; Imaging Bills — imaging</div><div class="step-desc">X-ray / USG studies the doctor ordered are listed under <strong>🩻 Imaging to bill</strong>, by patient. Tick the studies → choose Cash / UPI / Card (UPI / card need the reference) → <strong>Collect &amp; bill</strong>: the server prices them and gives a receipt. Radiology does an unpaid study only after <strong>🚨 Urgent — unpaid</strong> (a reason; the money is still owed). A study with no price set is not billed: the accountant / finance manager / MS / Super Admin chooses its fee in Finance → "No price set". Studies ordered before this change are not billed afterwards.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Billing → 💰 Lab &amp; Imaging Bills → 🧪 Lab only (walk-in)</div><div class="step-desc">Click: <strong>🧪 Lab only (walk-in)</strong> → type the name, UHID or mobile → <strong>Find</strong>. You see: the hospital's patients that match — pick one. If the patient is not there, press <strong>+ New walk-in</strong> and enter name, age, sex and mobile. Then tick the tests → <strong>🧪 Book lab tests</strong> → collect the payment in the list below; the lab takes the sample after payment.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Billing › 💰 Lab &amp; Imaging Bills — imaging</div><div class="step-desc">X-ray / USG studies the doctor ordered are listed under <strong>🩻 Imaging to bill</strong>, by patient. Tick the studies → choose Cash / UPI / Card (UPI / card need the reference) → <strong>Collect &amp; bill</strong>: the server prices them and gives a receipt. Radiology does an unpaid study only after <strong>🚨 Urgent — unpaid</strong> (a reason; the money is still owed). A study with no price set is not billed: the accountant / finance manager / MS / Super Admin chooses its fee in Finance. Studies ordered before this change are not billed afterwards.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Billing › 💰 Lab &amp; Imaging Bills → 🧪 Lab only (walk-in)</div><div class="step-desc">Click: <strong>🧪 Lab only (walk-in)</strong> → type the name, UHID or mobile → <strong>Find</strong>. You see: the hospital's patients that match — pick one. If the patient is not there, press <strong>+ New walk-in</strong> and enter name, age, sex and mobile. Then tick the tests → <strong>🧪 Book lab tests</strong> → collect the payment in the list below; the lab takes the sample after payment.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">🧾 Outside / non-hospital patient</div><div class="step-desc">Click: <strong>🧾 Outside / non-hospital patient</strong> (next to Lab only). You see: the details form straight away (name, age, sex, mobile) → the tests → book → the payment in the list → the order goes to the lab. You see the hospital's own test list. A test with <strong>no price set</strong> cannot be ticked ("No price set for: …") — it is never billed partly; ask the admin to set the fee.</div></div></div>
       </div>
     </div>
@@ -787,29 +874,33 @@ p:last-child{margin-bottom:0}
     </div>
 
     <div class="subsection">
-      <div class="subsection-title">11. Today's work</div>
-      <p>You see: the counters (<strong>Waiting in queue</strong>, lab bills to collect, admission requests), the "visits from yesterday still open" line with <strong>Close out</strong>, and the tabs:</p>
+      <div class="subsection-title">11. Today's work — the Reception menu</div>
+      <p>You see: the counters at the top of Today's work, and — when visits from a previous day are still open — the line <strong>"⚠ N visits from previous days still active in queue — please close out."</strong> with <strong>Close Day ▸</strong> (see 12). The lists are chosen in the <strong>Reception menu</strong> on the left:</p>
       <table class="feature-table">
-        <tr><th>Tab</th><th>Inside</th></tr>
-        <tr><td>Patients</td><td>🕐 Queue · 📅 Appointments · ⚠ Incomplete registrations (with a count)</td></tr>
-        <tr><td>Billing</td><td>🔎 Visits &amp; Bills · 💰 Lab &amp; Imaging Bills · 🛏️ Admission billing · 🧾 Discharge billing. Admission and Discharge billing open the IPD page for now: on the patient's row, 💳 (Account — deposits, payments, receipts), 💰 (Generate IPD Bill) and, in the Account, 🧾 Final Bill.</td></tr>
+        <tr><th>Menu group</th><th>Items</th></tr>
+        <tr><td>Registration</td><td>➕ New patient visit · 🪪 ABHA / ABDM ("soon" while ABDM is off)</td></tr>
+        <tr><td>Patients</td><td>🕐 Queue · 📅 Appointments · ⚠ Incomplete registrations</td></tr>
+        <tr><td>Billing</td><td>🔎 Visits &amp; Bills · 💰 Lab &amp; Imaging Bills · 🩹 Procedures · 🛏️ Admission billing ↗ · 🧾 Discharge billing ↗. Admission and Discharge billing open the IPD page <strong>in a new tab</strong>: on the patient's row, 💳 (Account — deposits, payments, receipts), 💰 (Generate IPD Bill) and, in the Account, 🧾 Final Bill.</td></tr>
         <tr><td>Admissions</td><td>🛏️ Admission Requests (🛏️ Collect deposit &amp; admit →)</td></tr>
         <tr><td>Lab Reports</td><td>🔬 Waiting for reports</td></tr>
-        <tr><td>More ▾</td><td>ABHA Req. Queue (the Scan &amp; Share requests), PK Care Plans, 🤝 Close my shift</td></tr>
+        <tr><td>More</td><td>📋 ABHA Req. Queue (the Scan &amp; Share requests) · 🌸 PK Care Plans — and any group you moved off the menu</td></tr>
+        <tr><td>At the bottom</td><td>🤝 Close my shift · ⚙ Arrange this menu</td></tr>
       </table>
-      <p><strong>"⚠ N patients waiting at Screening — no counter active. Tell the Medical Superintendent."</strong> appears in red under the tabs of Today's work when patients wait and no screener is working.</p>
-      <p> More shows a count when a Scan &amp; Share arrival is waiting. ABHA Req. Queue also shows scans given to a colleague who is no longer on registration duty.</p>
+      <p>A <strong>cashier</strong> sees only <strong>Lab &amp; Imaging Bills</strong> and <strong>🩹 Procedures</strong>.</p>
+      <p><strong>"⚠ N patients waiting at Screening — no counter active. Tell the Medical Superintendent."</strong> appears in red just above the queue when patients wait and no screener is working.</p>
+      <p>The number on <strong>📋 ABHA Req. Queue</strong> shows when a Scan &amp; Share arrival is waiting. ABHA Req. Queue also shows scans given to a colleague who is no longer on registration duty.</p>
       <p><strong>✎ on a queue card</strong> changes the doctor, visit type and complaint <strong>before the consultation starts</strong>; only doctors on duty today in that visit's OPD are listed (a Screening OPD visit gets its doctor at the Screening desk). <strong>Changing the doctor needs a reason</strong> (recorded). A patient <strong>routed by Screening</strong> keeps the doctor and Visit Type Screening gave while Screening is on: both boxes are greyed and you see "This visit was routed by Screening — ask the Screening counter to Re-route it. Only the complaint can be changed here." After the consultation starts only the complaint can change.</p>
       <p><strong>🔬 Lab Reports &amp; Registrations:</strong> <em>Waiting for reports</em> — when the patient returns with the reports press <strong>Back with reports</strong>: the doctor is told; <strong>no new visit, token or fee</strong> (the same consultation, up to 7 days). <strong>⚠ Incomplete registrations</strong> (under Patients) — casualty patients: press <strong>Complete registration (mobile, address, date of birth, blood group)</strong> and fill the BLANK details; a detail already recorded, and an unidentified patient's real name and age, are changed only by MRD or the Super Admin through Correct patient details.</p>
-      <p><strong>⚙ Arrange the tabs</strong>: move tabs and choose which sit on the bar — "Save for me" keeps it for you; "Reset to hospital default" goes back. The Super Admin can save the hospital default (with a reason). Arranging never changes who may use a tab.</p>
+      <p><strong>⚙ Arrange this menu</strong> (bottom of the menu; the window is titled "Arrange the tabs"): move the groups and choose which are shown — the others go under <strong>More</strong>. "Save for me" keeps it for you; "Reset to hospital default" goes back. The Super Admin can save the hospital default (with a reason). Arranging never changes who may use an item.</p>
       <p>Browser autofill is switched off on the registration, correction and payer / insurance forms, so the browser never fills in another patient's details.</p>
     </div>
 
     <div class="subsection">
       <div class="subsection-title">12. End of your shift</div>
       <div class="steps">
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">🤝 Close my shift</div><div class="step-desc">Click: <strong>🤝 Close my shift</strong> on the slim line (or More ▾ → Close my shift). You see: the shift handover, as before; your registration duty ends. <strong>← Back to reception</strong> at the top takes you back.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Logout</div><div class="step-desc">Click: the gold <strong>Logout</strong> beside the bell (also inside the bell panel). If you collected money that is not yet handed over you see: <em>"You haven't closed your shift — ₹X cash to hand over (₹Y received − ₹Z refunded) — not yet handed over."</em> (the same cash figure as the shift handover; the refund part shows only when you paid out a refund), and when you also took UPI / card payments a second line such as <em>"UPI ₹X · Card ₹Y received — close the shift to reconcile them."</em> (only the modes you used) with <strong>Close shift now</strong> and <strong>Log out anyway</strong> (it never stops you). Otherwise you are signed out at once; your registration duty is ended first. Duty also ends by itself every night.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Close Day — visits left open from a previous day</div><div class="step-desc">Click: <strong>Close Day ▸</strong> on the red line. You see: <strong>⏹ Close Outstanding Visits</strong> — the list of those visits, each with a tick box. Choose the <strong>Reason (applies to all)</strong>: No-show — patient did not arrive · Patient left without consultation · OPD closed — time constraint · Patient referred elsewhere · Doctor unavailable · Other (specify below — "Other" needs the text). Tick the visits → <strong>Mark Selected as Incomplete</strong>. You see the result: "N visits closed as incomplete.", or how many of those ticked were closed, or "No visit was closed …" when another desk had already closed or deleted them. A cashier-only account does not see this line.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">🤝 Close my shift</div><div class="step-desc">Click: <strong>🤝 Close my shift</strong> at the bottom of the menu. You see: the shift handover, as before; your registration duty ends. <strong>← Back to reception</strong> at the top takes you back.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Log out</div><div class="step-desc">Click: <strong>Log out</strong> at the right of the top bar, beside your name (on a narrow screen it is in your account panel). If you collected money that is not yet handed over you see: <em>"You haven't closed your shift — ₹X cash to hand over (₹Y received − ₹Z refunded) — not yet handed over."</em> (the same cash figure as the shift handover; the refund part shows only when you paid out a refund), and when you also took UPI / card payments a second line such as <em>"UPI ₹X · Card ₹Y received — close the shift to reconcile them."</em> (only the modes you used) with <strong>Close shift now</strong> and <strong>Log out anyway</strong> (it never stops you). Otherwise you are signed out at once; your registration duty is ended first. Duty also ends by itself every night.</div></div></div>
       </div>
     </div>
   </div>
@@ -843,12 +934,12 @@ p:last-child{margin-bottom:0}
       </div>
     </div>
     <div class="subsection">
-      <div class="subsection-title">3. Figures, the purple strip and the Screener log</div>
+      <div class="subsection-title">3. Figures, the NCISM card and the Screener log</div>
       <div class="steps">
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Today</div><div class="step-desc">The line above the form: Waiting · With a counter · Screened today · <strong>Screened by me today</strong> · Emergency today.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The purple NCISM strip (teaching hospitals / colleges)</div><div class="step-desc"><strong>Seen today (NCISM) N / target</strong> (the same count as reception) and one bar per clinical department: seen today and the department's <strong>hospital target</strong> (its share of the daily target, set by the Super Admin — <em>not an NCISM rule</em>: NCISM sets only the hospital total). "Screened, not yet seen by a department doctor" is for information. The bars never suggest where to send a patient. <strong>📅 Date range</strong>: department totals for any period up to 400 days, the daily figures, <strong>🖨 PDF</strong> and <strong>⬇ Excel</strong>.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The NCISM OPD card (teaching hospitals / colleges)</div><div class="step-desc">At the top of the page, above the queue: the <strong>hospital OPD band</strong> — Seen today (NCISM) against the target (the same count as reception), the % of target, how many more reach the <strong>75 % line</strong> (the hospital's own alert line, not an NCISM rule) and this month's average. Below it: "Screened, not yet seen by a department doctor" (for information), <strong>📅 Date range</strong>, and <strong>▾ Departments</strong> — closed by default, your choice is remembered. Opened, it shows each clinical department's patients seen today against its <strong>hospital target</strong> (its share of the daily target, set by the Super Admin — <em>not an NCISM rule</em>: NCISM sets only the hospital total), with the %. <strong>Colours</strong> (green 75 % or more, amber 50–74 %, red below 50 %) show only for the Medical Superintendent, Deputy MS and Super Admin; a screener sees the same figures without colours — the card informs, it never suggests where to send a patient. <strong>📅 Date range</strong>: department totals for any period up to 400 days, the daily figures, <strong>🖨 PDF</strong> and <strong>⬇ Excel</strong>. A figure that could not be read says so — it never shows 0.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">🗓 Screening duty</div><div class="step-desc">The Super Admin, Medical Superintendent, Deputy MS and RMO keep the list for today and up to 7 days ahead: <strong>＋ Add</strong> a nurse, doctor or intern; <strong>Take off…</strong> needs a reason — the entry stays, struck through (nothing is deleted), and any patient that person had open is free again at once. The Medical Director sees the list but does not change it.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Department colours and charts</div><div class="step-desc">Each department has its own colour, always with its name (the strip, the date range, the Screener log). Click a department's bar for its <strong>day-by-day chart</strong>: patients seen each day against its daily target and the 75 % hospital alert line, any period, 🖨 PDF (a clean A4 report) and ⬇ Excel.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Department colours and charts</div><div class="step-desc">Each department has its own colour, always with its name (the department list, the date range, the Screener log). Click a department in <strong>▾ Departments</strong> for its <strong>day-by-day chart</strong>: patients seen each day against its daily target and the 75 % hospital alert line, any period, 🖨 PDF (a clean A4 report) and ⬇ Excel.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">📋 Screener log</div><div class="step-desc">Shown to the Super Admin, Medical Superintendent, Deputy MS, RMO and Medical Director: who screened how many, at which counter, the average minutes from opening to routing, the triage mix, <strong>Self-routed / Own OPD / On request</strong>, <strong>Re-routed / Returned</strong>, the OPDs chosen (each patient's FINAL routing — after a Re-route the new OPD, after a Return "Returned to Screening"), what was corrected (first OPD → final) and the supervising doctors; any period, ⬇ Excel. The Super Admin / MS / DMS / RMO / MD can also <strong>Release…</strong> another counter's patient, with a reason (recorded).</div></div></div>
       </div>
     </div>
@@ -857,14 +948,14 @@ p:last-child{margin-bottom:0}
       <p>A wrong routing is corrected <strong>only from Screening</strong>. Reception cannot change the doctor or Visit Type of a routed visit while Screening is on.</p>
       <div class="steps">
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Before the doctor opens the visit: Re-route</div><div class="step-desc">Who: the screener who routed it (while on today's list), or the Medical Superintendent, Deputy MS, RMO or Super Admin. Click <strong>🔁 Routed today, not yet seen</strong> above the queue → <strong>Re-route…</strong> beside the patient → choose <strong>Send to OPD</strong> and the <strong>Doctor</strong> → give the reason (5 to 300 characters) → <strong>Re-route</strong>. You see: "Re-routed to … — token #N". The same visit moves to the new OPD; the patient gets a new token there.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">After the doctor opens it: Return</div><div class="step-desc">Who: the visit's doctor, a doctor on duty in that OPD, or the Medical Superintendent. The doctor clicks <strong>↩ Return to Screening</strong> in the 🩺 Screening findings box, gives the reason and clicks <strong>↩ Return to Screening</strong> again in the panel. You see at Screening: the patient at the top of every counter's queue, marked <strong>↩ Returned by …</strong>, with the reason. Open the patient and route again.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">After the doctor opens it: Return</div><div class="step-desc">Who: the visit's doctor, a doctor on duty in that OPD, or the Medical Superintendent. The doctor opens the <strong>🩺 Screening</strong> chip in the patient's header row, clicks <strong>↩ Return to Screening</strong> in the findings that open, gives the reason and clicks <strong>↩ Return to Screening</strong> again in the panel. You see at Screening: the patient at the top of every counter's queue, marked <strong>↩ Returned by …</strong>, with the reason. Open the patient and route again.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">When Return is refused</div><div class="step-desc">Once a prescription, an order, an admission advice, a Panchakarma plan or a bill exists on the visit, you see: "Something was already ordered on this visit … — use Referral at the end of the consultation instead." Only today's patients can be returned.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Trying to Re-route too late</div><div class="step-desc">You see: "The doctor has already opened this visit — the doctor can return it to Screening (↩ Return to Screening)."</div></div></div>
       </div>
       <p>The Screener log counts <strong>Re-routed / Returned</strong> per screener. Nothing is deleted: each correction is kept with who, when and why.</p>
     </div>
     <div class="note"><strong>No counter active:</strong> when patients wait and nobody is working, the read-only view shows "⚠ N patients waiting at Screening — no counter active." and reception shows the same with "Tell the Medical Superintendent."</div>
-    <div class="note">The specialty doctor sees a read-only <strong>🩺 Screening findings</strong> box at the top of the consultation (triage, vitals, Naadi, observations, suggested investigations, instructions, "Screened by … · Counter 2 · 10:42") and the empty Vitals boxes filled from it — the doctor may change them. The doctor's queue puts EMERGENCY, then URGENT, then Semi-urgent first and shows <strong>PAID / PENDING</strong> from the registration bill.</div>
+    <div class="note">The specialty doctor sees a <strong>🩺 Screening</strong> chip in the patient's header row; clicking it opens the read-only findings (triage, vitals, Naadi, observations, suggested investigations, instructions, "Screened by … · Counter 2 · 10:42") and the empty Vitals boxes filled from it — the doctor may change them. The doctor's queue puts EMERGENCY, then URGENT, then Semi-urgent first and shows <strong>PAID / PENDING</strong> from the registration bill.</div>
   </div>
 
   <!-- ══════════════════════════════════════════════
@@ -872,39 +963,54 @@ p:last-child{margin-bottom:0}
        ══════════════════════════════════════════════ -->
   <div class="section" id="doctor">
     <div class="section-title">Doctor / Clinical Queue</div>
-    <p>Page: <strong>doctor.html</strong> &nbsp;|&nbsp; Access: doctor, nurse, dept_admin, super_admin</p>
-    <p>The doctor sees a live list of waiting patients on the left. Clicking a patient opens a full <strong>9-tab clinical documentation</strong> panel on the right.</p>
+    <p>Page: <strong>doctor.html</strong> &nbsp;|&nbsp; Access: doctor, trainee doctor (PG scholar / intern), dept_admin, super_admin &nbsp;|&nbsp; <a href="user-guide/start-doctor.html">⭐ Quick start</a></p>
+    <p>The doctor sees the queue of waiting patients beside the open patient. Clicking a patient opens the consultation: one header row, the tabs in visit order, and the action bar at the bottom.</p>
+
+    <div class="subsection" id="doctor-page">
+      <div class="subsection-title">The page — what is where</div>
+      <table class="feature-table">
+        <tr><th>Part</th><th>What you see</th></tr>
+        <tr><td>NCISM strip (top)</td><td>One slim line for <strong>your department today</strong>: OPD seen / target and %, IPD beds occupied. Click <strong>▾ Details</strong> to open the full OPD and IPD cards; your choice is remembered. A doctor with no department sees no strip.</td></tr>
+        <tr><td>Doctor menu (left)</td><td><strong>My work:</strong> OPD queue · Tele (only while teleconsultation is on) · IPD ward round (your department) · My admitted patients (yours) · Review (trainees) (consultants, when verification is on) · Panchakarma · My stats. <strong>Records:</strong> Search patients · My patients · Referrals in · ABDM ("soon" while ABDM is off). It starts pulled in as a strip of icons; <strong>›</strong> pulls it out. <em>The menu changes the queue list only. The open patient stays open — typed work is never lost.</em></td></tr>
+        <tr><td>Queue column</td><td>The patients of the list chosen in the menu. Above them, cards appear only when something needs you: <strong>🚑 Emergency admissions to confirm (within 24 h)</strong>, <strong>💰 Admissions: awaiting the deposit / the counter</strong>, <strong>🔬 Waiting for today's report</strong>, <strong>🔬 Awaiting reports</strong>. The column can be pulled in too.</td></tr>
+        <tr><td>Patient header (one row)</td><td>Token · name · age / sex · NEW or FOLLOW-UP · UHID · the chief complaint (hold the mouse over it to read it all) · chips. The red <strong>⚠ allergy</strong> chip (allergen and severity) opens the patient's allergies to view or change; the <strong>🩺 Screening</strong>, referral and <strong>🚨 High-risk pregnancy</strong> chips open their full details under the row, one at a time. The ABHA number and address, phone, Prakriti and last visit are under <strong>▾ More</strong>.</td></tr>
+        <tr><td>Tabs (one row)</td><td>In visit order (see the table below). When they do not fit, <strong>‹ ›</strong> arrows scroll the tab row. A tab shows <strong>✓</strong> once its key item is <em>saved</em>.</td></tr>
+        <tr><td>Action bar (bottom)</td><td><strong>✓ Complete &amp; Send to Pharmacy</strong> · <strong>Next patient ›</strong> · <strong>📄 Med Cert</strong> · <strong>📷 Media</strong> · <strong>🖨 Print Rx</strong> · <strong>✕ Close</strong>, and where they apply <strong>🎥 Join Call</strong>, <strong>⚠ Escalate to Emergency</strong>, <strong>🌿 Swasthya Card</strong>. The <strong>ⓘ</strong> beside Complete tells you what is still needed.</td></tr>
+      </table>
+    </div>
 
     <div class="subsection" id="doctor-day">
       <div class="subsection-title">Your day, step by step</div>
       <div class="steps">
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Be on duty</div><div class="step-desc">You appear for Reception and Screening only when ticked <strong>Active today</strong> in your OPD for today's date. If you are missing, ask your HOD or the Medical Superintendent.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Read the queue</div><div class="step-desc">You see: EMERGENCY, then URGENT, then Semi-urgent first, with <strong>PAID / PENDING</strong>. An <strong>OPD queue</strong> badge means no doctor was chosen: the first doctor to open the visit takes it, and it leaves the other doctors' lists.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Open the patient</div><div class="step-desc">Click the patient. You see: the name line with the <strong>ABHA</strong> when the patient has one, and for a Screening patient the read-only <strong>🩺 Screening findings</strong> box (triage, vitals, Naadi, observations, suggested investigations, who screened). The empty Vitals boxes are filled from it; you may change them.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Wrong OPD?</div><div class="step-desc">Click <strong>↩ Return to Screening</strong> in the findings box → give the reason (5 to 300 characters) → <strong>↩ Return to Screening</strong>. You see: "Sent back to Screening — the patient is at the top of the Screening queue." and the patient leaves your queue. After a prescription, an order, an admission advice, a Panchakarma plan or a bill, use Referral instead.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Open the patient</div><div class="step-desc">Click the patient (or <strong>Next patient ›</strong>). You see: the one-row header with its chips — for a Screening patient the <strong>🩺 Screening</strong> chip opens the read-only findings (triage, vitals, Naadi, observations, suggested investigations, who screened); the ABHA is under <strong>▾ More</strong>. The empty Vitals boxes are filled from the Screening findings; you may change them.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Wrong OPD?</div><div class="step-desc">Open the <strong>🩺 Screening</strong> chip → click <strong>↩ Return to Screening</strong> → give the reason (5 to 300 characters) → <strong>↩ Return to Screening</strong>. You see: "Sent back to Screening — the patient is at the top of the Screening queue." and the patient leaves your queue. After a prescription, an order, an admission advice, a Panchakarma plan or a bill, use Referral instead.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Consult</div><div class="step-desc">Work through the tabs below. In the medicine box, suggestions appear after 2 letters and list only the medicines <strong>in this hospital's stock</strong>; a medicine not in stock shows no suggestion.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Finish</div><div class="step-desc">Choose how the visit finishes (Disposition tab, below). Where the patient has an ABHA the record is linked to it automatically. If ABDM refuses, you see in red <strong>"⚠ ABDM linking failed (code) — N record(s) not linked."</strong> with <strong>↻ Retry</strong> under the patient's name; click it to send the link again.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Finish</div><div class="step-desc">Choose how the visit finishes (Disposition tab, below). Where the patient has an ABHA the record is linked to it automatically. If ABDM refuses, you see in red <strong>"⚠ ABDM linking failed (code) — N record(s) not linked."</strong> with <strong>↻ Retry</strong> in the patient's header row; click it to send the link again. Then <strong>Next patient ›</strong> opens the next waiting token (it asks first if something is not saved; "No one else is waiting." when the queue is empty).</div></div></div>
       </div>
     </div>
 
     <div class="subsection">
-      <div class="subsection-title">The 9 Clinical Tabs</div>
+      <div class="subsection-title">The tabs, in visit order</div>
       <table class="feature-table">
         <tr><th>Tab</th><th>What to fill</th></tr>
-        <tr><td>1. History</td><td>Chief complaint (from reception), history of present illness, past medical history, personal history (diet, lifestyle, habits), family history.</td></tr>
-        <tr><td>2. Vitals</td><td>BP, pulse, temperature, weight, height, BMI (auto-calculated), SpO₂, respiratory rate.</td></tr>
-        <tr><td>3. Ashtasthana Pariksha</td><td>8-fold Ayurvedic examination: Nadi (pulse), Mutra (urine), Mala (stool), Jihwa (tongue), Shabda (voice), Sparsha (skin), Drik (eyes), Akriti (appearance).</td></tr>
-        <tr><td>4. Dashavidha Pariksha</td><td>10-point patient constitution examination: Prakriti, Vikruti, Sara, Samhanana, Pramana, Satmya, Sattva, Ahara Shakti, Vyayama Shakti, Vaya.</td></tr>
-        <tr><td>5. Systemic Exam</td><td>Cardiovascular, respiratory, GI, CNS, musculoskeletal, and local examination findings.</td></tr>
-        <tr><td>6. Diagnosis</td><td>NAMASTE dual-coding: search and select both a <strong>NAMC code</strong> (Ayurvedic) and an <strong>ICD-10 code</strong> (international). Both are saved and appear on the prescription.</td></tr>
-        <tr><td>7. Prescription</td><td>Add medicines by name (free text or from inventory). Set dosage, frequency, duration. Classical Rx suggestions (green = from your stock, gold = AFI formulations) appear based on the diagnosis NAMC code.</td></tr>
-        <tr><td>8. Advice</td><td>Pathya-Apathya (dietary dos and don'ts), yoga, lifestyle advice, follow-up date.</td></tr>
-        <tr><td>9. Disposition</td><td>Mark visit as complete, refer to another department, or initiate IPD admission.</td></tr>
+        <tr><td>📝 History ✓</td><td>Chief complaint (from reception), history of present illness, past medical history, personal history (diet, lifestyle, habits), family history. ✓ when the chief complaint is saved.</td></tr>
+        <tr><td>🩺 Examination ✓</td><td>Vitals (BP, pulse, temperature, weight, height, BMI calculated, SpO₂, respiratory rate), systemic examination, <strong>Ashtasthana Pariksha</strong> (the 8-fold examination), Vikruti and <strong>Dashavidha Pariksha</strong> (the 10-point examination). ✓ when a vital or a finding is saved.</td></tr>
+        <tr><td>📋 Proforma</td><td>Only where the visit's OPD has a specialty case proforma.</td></tr>
+        <tr><td>🔬 Investigations</td><td>Lab tests and imaging you order.</td></tr>
+        <tr><td>📋 Assessment &amp; Diagnosis ✓</td><td>The provisional / final diagnosis with NAMASTE dual coding (below); <strong>Clinical reasoning</strong> (Ayurveda Assessments — Roga Bala, Rogi Bala, Dosha — and your Clinical Reasoning); and <strong>🧠 Mental Health — Manovaha</strong>: <strong>🚩 Flag Mental Health Concern</strong> and <strong>📋 MHA 2017 Consent</strong>. ✓ when a diagnosis is saved.</td></tr>
+        <tr><td>🩹 Procedures</td><td>Only when the visit's OPD offers department procedures (set up in Fee Structure; usually Shalya, Prasuti &amp; Stri Roga and Shalakya). Quick "today, no booking" procedures are ordered here.</td></tr>
+        <tr><td>🌸 Panchakarma</td><td>The Panchakarma plan, where it applies.</td></tr>
+        <tr><td>💊 Prescription ✓</td><td>Medicines from this hospital's stock; dosage, frequency, duration; classical suggestions (below). ✓ when one medicine — or "without prescription" — is saved.</td></tr>
+        <tr><td>🌿 Advice</td><td>Pathya-Apathya, yoga, lifestyle advice, follow-up date.</td></tr>
+        <tr><td>📤 Disposition ✓</td><td>How the visit finishes (below), referral, admission advice. ✓ when an outcome is chosen.</td></tr>
+        <tr><td>🏥 Admission · ⚗ Visha Register · 📂 ABDM Records</td><td>Shown when they apply to the visit.</td></tr>
       </table>
     </div>
 
     <div class="subsection">
-      <div class="subsection-title">NAMASTE Dual Coding (Diagnosis Tab)</div>
+      <div class="subsection-title">NAMASTE Dual Coding (Assessment &amp; Diagnosis tab)</div>
       <p>Type the disease in English or Sanskrit (e.g. "Jvara" or "fever") in the NAMC search box. A dropdown shows matching Ayurvedic terms. Select one. The ICD-10 equivalent auto-suggests — confirm or search for a different one. Both codes are saved together on the consultation record.</p>
     </div>
 
@@ -920,13 +1026,13 @@ p:last-child{margin-bottom:0}
 
     <div class="subsection">
       <div class="subsection-title">Sending to Dispensary</div>
-      <p>When the prescription is complete, click <strong>✓ Complete &amp; Send to Pharmacy</strong> on the Disposition tab. This creates a prescription record that immediately appears in the Dispensary POS queue. The visit status changes to "completed".</p>
+      <p>When the prescription is complete, click <strong>✓ Complete &amp; Send to Pharmacy</strong> in the action bar at the bottom (it is there on every tab). This creates a prescription record that immediately appears in the Dispensary POS queue. The visit status changes to "completed".</p>
     </div>
 
     <div class="subsection">
       <div class="subsection-title">How an OPD visit finishes (Disposition tab)</div>
-      <p>Under <strong>OPD — finish here</strong>, choose <strong>How does this OPD visit finish?</strong>. Everything is saved in <strong>one step</strong> when you press the button: the note, the prescription, patient education, a referral and the outcome — if anything is refused, <strong>nothing</strong> is saved and the message says what to correct. If the button is grey, the line next to it says why ("Add a medicine, or finish without a prescription →"); the same link is at the top of the Prescription tab.</p>
-      <p><strong>Every outcome needs a diagnosis:</strong> at least one NAMC or ICD-10 code, or a diagnosis written in words (provisional or final) on the <strong>Assessment &amp; Diagnosis</strong> tab. Without one the visit is not saved and you are taken to that tab. The <strong>pain score</strong> is saved only when you set it: it reads "Not recorded" until you move the slider, and <strong>Clear</strong> sets it back.</p>
+      <p>Under <strong>OPD — finish here</strong>, choose <strong>How does this OPD visit finish?</strong>. Everything is saved in <strong>one step</strong> when you press the button: the note, the prescription, patient education, a referral and the outcome — if anything is refused, <strong>nothing</strong> is saved and the message says what to correct. If the button is grey, press it (or the <strong>ⓘ</strong> beside it) to see why — e.g. <strong>"Complete needs a provisional diagnosis: add it in Assessment &amp; Diagnosis →"</strong> or <strong>"Add a medicine, or finish without a prescription →"</strong>; each line links to the place to fix it. Escape closes the explanation.</p>
+      <p><strong>Every outcome needs a diagnosis:</strong> a diagnosis on the <strong>Assessment &amp; Diagnosis</strong> tab — a NAMC code, or a diagnosis written in words (provisional or final). Until then <strong>✓ Complete</strong> stays grey. (A PG scholar's or intern's <strong>📝 Submit for Review</strong> is not greyed by this; the consultant completes.) The <strong>pain score</strong> is saved only when you set it: it reads "Not recorded" until you move the slider, and <strong>Clear</strong> sets it back.</p>
       <table class="feature-table">
         <tr><th>Choice</th><th>Button</th><th>What happens</th></tr>
         <tr><td>With a prescription</td><td>✓ Complete &amp; Send to Pharmacy</td><td>As before — needs at least one medicine row; the medicines go to the pharmacy.</td></tr>
@@ -935,9 +1041,23 @@ p:last-child{margin-bottom:0}
         <tr><td>🔬 Waiting for today's report</td><td>🔬 Save — waiting for today's report</td><td>For a test or study ordered <strong>today</strong> while the patient waits. Record the provisional diagnosis. The visit shows in <strong>🔬 Waiting for today's report</strong> above your queue; you get a 🔔 alert when the report is released. When the patient is back, press <strong>Open now</strong> — the <strong>same visit</strong>, no new visit, token or fee (reception cannot make a second visit for that OPD today). Record the final diagnosis and complete. If it is not finished today, it moves to your 🔬 Awaiting reports list the next morning.</td></tr>
       </table>
       <p><strong>Lab results "Provisional — awaiting pathologist sign-off":</strong> a lab result released by the lab but not yet signed by the pathologist / lab in-charge is shown and alerted as provisional. When it is signed you get a 🔔 "Signed report" alert; the signed report replaces the provisional one.</p>
-      <p><strong>✕ (close without saving)</strong> asks first only when you typed or changed something since you opened the patient; what you typed is kept as a draft. Opening <strong>another patient</strong> (a queue card, a search result, the Waiting / Awaiting lists, an ABDM request) or the mobile <strong>← Back to Queue</strong> asks the same question: <strong>Keep working</strong> stays, <strong>Close</strong> keeps your typing as this visit's draft and moves on. Every patient opens on an empty form — nothing typed for the previous patient is carried over. A ward round with a typed round note asks before it is closed; that note is <strong>not</strong> kept as a draft, so press ✓ Save round note first.</p>
+      <p><strong>✕ (close without saving)</strong> asks first only when you typed or changed something since you opened the patient; what you typed is kept as a draft. Opening <strong>another patient</strong> (a queue card, <strong>Next patient ›</strong>, a search result, the Waiting / Awaiting lists, an ABDM request) or the mobile <strong>← Back to Queue</strong> asks the same question: <strong>Keep working</strong> stays, <strong>Close</strong> keeps your typing as this visit's draft and moves on. Every patient opens on an empty form — nothing typed for the previous patient is carried over. A ward round with a typed round note asks before it is closed; that note is <strong>not</strong> kept as a draft, so press ✓ Save round note first.</p>
       <p><strong>When the reports come back:</strong> the 🔬 Awaiting reports list shows "reports ready 2 of 2" and you get a 🔔 alert when the last report is released; reception marks the patient <strong>Back with reports</strong> (no new visit, token or fee) and you are alerted again. Press <strong>Open with reports</strong> — only the visit's own doctor can. The form is filled from the first note (the medicines are not copied); record the <strong>final diagnosis</strong> and the disposition, then complete. The first note stays as the provisional note; the final note is a new note on the same visit.</p>
       <p>If the patient does not come back within <strong>7 days</strong>, the visit is closed automatically as <strong>Incomplete — did not return with the reports</strong> and you are alerted. If the doctor is away, the Super Admin can <strong>Re-assign</strong> the visit to another doctor (with a reason) from the same list.</p>
+    </div>
+
+    <div class="subsection" id="doctor-ipd">
+      <div class="subsection-title">IPD ward round and My admitted patients</div>
+      <div class="steps">
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Open the list</div><div class="step-desc">Click <strong>My work › IPD ward round</strong> (the admitted patients of your department) or <strong>My work › My admitted patients</strong> (the patients admitted under you). The open OPD patient is not closed by this.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The round</div><div class="step-desc">Click a patient → write the round note and the orders → <strong>✓ Save round</strong> → <strong>Next admitted patient ›</strong>. <strong>🏥 Open in IPD →</strong> opens the whole admission (charts, nursing notes, bills); <strong>✕ Close</strong> closes the round. A typed round note that is not saved asks before closing (<strong>Keep writing</strong> / <strong>Leave without saving</strong>) — it is not kept as a draft.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">On a phone</div><div class="step-desc">The round opens full screen with <strong>← Back to list</strong>; the running treatment (today's medicines and Panchakarma sessions) comes first, then the round note; at the bottom <strong>✓ Save round · Next patient › · ← Back</strong>.</div></div></div>
+      </div>
+    </div>
+
+    <div class="subsection" id="doctor-stats">
+      <div class="subsection-title">My stats</div>
+      <p>Click <strong>My work › My stats</strong>. It shows <strong>only your own patients</strong>: <strong>your consultations</strong> today and this month — labelled "your consultations (not the NCISM count)", because the NCISM figure is counted per hospital and department, never per doctor — and in IPD: <strong>in ward now</strong>, <strong>admitted this month</strong> and <strong>discharged this month</strong>, plus what is <strong>pending on you</strong> (review notes to sign, reports to review). More figures (per-day chart, average time per patient, length of stay) come later.</p>
     </div>
   </div>
 
@@ -974,7 +1094,7 @@ p:last-child{margin-bottom:0}
       <div class="steps">
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">On the medicine</div><div class="step-desc">Edit a medicine → "Tax &amp; HSN": the HSN (4, 6 or 8 digits) and the OP (sale) and IP (treatment) tax profiles. The lists show only your organisation's approved goods profiles. "Save tax details" sends a request; the medicine shows "⏳ Pending approval" until a Super Admin or Finance Manager decides it (never the person who asked, except a sole Super Admin). Pharmacists see these details read-only.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Many medicines at once</div><div class="step-desc">Inventory → "🏷 Tax &amp; HSN" (or Finance → "🏷 Medicine tax" for the accounts team): select medicines, choose a new HSN and/or profiles ("keep as it is" leaves a field), check the old → new preview, then send ONE request (at most 500 medicines). Medicines already waiting in a request cannot be selected.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Deciding</div><div class="step-desc">The waiting requests appear above the bulk tool, in Finance → "🏷 Medicine tax" and in HR → Approvals, each with its old → new table. Approve applies every line at once (checked again at that moment); Reject needs a reason. Bills already made never change.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Deciding</div><div class="step-desc">The waiting requests appear above the bulk tool, in Finance › Tax &amp; GST › Medicine tax and in Staff &amp; HR › ⚖️ Approvals, each with its old → new table. Approve applies every line at once (checked again at that moment); Reject needs a reason. Bills already made never change.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">New medicines and the default HSN</div><div class="step-desc">A new medicine (item master or GRN "＋ New medicine") gets the organisation's default HSN (30049011 unless the Super Admin changes it in Settings → Feature Modules → "Default HSN for new medicines"). The GRN form has no HSN box any more.</div></div></div>
       </div>
     </div>
@@ -985,14 +1105,14 @@ p:last-child{margin-bottom:0}
        ══════════════════════════════════════════════ -->
   <div class="section" id="ipd-ops">
     <div class="section-title">IPD Operations</div>
-    <p>Page: <strong>ipd.html</strong> &nbsp;|&nbsp; Access: super_admin, dept_admin, doctor, receptionist, nurse</p>
+    <p>Page: <strong>ipd.html</strong> &nbsp;|&nbsp; Access: super_admin, dept_admin, doctor, trainee_doctor, receptionist, nurse, cashier, accountant, finance_manager, mrd_staff. It has the new top bar and colours; its tabs and buttons are unchanged (<a href="#moving-around">Moving around</a>).</p>
 
     <div class="subsection">
       <div class="subsection-title">Admitting a Patient</div>
       <p>An admission starts from a <strong>doctor's admission advice</strong>. The doctor chooses the disposition <strong>Admission</strong> in the consultation and presses <strong>✓ Complete &amp; Initiate Admission</strong>: the advice (department, reason, expected stay, estimate) is sent to Reception in the same click. If the advice cannot be sent, nothing is saved and the doctor is taken to the 🏥 Admission tab. A visit with the disposition Admission cannot be completed without its advice. The advising doctor can change or cancel (with a reason) their own advice while it is still waiting, on the 🏥 Admission tab.</p>
       <div class="steps">
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Reception → 🛏️ Admission Requests → set the payer first: "💳 Payer &amp; insurance"</div><div class="step-desc">Each request shows where it stands (waiting at the counter, awaiting the deposit, pre-auth pending / approved). Choose <strong>Self-pay</strong>, or <strong>Private insurance</strong> (company, TPA, policy number, member ID, cashless or reimbursement) or a scheme. For insurance, press <strong>📨 Request pre-auth</strong> and, when the insurer answers, <strong>📄 Insurer's decision</strong> (reference number + the insurer's letter). The patient may be admitted while the insurer decides — but until the pre-auth is requested the request (and, after admission, the IPD list) shows <strong>⚠ Pre-auth not requested</strong>. If the insurer <strong>rejects</strong>, the patient becomes self-pay and every active receptionist gets an alert in the 🔔 bell.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Self-pay, insurance and corporate: a deposit of more than ₹0, or a waiver</div><div class="step-desc">A self-pay, private-insurance or corporate patient gets the bed when a deposit of more than ₹0 is paid; the suggested amount follows the payer (the organisation's insurance % of the estimate, or its flat insurance amount; the self-pay %). Government schemes (PM-JAY, CGHS, ECHS, ESI) need no deposit. Only the <strong>Finance Manager</strong>, the <strong>Medical Superintendent</strong> or the <strong>Super Admin</strong> can waive it (<strong>Waive deposit</strong>, with a reason); every waiver is in the monthly waiver report (the top card of Admin → 💰 Accounts, also "🛏️ Deposit waivers" in the admin menu; the Medical Superintendent also on doctor.html; the Finance Manager in Finance → Revenue Tracking → 🛏️ Deposit waivers). If the insurer later rejects a patient whose deposit was waived, the waiver stays and the person who waived it is alerted.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Self-pay, insurance and corporate: a deposit of more than ₹0, or a waiver</div><div class="step-desc">A self-pay, private-insurance or corporate patient gets the bed when a deposit of more than ₹0 is paid; the suggested amount follows the payer (the organisation's insurance % of the estimate, or its flat insurance amount; the self-pay %). Government schemes (PM-JAY, CGHS, ECHS, ESI) need no deposit. Only the <strong>Finance Manager</strong>, the <strong>Medical Superintendent</strong> or the <strong>Super Admin</strong> can waive it (<strong>Waive deposit</strong>, with a reason); every waiver is in the monthly waiver report (the top card of the Dashboard's <strong>Overview › Accounts</strong>; <strong>Overview › Deposit waivers</strong> opens it in Finance; the Medical Superintendent also on doctor.html; the MS desk's <strong>Money decisions › Deposit waivers</strong>; the Finance Manager in <strong>Finance › Collections › Deposit waivers</strong>). If the insurer later rejects a patient whose deposit was waived, the waiver stays and the person who waived it is alerted.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">"🛏️ Collect deposit &amp; admit →"</div><div class="step-desc">The admission form opens with the patient, the advised department and the <strong>advising doctor</strong> filled in. The department and the doctor cannot be changed at the counter (only the advising doctor changes the advice).</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Choose the bed, the payer and the advance</div><div class="step-desc">Click a vacant bed (green = vacant, PK beds shown in blue). The bed may be in an overflow ward; the admission keeps the advised department. A bed of another type than the doctor advised (for example a Deluxe bed for "General Ward") is marked <strong>⚠ Doctor advised: General Ward</strong> and needs a <strong>reason</strong> — it is recorded and sent to the doctor. Enter the payer and the deposit collected. When you press Admit Patient the server checks the bed again: a bed another counter took meanwhile ("Bed … is already occupied. Choose a vacant bed."), a bed in maintenance or reserved, or a male / female ward bed for a patient of the other gender is refused with that reason — the bed list refreshes so you can pick another bed, and the rest of the form stays filled. Patients recorded as "Other" or with no gender may be admitted to either ward.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Click "Admit Patient"</div><div class="step-desc">The IPD admission is created under the advising doctor. The bed changes to <strong>Occupied</strong> automatically and the advising doctor gets an alert ("Admitted … deposit paid / waived / pre-auth pending"). An emergency admission, or a pre-auth rejected after admission, shows <strong>💰 Admitted — deposit due</strong> at the top of Admission Requests (the tab's count includes them, and every active receptionist is alerted): <strong>💳 Collect the deposit</strong> opens the Account drawer; the doctor is alerted when it is paid. The doctor's orders never wait for the deposit.</div></div></div>
@@ -1053,7 +1173,7 @@ p:last-child{margin-bottom:0}
 
     <div class="subsection">
       <div class="subsection-title">Stats Dashboard</div>
-      <p>The top row shows: <strong>Currently Admitted</strong> · <strong>Vacant Beds</strong> · <strong>Average Length of Stay</strong> (live calculation) · <strong>Discharges Today</strong>.</p>
+      <p>The top row shows: <strong>Currently Admitted</strong> · <strong>Awaiting Billing/Release</strong> · <strong>Vacant Beds</strong> · <strong>Avg LOS (days)</strong> (live calculation) · <strong>Discharges Today</strong>.</p>
     </div>
   </div>
 
@@ -1075,7 +1195,7 @@ p:last-child{margin-bottom:0}
       <div class="steps">
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Click "+ Schedule Session"</div><div class="step-desc">The scheduling drawer opens.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Select patient source</div><div class="step-desc"><strong>IPD Admission</strong> — picks from currently admitted inpatients (shows bed number). <strong>OPD</strong> — for outpatient PK therapy.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Select therapy phase and name</div><div class="step-desc">Phase: Purvakarma (prep) / Pradhanakarma (main) / Paschatkarma (post). Therapy name has a 20+ item autocomplete list (Abhyanga, Shirodhara, Basti, Nasya, etc.) or type any custom therapy.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Select therapy phase and name</div><div class="step-desc">Phase: Purvakarma (prep) / Pradhanakarma (main) / Paschatkarma (post). Therapy name: choose it from the list (the hospital's Panchakarma fees and the standard Panchakarma codes — Abhyanga, Shirodhara, Basti, Nasya …); a therapy cannot be typed by hand, and it cannot be changed after the session is created.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Assign therapist</div><div class="step-desc">Therapists are grouped by gender (Male / Female) in the dropdown. The note below shows current M/F count vs NCISM requirement of 2M + 2F per department.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Set date, time, doctor clearance</div><div class="step-desc">Tick "Doctor clearance given" if the treating doctor has cleared the patient for this procedure.</div></div></div>
       </div>
@@ -1110,7 +1230,7 @@ p:last-child{margin-bottom:0}
       <p><strong>Doctor:</strong> a patient has only <strong>one plan waiting</strong> at reception. Saving a newer plan (e.g. after <strong>Start a New Plan Instead</strong>) cancels the older plan that was never activated or billed, releases its held slots and records "replaced by a newer plan"; an active, completed or billed plan is never touched. No plan day can be before today ("A Panchakarma day cannot be planned before today"). For an <strong>Admission</strong> plan, Step 4 → <strong>Admit to department</strong> must be chosen (the Panchakarma department is pre-selected); the save stops before writing anything if it is empty. If a session ends up after the planned stay, the admission advice's stay grows to cover it and you get a 🔔 alert.</p>
       <p><strong>Receptionist</strong> (🌸 PK Care Plans): each waiting plan shows the course at the prices <strong>fixed when the doctor saved it</strong> (the doctor's page estimate is not used), the suggested deposit (the whole course) and the <strong>first day</strong> = the smallest deposit that activates it, and any item with no price yet. <strong>Collect Advance &amp; Activate</strong> takes a <strong>refundable deposit</strong> with a numbered receipt (🖨 Print the deposit receipt) — it is not a bill — and books the held slots; a deposit below the first day is refused with the amount. Each plan also shows whether its slots are held. A plan saved before the scheduler went live shows "No slots held — the sessions are searched when you activate."  it is refused, with nothing billed, while Panchakarma consent is missing. An older plan replaced by a newer one cannot be activated. Admission plans are not activated at reception: they start when the patient is admitted (the ward round shows <strong>🌸 Activate Panchakarma plan</strong> if consent was missing then).</p>
       <p><strong>PK in-charge and therapists — scheduling by hand</strong> (Schedule Session, Assign Room &amp; Therapist, <strong>Move here</strong>, Skip → Reschedule): the server refuses, with no override, a therapist who is on approved leave, not on the therapist duty roster that day, or whose shift does not cover the whole session ("Therapist not available: …"), and a therapist or room that does not match the patient's gender (therapy is gender-matched; a room marked for any gender, such as the Kaumara room, takes either). A day before today is refused. The lists offer only on-duty therapists of the patient's gender (the automatic pick pre-selected) and list the Dronis of a room that has them. A session not started by 22:00 IST becomes <strong>Missed</strong>; it is never deleted.</p>
-      <p><strong>Medical Superintendent / Deputy MS:</strong> a request to change the therapist shift times or the roster cycle (therapist.html → 🗓️ Therapist Duty Roster → ⏰ Shift Times / Roster Cycle → Request Change) reaches you as a 🔔 alert; decide it in <strong>Admin → Human Resources → ⚖️ Approvals</strong>. The person who asked never decides their own request ("Your own request — another authorised person decides it") unless no active MS or Deputy MS exists. The MS, Deputy MS, Medical Director and Principal can open <strong>📊 Capacity — tomorrow and this week</strong> to see the day's load.</p>
+      <p><strong>Medical Superintendent / Deputy MS:</strong> a request to change the therapist shift times or the roster cycle (therapist.html → 🗓️ Therapist Duty Roster → ⏰ Shift Times / Roster Cycle → Request Change) reaches you as a 🔔 alert; decide it in <strong>Dashboard → Staff &amp; HR › ⚖️ Approvals</strong> (needs the Dept Admin role). The person who asked never decides their own request ("Your own request — another authorised person decides it") unless no active MS or Deputy MS exists. The MS, Deputy MS, Medical Director and Principal can open <strong>📊 Capacity — tomorrow and this week</strong> to see the day's load.</p>
       <p><strong>HR / Super Admin:</strong> approving a therapist's leave moves that therapist's Panchakarma sessions by itself (another therapist at the same time, else another time that day, else the course moves by days), and the planning doctor and the PK in-charge are alerted. The scheduler only uses therapists on the duty roster: with no roster published, every date shows full ("no therapist on duty").</p>
     </div>
 
@@ -1137,10 +1257,10 @@ p:last-child{margin-bottom:0}
       <p><strong>Start only when paid.</strong> A Panchakarma session or a department sitting starts only when the deposit still free covers its price, or it is Urgent / waived; otherwise the screen says "Not paid: ₹X more is needed for … Ask the patient to pay at reception." A quick sitting is marked <strong>✓ Done</strong> (doctor, nurse or therapist — nursing.html / therapist.html "🩹 Procedures due today") only when it is paid or Urgent. A sitting is charged when it is completed; a missed, skipped or cancelled one is never charged. A day-care day is charged with the first completed sitting of that day.</p>
       <p><strong>Settlement (cashier, accountant, finance manager, Super Admin):</strong> the cashier opens it from the top menu <strong>OPD → Lab &amp; Procedure Bills</strong> → the <strong>🩹 Procedures</strong> tab. <strong>🧾 Settle (course ended)</strong> makes ONE bill of what was done at the fixed prices (a Bill of Supply for exempt treatment), pays it from the deposit, collects what is still due with a receipt, releases what was not done (its remaining days and sittings are cancelled: nothing of a settled course can be started afterwards) and shows the unused deposit as a <strong>refund due</strong>. <strong>Interim settlement</strong> bills what was done so far (every 30 days for a long course) and keeps the course open. Reception, the nurse and the doctor cannot settle: the list says "Ready to settle — send the patient to the cashier". A refund at or below the organisation's limit (₹5,000 unless your Super Admin changed it) is paid out by the cashier / accounts alone; above it <strong>Ask for approval</strong> sends it to an accountant, the finance manager or the Super Admin (never the person who asked), then it is paid out. If the patient is <strong>admitted</strong> during an OPD course, what was not yet done moves to the IPD bill and the free deposit moves to the admission (two receipts).</p>
       <div class="subsection-title">Department procedures on the bay flow — send for billing, this sitting or the entire course, credit notes (Session 396 T1b-2)</div>
-      <p><strong>Which departments:</strong> Shalya, Prasuti &amp; Stri Roga and Shalakya are ON by default; the Super Admin or the Medical Superintendent switches any department ON or OFF in <strong>Admin → 🔧 Feature Modules → 🩹 Department procedures (bay flow)</strong>, with a reason. OFF stops new orders only. Panchakarma and Kriya Kalpa are never on the bay flow. Quick procedures in any OPD always are.</p>
+      <p><strong>Which departments:</strong> Shalya, Prasuti &amp; Stri Roga and Shalakya are ON by default; the Super Admin or the Medical Superintendent switches any department ON or OFF in <strong>Dashboard → Settings › Feature modules → 🩹 Department procedures (bay flow)</strong>, with a reason. OFF stops new orders only. Panchakarma and Kriya Kalpa are never on the bay flow. Quick procedures in any OPD always are.</p>
       <p><strong>Doctor:</strong> order as before in <strong>🩹 Procedures</strong>; for a course whose dates depend on the patient (e.g. Uttara Basti after menstruation) add <strong>Or chosen dates</strong> instead of "every N days" — each chosen day gets the department's free slot that day. Later, <strong>➕ Add a sitting</strong> (Today's sittings) adds the next cycle at the course's fixed price; <strong>⏹ Stop the course</strong> cancels the sittings not yet done (a paid one goes to "Paid, not done"; a sitting already done never does — a wrong charge on it is corrected by a credit note with the reason type "Billing error"). For an OPD Panchakarma course use the same buttons in your <strong>🌸 PK</strong> tab. <strong>🏥 Advise admission</strong> on a course row sends an admission advice on the course's own visit — no new OPD visit and no fee.</p>
       <p><strong>Bay (the nurse posted in the department today, an intern / PG posted there, or a doctor of the department):</strong> in <strong>Today's sittings</strong> press <strong>📨 Send for billing</strong> when the patient arrives — <em>This sitting</em> or <em>The entire course</em> (the patient's choice). Reception gets a 🔔. The row then shows "📨 Sent for billing", and "Paid" once reception has billed it; start it as usual. <strong>🚫 Did not turn up</strong> (with a reason) marks it not done; a sitting nobody marked carries over to the next day, flagged "Overdue since …" (an unpaid one lapses 7 days after the course's last date; a paid one never lapses). <strong>↔ Move</strong> to the visit day needs a reason and a free slot. A recorded sitting shows <strong>✓ Recorded</strong>. The <strong>📋 Procedure Register</strong> (dept-procedures.html) lists every sitting over up to 3 months with its state and money; <strong>🖨 Schedule</strong> prints the patient's schedule slip.</p>
-      <p><strong>Reception / cashier:</strong> a bay-flow sitting is billed only after the bay has sent it — until then the row says "waiting for the bay to send it" (an emergency visit needs no send). Tick the sent sitting and press <strong>Bill &amp; collect the ticked sittings</strong>, or press <strong>Pay the entire course</strong> (every remaining sitting, future dates too, on one bill; the bill lines say "— sitting 2 of 6"). <strong>💸 Paid, not done</strong> lists prepaid sittings that will not be done, grouped by bill: <strong>Ask for a credit note</strong> once per bill — it covers all of that bill's sittings in the list; while a request waits, the bill shows <em>"Credit note asked — waiting for approval"</em> and no button. The server chooses a <strong>GST credit note</strong> (within the GST time limit) or a <strong>financial credit note FCN/…</strong> ("Not a GST credit note – no tax adjustment": bills from before GST billing, an unregistered organisation's bills, GST bills past their time limit). Either waits for a second person — the Super Admin or the Finance Manager decides it in <strong>Finance → 🧾 Tax settings</strong> (top table) or <strong>Admin → HR → ⚖️ Approvals</strong>; once credited, the sitting is cancelled and can never start as paid. A done sitting is credited only with the reason type "Billing error".</p>
+      <p><strong>Reception / cashier:</strong> a bay-flow sitting is billed only after the bay has sent it — until then the row says "waiting for the bay to send it" (an emergency visit needs no send). Tick the sent sitting and press <strong>Bill &amp; collect the ticked sittings</strong>, or press <strong>Pay the entire course</strong> (every remaining sitting, future dates too, on one bill; the bill lines say "— sitting 2 of 6"). <strong>💸 Paid, not done</strong> lists prepaid sittings that will not be done, grouped by bill: <strong>Ask for a credit note</strong> once per bill — it covers all of that bill's sittings in the list; while a request waits, the bill shows <em>"Credit note asked — waiting for approval"</em> and no button. The server chooses a <strong>GST credit note</strong> (within the GST time limit) or a <strong>financial credit note FCN/…</strong> ("Not a GST credit note – no tax adjustment": bills from before GST billing, an unregistered organisation's bills, GST bills past their time limit). Either waits for a second person — the Super Admin or the Finance Manager decides it in <strong>Finance › Tax &amp; GST › Tax settings</strong> (top table) or <strong>Dashboard → Staff &amp; HR › ⚖️ Approvals</strong>; once credited, the sitting is cancelled and can never start as paid. A done sitting is credited only with the reason type "Billing error".</p>
       <p><strong>Uttara Basti</strong> (Prasuti &amp; Stri Roga for a female patient; Shalya for a male patient, SK12): the Fee committee sets the rules in Fee Structure → the procedure's group → <em>Rules for this procedure</em> (female / male patients and performer, consultant doctors only, OT table only). The server refuses an order for the other sex and a Start by anyone else or on a bay; written consent and the chaperone check apply as usual. A Shalakya special examination marked <em>Same day, no slot</em> is done in the bay the day it is ordered.</p>
 
       <p><strong>Department (Anushastra, Kshara Sutra, Minor OT, Department Procedures pages):</strong> the box <strong>📋 Today's sittings</strong> lists the ordered sittings of the day. <strong>▶ Start</strong> books you as the performer; if the consent for the order is not recorded yet, record it there first (who gave it, the relationship, the witness, risks / alternatives / questions explained). One consent, linked to the order, covers the whole course while it is valid (for example a Kshara sutra application and its planned thread changes). By default Anushastra, Kshara sutra, Minor OT and Shalakya procedures need consent (the Fee committee may switch it off for one procedure, with a reason). An intimate Prasuti procedure needs a female performer or a female chaperone, chosen at Start (the list shows active female staff in clinical, nursing or attendant roles). An assistant (Anushastra: "Assistant (optional)") is an active nurse, OT technician, Anushastra technician or OT attendant, or a doctor / PG scholar / intern of that department — never a pharmacist, therapist, reception, accounts or office account. Then record the procedure in the page's own form: the patient, the procedure, the date and the doctor come from the sitting; the procedure picker is locked to the order's procedure (greyed, with a note), and Kshara sutra sitting 1 shows "Application fee (from the doctor's order)". <strong>⏭ Skip</strong> (with a new date, one step) and <strong>↔ Move</strong> need a reason; a sitting not started is marked missed only after its slot has ended (a 23:00 sitting is not missed at 22:00), and the ordering doctor is alerted. Kshara sutra: sitting 1 registers the case (application), the later sittings are the thread changes (📋 Today's sittings names them "Kshara sutra thread change"); the case card counts the order's sittings, and the case is completed when every sitting is done.</p>
@@ -1155,6 +1275,34 @@ p:last-child{margin-bottom:0}
     </div>
 
     <div class="warn"><strong>NCISM Requirement:</strong> Each PK department must have <strong>4 therapists (2 Male + 2 Female)</strong>. The scheduling drawer shows a live count and warns if this ratio is not met.</div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════
+       NURSING — THE WARD (nursing.html), user guide Step 2, 9 Dec 2026
+       ══════════════════════════════════════════════ -->
+  <div class="section" id="nursing-ward">
+    <div class="section-title">Nursing — the ward (nursing.html)</div>
+    <p>Page: <strong>nursing.html</strong> &nbsp;|&nbsp; Access: nurse, nurse_manager, doctor, trainee_doctor, dept_admin, super_admin. It is the nurse's home page. It has the new top bar and colours; the other pages you use are in the <strong>Pages</strong> column on the left (<a href="#moving-around">Moving around</a>). The tabs and buttons are unchanged.</p>
+    <div class="steps">
+      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Your duty</div><div class="step-desc"><strong>🗓️ My Duty Schedule</strong> at the top shows your shifts (<strong>Full roster →</strong> opens the roster). A banner tells you when your schedule has changed.</div></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Choose the ward and the patient</div><div class="step-desc">Choose <strong>— Select Ward / Department —</strong> and the <strong>Shift</strong> (🌅 Morning · 🌆 Evening · 🌙 Night); <strong>📅 View as of</strong> shows an earlier day. Click a patient in <strong>IPD Patients</strong>.</div></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Chart on the tabs</div><div class="step-desc"><strong>📊 Vitals Chart</strong> · <strong>💊 MAR</strong> (medicines given) · <strong>💧 Intake-Output</strong> · <strong>📝 Nursing Notes</strong> · <strong>🔄 Shift Handover</strong> · <strong>🩹 Ward Procedures</strong> · <strong>⚠️ Risk Assessment</strong> · <strong>🚪 Discharge Reconciliation</strong> · <strong>🌸 Panchakarma Care Plan</strong>. A note or entry is saved only when the server confirms it; a correction is a new entry, nothing is deleted.</div></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Charges after the lock</div><div class="step-desc">On <strong>🚪 Discharge Reconciliation</strong>, after the charges are locked, the ward in-charge asks to add or cancel a line with a reason (<a href="#ipd-charges">steps</a>).</div></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Screening or reception duty</div><div class="step-desc">On Screening duty follow the <a href="#role-screener">Screener guide</a>. Reception opens for a nurse only on night duty or with today's Reception cover duty (<a href="#reception">Reception</a>).</div></div></div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════
+       LAB AND IMAGING (lab.html), user guide Step 2, 9 Dec 2026
+       ══════════════════════════════════════════════ -->
+  <div class="section" id="lab">
+    <div class="section-title">Lab and imaging (lab.html)</div>
+    <p>Page: <strong>lab.html</strong> &nbsp;|&nbsp; Access: lab_tech, doctor, nurse, receptionist, dept_admin, super_admin. It is the lab technician's home page, with the new top bar and colours; the tabs and buttons are unchanged.</p>
+    <div class="steps">
+      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The day's orders</div><div class="step-desc">The orders of the chosen day — <strong>◀ Prev Day</strong> · <strong>Today</strong> · <strong>Next Day ▶</strong> — on the tabs <strong>🔬 Pathology Lab</strong> and <strong>📡 Radiology &amp; Imaging</strong>. The registers: <strong>☢ AERB Log</strong> (X-ray) and <strong>🔒 PCPNDT Register</strong> (USG). <strong>📚 Test catalogue</strong> lists the hospital's tests. <strong>✅ Completed / Released</strong> finds any finished or released report by patient or date.</div></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Paid first</div><div class="step-desc">An OPD test or study is paid at reception before it is done. A test marked <strong>🚨 Urgent — unpaid</strong> (with a reason) may go ahead — the money is still owed; only the finance manager, the MS or the Super Admin can waive it.</div></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Enter and release results</div><div class="step-desc">An empty report cannot be released, and a numeric test refuses a value that is not a number. A report is released once; it does not change afterwards. A <strong>USG</strong> is released only by a Sonologist or a Radiologist holding the role Doctor; an <strong>X-ray</strong> by the lab / radiology staff (or a Super Admin who also holds the role Doctor). The server records who released it. A lab result not yet signed by the pathologist / lab in-charge is shown as "Provisional — awaiting pathologist sign-off".</div></div></div>
+    </div>
   </div>
 
   <!-- ══════════════════════════════════════════════
@@ -1216,14 +1364,12 @@ p:last-child{margin-bottom:0}
        ══════════════════════════════════════════════ -->
   <div class="section" id="reports">
     <div class="section-title">Reports</div>
-    <p>Page: <strong>reports.html</strong> &nbsp;|&nbsp; Access: super_admin, dept_admin, accountant</p>
+    <p>Page: <strong>reports.html</strong> &nbsp;|&nbsp; Access: super_admin, dept_admin, accountant, finance_manager, cashier, lab_tech. The accountant's, finance manager's and cashier's daily work is on <strong>Finance</strong> (<a href="user-guide/start-finance.html">Finance quick start</a>, <a href="user-guide/finance.html">finance guide</a>).</p>
 
     <div class="subsection">
-      <div class="subsection-title">Billing Dashboard (Accountant View)</div>
-      <p>Shows total collections for a selected date range. Filterable by payment method (Cash / UPI / Card / Credit). Displays individual bill records with patient name, visit details, amount, and payment status.</p>
+      <div class="subsection-title">Billing figures</div>
+      <p>Choose <strong>From</strong> and <strong>To</strong> and press <strong>Apply</strong>. You see: <strong>Net Revenue</strong>, <strong>Total Bills</strong>, <strong>Pending Amount</strong> (still due now — unpaid or partial), <strong>Avg Bill</strong>, the <strong>Bill Status Breakdown</strong> (Paid · Pending · Cancelled · Partial) and the <strong>Recent Bills</strong>. The Lab Investigation Orders panel is still being built.</p>
     </div>
-
-    <div class="tip"><strong>Date range:</strong> Use the From and To date pickers. Click "This Month" or "Today" for quick filters. The total collection updates instantly.</div>
   </div>
 
   <!-- ══════════════════════════════════════════════
@@ -1256,17 +1402,34 @@ p:last-child{margin-bottom:0}
        ══════════════════════════════════════════════ -->
   <div class="section" id="dashboard">
     <div class="section-title">Dashboard (admin.html)</div>
-    <p>Access: all roles (role-filtered content)</p>
-    <p>The dashboard shows each user what is relevant to their role:</p>
+    <p>Access: <strong>super_admin, dept_admin</strong> only (a Dept Admin who is also the Medical Superintendent lands on the <a href="#ms-desk">MS desk</a> instead) &nbsp;|&nbsp; <a href="user-guide/start-super-admin.html">⭐ Quick start</a> &nbsp;|&nbsp; full reference: <a href="user-guide/tenant-admin.html">Tenant Administration guide</a></p>
     <table class="feature-table">
-      <tr><th>Role</th><th>What they see</th></tr>
-      <tr><td>Super Admin</td><td>Pending staff approvals, pending fee approvals, tenant code, module shortcut cards, organisation summary.</td></tr>
-      <tr><td>Dept Admin</td><td>Pending fee approvals (dept level), OPD and IPD setup shortcuts.</td></tr>
-      <tr><td>Doctor</td><td>Today's queue count, shortcuts to doctor.html and IPD.</td></tr>
-      <tr><td>Receptionist / Nurse</td><td>Quick links to reception and today's queue.</td></tr>
-      <tr><td>Pharmacist</td><td>Pending prescription count, low-stock alerts, dispensary shortcut.</td></tr>
-      <tr><td>Accountant</td><td>Today's collections, pending fee structures, reports shortcut.</td></tr>
+      <tr><th>Part (top to bottom)</th><th>What it shows</th></tr>
+      <tr><td>Banners</td><td>A data update waiting for you (apply it, or <strong>Later</strong>); how many days the subscription has left.</td></tr>
+      <tr><td>Needs my decision</td><td>One tile per kind of request with how many are <strong>waiting</strong>: Staff sign-ups to approve (→ Staff &amp; HR › Login Access), Requests waiting (→ Staff &amp; HR › ⚖️ Approvals), Leave requests (→ HR › Leave), Credentials to verify (→ HR › Credentials), Deposits due (→ Reception › Admissions), Fees waiting for approval (→ Fee structure). A count is what is waiting in the hospital, not only what you may decide. Some tiles show only for the people who decide them.</td></tr>
+      <tr><td>NCISM bands</td><td><strong>NCISM OPD · HOSPITAL · TODAY</strong> (seen against the target, the 75 % line, this month's average) and <strong>NCISM IPD · HOSPITAL</strong> (beds occupied; this month's average against the NCISM minimum, which is a yearly average).</td></tr>
+      <tr><td>Six figures</td><td>Revenue today (net of returns) · Collected today (receipts − refunds) · Patients seen today (NCISM) · Outstanding (&gt; 30 days) · Active staff (how many on leave today) · Departments. Each opens its detail.</td></tr>
+      <tr><td>Departments today</td><td>Per department: OPD seen / target and %, beds occupied and occupancy. Below the target the % shows amber (50–74 %) or red (under 50 %); the % is always printed.</td></tr>
+      <tr><td>Small cards</td><td>NCISM setup, NABH, Subscription.</td></tr>
     </table>
+    <p><strong>The menu:</strong> Overview (Dashboard, Needs my decision, Accounts, Finance ↗, Deposit waivers) · People (Staff &amp; HR, Organisation staff, Credentials ↗, Leave &amp; holidays) · Hospital (Reception ↗, Departments, Dept &amp; beds ↗, OPD setup ↗, Fee structure ↗, Packages, Infrastructure) · Compliance &amp; reports (NCISM compliance ↗, Monthly report, NCISM reports — "due 10th" when due, NABH) · Settings (Organisation profile, Feature modules, Subscription, ABDM (view only)); at the bottom <strong>Copy organisation code</strong> and <strong>User guide</strong>. A Dept Admin's menu has no Deposit waivers. A figure that could not be read shows "could not load", never 0.</p>
+  </div>
+
+  <div class="section" id="ms-desk">
+    <div class="section-title">MS desk (ms-desk.html)</div>
+    <p>Access: the <strong>Medical Superintendent</strong> (designation), with the role Doctor or Dept Admin; they land here after sign-in. Anyone else who opens it sees "This page is for the Medical Superintendent." with <strong>Go to my page</strong>. The Deputy MS and the RMO keep the Doctor page. &nbsp;|&nbsp; <a href="user-guide/start-ms.html">⭐ Quick start</a></p>
+    <table class="feature-table">
+      <tr><th>Part (top to bottom)</th><th>What it shows</th></tr>
+      <tr><td>Title row</td><td>"MS desk · date, time · whole hospital", <strong>↻ Refresh</strong>, <strong>🩺 My OPD queue</strong>.</td></tr>
+      <tr><td>NCISM bands</td><td>The hospital OPD and IPD bands, as on the Dashboard.</td></tr>
+      <tr><td>Needs my decision</td><td>Tiles with how many are <strong>waiting</strong>: Emergency admissions to confirm (red, with the word <strong>Urgent</strong>, when one is over 24 hours), Deposits due, Fees to approve (final step), IPD charge requests, Unpriced items, Urgent lab waivers, Leave requests, Credentials to verify, Intern roster to approve. Each opens the page where it is decided.</td></tr>
+      <tr><td>Emergency admissions to confirm</td><td>Patient, department, consultant, admitted time; chips <strong>Urgent · over 24 h</strong> and <strong>Consultant not on roster</strong>; <strong>Open ›</strong> opens the admission. (Remind the consultant / Take over: not built yet.)</td></tr>
+      <tr><td>Staffing today</td><td>OPD doctors active today (ticked active / on an OPD); Screening counters active (with how many are waiting now).</td></tr>
+      <tr><td>Beds by department</td><td>Beds and occupancy per department, with OPD today.</td></tr>
+      <tr><td>Quality this week</td><td>The last 7 days: incidents open, patient feedback, grievances open, HAI, status overrides.</td></tr>
+    </table>
+    <p><strong>The menu:</strong> Overview (MS desk, Needs my decision) · Patient flow (Emergency admissions, Admissions &amp; beds ↗, Screening OPD ↗, Today's OPD doctors ↗*, Emergency OPD ↗) · Staff &amp; duty (Duty roster ↗*, Screening duty ↗, Nursing staffing ↗*, Intern roster ↗, Leave ↗*, Credentials ↗*) · Money decisions (Deposits due ↗*, Deposit waivers ↗*, Fees to approve ↗, IPD charge requests ↗, Unpriced items ↗*, Urgent lab waivers ↗*) · Quality &amp; compliance (NCISM compliance ↗*, Quality &amp; incidents ↗*, NABH KPI ↗*, Monthly report ↗*, OPD / IPD registers ↗, SOPs ↗*) · My clinical work (My OPD queue ↗, My admitted patients ↗). Items marked * show only when the MS also holds the <strong>Dept Admin</strong> role (those pages need it).</p>
+    <div class="note">Not on the MS desk yet: <strong>⚖️ Approvals</strong> (Deputy MS, nursing cycle / shift pattern, Panchakarma roster requests) — on the admin Dashboard, Staff &amp; HR › ⚖️ Approvals (needs the Dept Admin role) — and the Feature modules settings (Settings › Feature modules there). A count shows what is waiting in the hospital; you never decide a request you made yourself while another person can decide it.</div>
   </div>
 
   <!-- ══════════════════════════════════════════════
@@ -1306,10 +1469,11 @@ p:last-child{margin-bottom:0}
       <table class="feature-table">
         <tr><th>Page</th><th>Who Can Access</th></tr>
         <tr><td>login.html</td><td>Everyone (no login required)</td></tr>
-        <tr><td>register.html</td><td>Everyone (creates new org)</td></tr>
+        <tr><td>register.html</td><td>Not open: a new organisation is created by AyurXpert (the platform), and its first Super Admin joins by a one-time invite</td></tr>
         <tr><td>signup.html</td><td>Staff with an invite link</td></tr>
-        <tr><td>admin.html</td><td>All roles (role-filtered content)</td></tr>
-        <tr><td>reception.html</td><td>receptionist, nurse, dept_admin, super_admin; a cashier sees only 💰 Lab &amp; Imaging Bills; doctors only at a clinic, PK centre or dispensary</td></tr>
+        <tr><td>admin.html (Dashboard)</td><td>super_admin, dept_admin</td></tr>
+        <tr><td>ms-desk.html</td><td>The Medical Superintendent (role doctor or dept_admin + the designation)</td></tr>
+        <tr><td>reception.html</td><td>receptionist, nurse (night duty or Reception cover duty), dept_admin, super_admin; a cashier sees only Lab &amp; Imaging Bills and Procedures; doctors only at a clinic, PK centre or dispensary</td></tr>
         <tr><td>shift-close.html</td><td>Staff who take cash at a counter. Doctors only at a clinic, PK centre or dispensary</td></tr>
         <tr><td>lab-nabl.html</td><td>lab_tech, nurse, dept_admin, super_admin, the pathologist, the lab in-charge. At a hospital, teaching hospital or college, doctors only as head of a department, MS, Deputy MS or RMO. Purchase requisitions are raised by the lab, the pharmacy, accounts and administrators, and approved by accounts and administrators</td></tr>
         <tr><td>aushadha-nirman.html</td><td>pharmacist, dept_admin, super_admin. At a hospital, teaching hospital or college, doctors only as head of a department, MS, Deputy MS or RMO. The register is written by the pharmacy, the Rasashastra department and administrators</td></tr>
@@ -1317,16 +1481,21 @@ p:last-child{margin-bottom:0}
         <tr><td>bmw.html</td><td>nurse, receptionist, dept_admin, super_admin, the Biomedical Waste Officer. At a hospital, teaching hospital or college, doctors only as head of a department, MS, Deputy MS or RMO</td></tr>
         <tr><td>iqac.html</td><td>receptionist, dept_admin, super_admin, the IQAC Coordinator. At a hospital, teaching hospital or college, doctors only as head of a department, MS, Deputy MS or RMO. Meetings are recorded by the MS, the Deputy MS, the IQAC Coordinator and administrators</td></tr>
         <tr><td>pk-protocol-admin.html</td><td>At a hospital, teaching hospital or college, doctors only in a position that writes protocols (PK In-charge, Medical Director, Principal, Medical Superintendent, Deputy Medical Superintendent)</td></tr>
-        <tr><td>doctor.html</td><td>doctor, nurse, dept_admin, super_admin</td></tr>
+        <tr><td>doctor.html</td><td>doctor, trainee_doctor, dept_admin, super_admin</td></tr>
+        <tr><td>screening.html</td><td>doctor, nurse, trainee_doctor (interns), dept_admin, super_admin — screening only when on today's Screening duty list</td></tr>
+        <tr><td>nursing.html</td><td>nurse, nurse_manager, doctor, trainee_doctor, dept_admin, super_admin</td></tr>
+        <tr><td>lab.html</td><td>lab_tech, doctor, nurse, receptionist, dept_admin, super_admin</td></tr>
         <tr><td>dispensaryPOS.html</td><td>pharmacist, dept_admin, super_admin</td></tr>
         <tr><td>inventory.html</td><td>pharmacist, dept_admin, super_admin</td></tr>
         <tr><td>purchase.html</td><td>pharmacist, accountant, dept_admin, super_admin</td></tr>
         <tr><td>purchase-order.html</td><td>pharmacist, accountant, dept_admin, super_admin</td></tr>
         <tr><td>fee-admin.html</td><td>accountant, finance_manager, dept_admin, super_admin, the head of a department</td></tr>
+        <tr><td>finance.html</td><td>accountant, finance_manager, cashier (no Expenses, no Tax &amp; GST), receptionist (Insurance only), dept_admin, super_admin</td></tr>
+        <tr><td>insurance-claims.html</td><td>accountant, finance_manager, dept_admin, super_admin</td></tr>
         <tr><td>opd-admin.html</td><td>dept_admin, super_admin</td></tr>
-        <tr><td>reports.html</td><td>accountant, dept_admin, super_admin</td></tr>
+        <tr><td>reports.html</td><td>accountant, finance_manager, cashier, lab_tech, dept_admin, super_admin</td></tr>
         <tr><td>bed-admin.html</td><td>dept_admin, super_admin</td></tr>
-        <tr><td>ipd.html</td><td>doctor, receptionist, nurse, dept_admin, super_admin</td></tr>
+        <tr><td>ipd.html</td><td>doctor, trainee_doctor, receptionist, nurse, cashier, accountant, finance_manager, mrd_staff, dept_admin, super_admin</td></tr>
         <tr><td>therapist.html</td><td>therapist, doctor, nurse, dept_admin, super_admin</td></tr>
       </table>
     </div>
@@ -1369,7 +1538,7 @@ p:last-child{margin-bottom:0}
         <tr><td>"Choose the procedure from the list" (Major OT, Minor OT, Kriya Kalpa, Anushastra, Physiotherapy, IPD OT procedures)</td><td>These registers record only procedures from the fee list; the record takes its name and price from the fee. If the procedure is not there, use <strong>＋ Ask to add a procedure</strong> (when your hospital switched it on) or ask the Fee committee to add it, then record it. Older records saved without a fee still open and save.</td></tr>
         <tr><td>"The procedure's fee cannot be removed"</td><td>A record keeps the fee it was saved with. Choose another procedure from the list, or ask the accountant to change the fee (💰 → Change fee).</td></tr>
         <tr><td>"Sent: … — the Fee committee is asked to add it"</td><td>Your request went to the Fee committee; nothing was recorded or billed. Record the procedure when it appears in the list. "A request to add this procedure is already waiting" means someone asked already.</td></tr>
-        <tr><td>No "＋ Ask to add a procedure" button</td><td>Your hospital has not switched it on (Super Admin → 🔧 Feature Modules → 🧩 Ask to add a procedure; not set = OFF). Ask the accountant or the MS to add the procedure to Fee Structure.</td></tr>
+        <tr><td>No "＋ Ask to add a procedure" button</td><td>Your hospital has not switched it on (Dashboard → Settings › Feature modules → 🧩 Ask to add a procedure; not set = OFF). Ask the accountant or the MS to add the procedure to Fee Structure.</td></tr>
         <tr><td>"Create the session as scheduled; the person who performs it marks it completed"</td><td>A Kriya Kalpa or Anushastra session is always saved as Scheduled. After it is done, the person who performs it presses ✓ Complete on its row (Kriya Kalpa: the therapist or the Super Admin; Anushastra: the conducting doctor, the HOD or the named therapist).</td></tr>
         <tr><td>"That fee is not an active Minor OT fee of this organisation" (or Major OT, Kriya Kalpa, Anushastra, Kshara Sutra, IPD OT procedure)</td><td>Each register offers only the fees of its own sections in Fee Structure (Minor OT, Major OT …). A procedure fee in no section appears in no register's list (the chip <strong>In no group</strong> shows them) — the Fee committee puts it in its section.</td></tr>
         <tr><td>"Give the doctor's clearance first — a Kriya Kalpa session is completed only after the doctor's clearance"</td><td>The doctor presses 🩺 Give clearance on the session row first; then the therapist presses ✓ Complete.</td></tr>
@@ -1391,7 +1560,7 @@ p:last-child{margin-bottom:0}
         <tr><td>"You are already booked for another sitting at that time" at ▶ Start</td><td>You (or the team member named) already have a procedure sitting, or a Panchakarma session, at that time. The message names the other sitting when it is a department one. Start this sitting later, or <strong>↔ Move</strong> one of them with a reason.</td></tr>
         <tr><td>"Not paid: … is collected at reception before it is done. Send it for billing." at Start</td><td>A bay-flow sitting is paid before it is done: press 📨 Send for billing in Today's sittings; reception bills this sitting or the entire course.</td></tr>
         <tr><td>"Not paid: ₹… more is needed for …" at Start</td><td>The deposit does not cover this sitting. Reception bills it pay-first (a single procedure), collects a further deposit on a Panchakarma course (🩹 Procedures → 💰 Collect deposit), or — on an emergency / casualty visit only — marks it 🚨 Urgent — owed with a reason.</td></tr>
-        <tr><td>Settle is refused: "No price set for: …"</td><td>A sitting was done with no price. The accountant / finance manager / MS / Super Admin prices it or cancels it in Finance → No price set; then settle again.</td></tr>
+        <tr><td>Settle is refused: "No price set for: …"</td><td>A sitting was done with no price. The accountant / finance manager / MS / Super Admin prices it or cancels it in Finance (the <strong>OPD procedures with no price</strong> card at the top); then settle again.</td></tr>
         <tr><td>An ordered sitting shows "no slot"</td><td>The department had no free slot that day, or no procedure slots / places are set up yet. The ordering doctor or the department head moves the sitting to a free time with <strong>↔ Move</strong> (a reason); the Super Admin or the department head sets the slots and places (Admin guide → Department procedures).</td></tr>
         <tr><td>"Without an order only the head of the department or the Medical Superintendent records a procedure …"</td><td>Only the department head or the Medical Superintendent may record a sitting without a doctor's order; a Super Admin account only when it also holds the doctor role. Ask the doctor to order the procedure from the consultation instead.</td></tr>
         <tr><td>A doctor opening Reception goes to the Doctor page</td><td>At a hospital, teaching hospital or college, patients are registered and billed by the reception staff, so Reception is not open to doctors. At a clinic, PK centre or dispensary it stays open.</td></tr>
@@ -1414,7 +1583,7 @@ p:last-child{margin-bottom:0}
         <tr><td>Phone search in Reception</td><td>Type at least 3 digits — results appear automatically after 350ms</td></tr>
         <tr><td>Print prescription</td><td>Doctor.html → Prescription tab → "Print". Opens printPrescription.html in a new tab.</td></tr>
         <tr><td>Print dispensary invoice</td><td>Dispensary → after dispensing → "Print Invoice". Opens printInvoice.html.</td></tr>
-        <tr><td>Navbar — Tenant Code</td><td>Visible in the navbar subtitle on every page (for staff onboarding reference)</td></tr>
+        <tr><td>Top bar — hospital code</td><td>Shown beside the organisation's name in the top bar (type · code), and copied with Help → 📋 Copy Organisation Code</td></tr>
       </table>
     </div>
 

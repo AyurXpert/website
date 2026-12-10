@@ -73,7 +73,7 @@ export function settlementText(s, amount, refund, due, mode, gst = null) {
  *   onChanged   -- called after a return was recorded (e.g. refresh the checker queue)
  * returns { openBill(billId) } so a bill row elsewhere can open the panel on that bill.
  */
-export function mountReturnPanel(root, { supabase, counterOnly = false, onChanged } = {}) {
+export function mountReturnPanel(root, { supabase, counterOnly = false, onChanged, embedded = false } = {}) {
   const findId = uid('rp-find');
   const find = el('input', { id: findId, class: 'rp-input', type: 'text', maxlength: '40', autocomplete: 'off', placeholder: 'Bill no., e.g. B/2026-27/000123 or TI/2627/000045', 'aria-label': 'Pharmacy bill number' });
   const status = el('div', { class: 'rp-status', role: 'status', 'aria-live': 'polite' });
@@ -84,7 +84,14 @@ export function mountReturnPanel(root, { supabase, counterOnly = false, onChange
   find.addEventListener('keydown', e => { if (e.key === 'Enter') findByNumber(); });
 
   const hId = uid('rp-h');
-  root.replaceChildren(el('section', { class: 'rp-card', 'aria-labelledby': hId },
+  // Dispensary Part B1 (board pharmacy_bills.png): embedded = inside the bill details -- the bill is chosen in the Bills & receipts
+  // list, so no bill-number box and no "today's bills" list here; the same server rules and the same work area
+  if (embedded) {
+    root.replaceChildren(el('section', { class: 'rp-card', 'aria-labelledby': hId },
+      el('h3', { class: 'rp-h', id: hId }, 'Return medicines from this bill'),
+      el('p', { class: 'rp-sub' }, "Choose the quantity per line — never more than what is left. The server checks every rule (return window, NDPS / Schedule H1, the GST time limit, the organisation's return settings) and works out the money; the refund is in the mode the bill was paid."),
+      status, work));
+  } else root.replaceChildren(el('section', { class: 'rp-card', 'aria-labelledby': hId },
     el('h3', { class: 'rp-h', id: hId }, '↩ Return / Cancel a pharmacy bill'),
     el('p', { class: 'rp-sub' }, "Type the bill number, or pick one of today's bills. The server checks every rule (return window, NDPS / Schedule H1, the GST time limit, the organisation's return settings) and works out the money. A GST bill's return issues a credit note."),
     el('div', { class: 'rp-row' }, el('label', { for: findId, class: 'rp-lbl' }, 'Bill no.'), find, goFind, refresh),
@@ -451,6 +458,6 @@ export function mountReturnPanel(root, { supabase, counterOnly = false, onChange
     work.querySelector('.rp-btn-go, .rp-btn')?.focus();
   }
 
-  loadToday();
+  if (!embedded) loadToday();
   return { openBill, reloadToday: loadToday };
 }

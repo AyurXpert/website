@@ -8,6 +8,7 @@ import { wireDelegatedEvents } from '../utils/domEvents.js'
 import { amountInWords } from '../utils/amountInWords.js'
 import { safeErrorMessage } from '../utils/errors.js'
 import { uhidOf } from '../utils/uhid.js'
+import { prescriberLabel } from '../utils/prescriberName.js'
 import { isCombinedPayment } from '../modules/billing/opdPayments.js'
 import { el } from '../modules/billing/invoiceLayout.js'
 import { ensureSignedIn } from '../utils/signInGate.js'
@@ -99,7 +100,8 @@ function buildModel(d, copy) {
   ]
   if (rets.length) meta.push({ label: cancelled ? 'Cancelled' : 'Items returned', value: rets.map(r => r.return_no).join(', '),
     sub: cancelled ? fmtDT(b.cancelled_at || rets[rets.length - 1].completed_at) : `Value ₹ ${money(returned)}` })
-  if (rx?.prescriber) meta.push({ label: 'Prescribed by', value: rx.prescriber,
+  // Dispensary B1 (owner hands-on fix 6, 9 Dec 2026): never a raw role code; the department (the visit's OPD) when it could be read
+  if (rx?.prescriber) meta.push({ label: 'Prescribed by', value: prescriberLabel(rx.prescriber, rx.department) || rx.prescriber,
     sub: rx.prescriber_registration_number ? `Reg. No. ${rx.prescriber_registration_number}` : 'Reg. No. not recorded' })
 
   // ── Patient (or, for a counter sale with no patient, the customer -- no prescriber block: there is no prescription) ──
@@ -233,6 +235,15 @@ function buildModel(d, copy) {
   }
 }
 
+// the prescription's department (its visit's OPD) for "Prescribed by" -- read through the bill; any failure = no department (the name only)
+async function prescriberDepartment(id) {
+  try {
+    const { data: bl } = await supabase.from('bills').select('prescription_id').eq('id', id).maybeSingle()
+    if (!bl?.prescription_id) return null
+    const { data: rx } = await supabase.from('prescriptions').select('visit:visits(opd:opds(name))').eq('id', bl.prescription_id).maybeSingle()
+    return rx?.visit?.opd?.name || null
+  } catch { return null }
+}
 async function load() {
   if (!billId) { showError('No bill specified.'); return }
   // signed out / session ended: ask to sign in before touching the document (§118)
@@ -252,6 +263,7 @@ async function load() {
   if (supplier && !canPrintSupplierCopy(data.bill)) { showError('A supplier copy can be printed only for a finalised Tax Invoice.'); return }
   const rec = await supabase.rpc('record_document_print', { p_doc_type: supplier ? 'bill_supplier' : 'bill', p_doc_id: billId })
   if (rec.error || !rec.data || (supplier && !rec.data.label)) { showError(safeErrorMessage(rec.error, 'Could not record this print. Please try again.')); return }
+  if (data.prescription) data.prescription.department = await prescriberDepartment(billId)
   const model = buildModel(data, rec.data)
   const draw = size => {
     renderDocument(sheet, model, size)

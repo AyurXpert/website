@@ -1,0 +1,54 @@
+/* Quick-start guides (9 Dec 2026, user guide Step 2): one page per role -- your home, your menu, your 5 daily tasks.
+   The D3 look the staff now see in the app (Plus Jakarta Sans + the D3 tokens of css/d3.css), static, no page script except the
+   shared Print button (js/utils/printButton.js). Contrast pairs as in the D3 spec §1.7. */
+:root {
+  --qs-header: #14532D; --qs-stripe: #F59E0B; --qs-header-sub: #BBF7D0;
+  --qs-page: #C9D3C8; --qs-card: #F3F4EE; --qs-card-border: #AEBCAD; --qs-inset: #FFFFFF;
+  --qs-ink: #0F172A; --qs-ink-strong: #052E16; --qs-ink-2: #475569; --qs-primary: #166534;
+  --qs-saffron: #F59E0B; --qs-on-saffron: #451A03;
+  --qs-terra-bg: #F2D9CC; --qs-terra-border: #C98A6B; --qs-terra-ink: #7C2D12;
+  --qs-info-bg: #DBEAFE; --qs-info-ink: #1E3A8A;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 15px; line-height: 1.6; color: var(--qs-ink); background: var(--qs-page); }
+a { color: var(--qs-primary); font-weight: 600; }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--qs-header); outline-offset: 2px; }
+.qs-top { background: var(--qs-header); border-bottom: 3px solid var(--qs-stripe); color: #fff; padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.qs-top h1 { margin: 0; font-size: 1.3rem; font-weight: 800; letter-spacing: -0.01em; }
+.qs-top .qs-sub { font-size: 0.85rem; color: var(--qs-header-sub); }
+.qs-top .qs-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.qs-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 10px; font: inherit; font-weight: 700; font-size: 0.9rem; text-decoration: none; cursor: pointer; }
+.qs-btn-apply { background: var(--qs-saffron); color: var(--qs-on-saffron); border: none; }
+.qs-btn-outline { background: transparent; color: #fff; border: 1.5px solid #86EFAC; }
+.qs-btn:focus-visible { outline: 3px solid var(--qs-saffron); outline-offset: 2px; }
+main { max-width: 980px; margin: 0 auto; padding: 24px 20px 48px; }
+.qs-card { background: var(--qs-card); border: 1px solid var(--qs-card-border); border-radius: 14px; box-shadow: 0 2px 6px rgba(20,45,25,0.12); padding: 18px 20px; margin: 0 0 18px; }
+.qs-card h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 800; color: var(--qs-ink-strong); }
+.qs-card h3 { margin: 14px 0 6px; font-size: 1rem; font-weight: 800; color: var(--qs-ink-strong); }
+.qs-card p { margin: 0 0 10px; }
+.qs-card ul, .qs-card ol { margin: 0 0 10px; padding-left: 22px; }
+.qs-card li { margin: 4px 0; }
+.qs-menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 8px 0 0; }
+.qs-group { background: var(--qs-inset); border: 1px solid var(--qs-page); border-radius: 12px; padding: 10px 14px; }
+.qs-group-h { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--qs-ink-2); margin: 0 0 4px; }
+.qs-group ul { list-style: none; padding: 0; margin: 0; }
+.qs-group li { margin: 3px 0; }
+.qs-tasks { counter-reset: qs; list-style: none; padding: 0 !important; }
+.qs-tasks > li { counter-increment: qs; position: relative; padding: 10px 12px 10px 52px; margin: 0 0 10px !important; background: var(--qs-inset); border: 1px solid var(--qs-page); border-radius: 12px; }
+.qs-tasks > li::before { content: counter(qs); position: absolute; left: 12px; top: 10px; width: 28px; height: 28px; border-radius: 999px; background: var(--qs-primary); color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.qs-tasks > li > strong:first-child { display: block; color: var(--qs-ink-strong); }
+.qs-note { background: var(--qs-info-bg); color: var(--qs-info-ink); border-radius: 10px; padding: 10px 14px; margin: 10px 0 0; font-size: 0.9rem; }
+.qs-warn { background: var(--qs-terra-bg); color: var(--qs-terra-ink); border: 1px solid var(--qs-terra-border); border-radius: 10px; padding: 10px 14px; margin: 10px 0 0; font-size: 0.9rem; }
+.qs-ui { font-weight: 700; white-space: nowrap; }
+.qs-path { font-weight: 700; }
+footer { text-align: center; font-size: 0.8rem; color: var(--qs-ink-2); padding: 18px; }
+@media print {
+  body { background: #fff; font-size: 12px; }
+  .qs-top { background: #fff; color: var(--qs-ink); border-bottom: 2px solid var(--qs-header); }
+  .qs-top .qs-sub { color: var(--qs-ink-2); }
+  .qs-actions { display: none !important; }
+  .qs-card { box-shadow: none; break-inside: avoid; }
+  main { padding: 0; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

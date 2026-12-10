@@ -86,7 +86,7 @@
 <header class="top-banner">
   <div>
     <h1>Tenant Administration — Master Control Guide</h1>
-    <div class="banner-sub">AyurXpert HMS · Covers admin.html · Last updated: 31 Aug 2026, Session 191</div>
+    <div class="banner-sub">AyurXpert HMS · Covers admin.html (the Dashboard) · Last updated: 9 Dec 2026</div>
   </div>
   <button class="print-btn" data-print>Print / Save PDF</button>
 </header>
@@ -96,14 +96,15 @@
   <aside class="sidebar">
     <div class="sidebar-label">Contents</div>
     <nav>
+      <a href="#whats-new-dec">What's new (Dec 2026)</a>
       <a href="#whats-new">What's new (Nov 2026)</a>
       <a href="#overview">1. Overview</a>
       <a href="#overview-roles" class="sub">1.1 Roles &amp; Access</a>
-      <a href="#overview-nav" class="sub">1.2 Sidebar Navigation</a>
+      <a href="#overview-nav" class="sub">1.2 The menu</a>
 
-      <a href="#stats">2. Statistics</a>
+      <a href="#stats">2. Dashboard</a>
       <a href="#accounts">3. Accounts</a>
-      <a href="#hr">4. Human Resources</a>
+      <a href="#hr">4. Staff &amp; HR</a>
       <a href="#hr-ncism-invite" class="sub">4.1 NCISM Invite to Fill Position</a>
       <a href="#hr-bulk-invite" class="sub">4.1a Bulk Invite, Re-send &amp; Login Emails</a>
       <a href="#hr-credentials" class="sub">4.2 Reg. No. &amp; Licence on Bills</a>
@@ -117,9 +118,9 @@
       <a href="#sub-ncism" class="sub">8.3 NCISM Capacity Plan</a>
 
       <a href="#modules">9. Feature Modules</a>
-      <a href="#abdm-bridge">10. ABDM Bridge</a>
+      <a href="#abdm-bridge">10. ABDM (view only)</a>
       <a href="#abdm-activate" class="sub">10.1 Activating ABDM Services</a>
-      <a href="#quick-links">11. Quick Links</a>
+      <a href="#quick-links">11. Other pages from the menu</a>
 
       <a href="#scenarios">12. Common Scenarios</a>
       <a href="#troubleshoot">13. Troubleshooting</a>
@@ -127,6 +128,17 @@
   </aside>
 
   <main class="main">
+
+    <h2 id="whats-new-dec">What's new (Dec 2026)</h2>
+    <ul>
+      <li><strong>A new look and a new home: the Dashboard.</strong> The white icon bar is gone on admin.html; the dark menu on the left has five groups — Overview · People · Hospital · Compliance &amp; reports · Settings (<a href="#overview-nav">1.2</a>). One page to keep open: <a href="start-super-admin.html">Super Admin quick start</a>.</li>
+      <li><strong>Needs my decision</strong> on the Dashboard: one tile per kind of request (staff sign-ups, requests, leave, credentials, deposits due, fees) with how many are <em>waiting</em>; each opens where it is decided (<a href="#stats">2</a>).</li>
+      <li><strong>NCISM bands</strong> for the hospital OPD and IPD, six figures and a <strong>Departments today</strong> table replace the old Statistics cards and banners.</li>
+      <li><strong>ABDM is view only.</strong> The HFR Facility ID is set by AyurXpert; Save &amp; Register, Deactivate, the Webhook URL box and the discovery test are gone from this page (<a href="#abdm-bridge">10</a>).</li>
+      <li><strong>The Medical Superintendent has a home page of their own, the MS desk</strong> (<a href="start-ms.html">MS quick start</a>). A Dept Admin who is the MS lands there.</li>
+      <li><strong>Deposit waivers</strong> (Overview menu) opens the report in Finance › Collections › Deposit waivers.</li>
+      <li>Moving around all pages (two menu columns, the ☰ drawer on narrow screens): <a href="../user-manual.html#moving-around">User Manual → Moving around</a>.</li>
+    </ul>
 
     <h2 id="whats-new">What's new (Nov 2026)</h2>
     <ul>
@@ -162,38 +174,60 @@
         <thead><tr><th>Role</th><th>Access</th></tr></thead>
         <tbody>
           <tr><td><span class="badge badge-super_admin">super_admin</span></td><td>Full access to every section, plus super_admin-only actions (Promote to Admin, some approval steps).</td></tr>
-          <tr><td><span class="badge badge-dept_admin">dept_admin</span></td><td>Full access to the same sections, except a small number of super_admin-only actions noted where they occur below.</td></tr>
+          <tr><td><span class="badge badge-dept_admin">dept_admin</span></td><td>The same sections, except the super_admin-only actions noted below. The menu has no Deposit waivers; Leave &amp; holidays and the Credentials tile show only for the people who decide them.</td></tr>
         </tbody>
       </table>
     </div>
     <div class="box box-tip">
       <strong>Both roles land here by default</strong>
-      Both <code>super_admin</code> and <code>dept_admin</code> are routed to admin.html on login (see <code>ROLE_HOME</code> in <code>js/config/constants.js</code>).
+      Both super_admin and dept_admin land on the Dashboard (admin.html) after sign-in — except an account whose designation is <strong>Medical Superintendent</strong>, which lands on the MS desk.
     </div>
     <div class="box box-tip">
       <strong>Medical Superintendent, Deputy MS, RMO</strong>
-      These are designations, not roles. The Medical Superintendent needs the Dept Admin role (main or second) and sets the doctors of every OPD through OPD Setup. The Deputy MS and RMO have no OPD Setup. All three keep the Screening duty list and can re-route a patient. The Medical Director only reads the list.
+      These are designations, not roles. The Medical Superintendent needs the Dept Admin role (main or second) and sets the doctors of every OPD through OPD Setup (on the MS desk: Patient flow › Today's OPD doctors). The MS's home page is the MS desk. The Deputy MS and RMO have no OPD Setup. All three keep the Screening duty list and can re-route a patient. The Medical Director only reads the list.
     </div>
 
     <h3 id="overview-nav">1.2 Sidebar Navigation</h3>
-    <p>The left sidebar is an icon-rail that expands to show labels on hover (52px collapsed → 248px expanded). It's organised into four groups: <strong>Operations</strong> (Statistics, Accounts), <strong>Organisation</strong> (Human Resources, HR &amp; Credentials, Departments, Infrastructure, Packages), <strong>Account</strong> (Subscription, Feature Modules, ABDM Bridge), and <strong>Quick Links</strong> (shortcuts to reception.html, opd-admin.html, bed-admin.html, ncism-compliance.html, Monthly Report, NCISM Reports).</p>
+    <p>admin.html has the new look: a top bar (organisation, page groups, 🧾 Help, 🔔, your name, Log out) and a <strong>dark menu on the left</strong> in five groups. Items marked ↗ open another page; the others open a section of this page.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Group</th><th>Items</th></tr></thead>
+        <tbody>
+          <tr><td>Overview</td><td>Dashboard · Needs my decision · Accounts · Finance ↗ · Deposit waivers (opens Finance › Collections › Deposit waivers)</td></tr>
+          <tr><td>People</td><td>Staff &amp; HR · Organisation staff · Credentials ↗ · Leave &amp; holidays</td></tr>
+          <tr><td>Hospital</td><td>Reception ↗ · Departments · Dept &amp; beds ↗ · OPD setup ↗ · Fee structure ↗ · Packages · Infrastructure</td></tr>
+          <tr><td>Compliance &amp; reports</td><td>NCISM compliance ↗ · Monthly report · NCISM reports ("due 10th" when due) · NABH</td></tr>
+          <tr><td>Settings</td><td>Organisation profile · Feature modules · Subscription · ABDM (view only)</td></tr>
+          <tr><td>At the bottom</td><td>Copy organisation code · User guide</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>On other pages with the new look, your Dashboard menu is the <strong>Main menu</strong> column on the left (pulled in to a strip of icons; <strong>›</strong> pulls it out). Below 1024 px wide the menus are inside the <strong>☰</strong> button. Pages that do not have the new look yet (Staff &amp; HR's hr.html, Bed setup) still show the old icon bar. Details: <a href="../user-manual.html#moving-around">User Manual → Moving around</a>.</p>
 
     <hr />
 
-    <h2 id="stats">2. Statistics</h2>
-    <p>The default landing section. Shows today's key numbers at a glance: Patients Today, Revenue Today, Beds Occupied, Pending Approvals, Active Staff, Active Depts.</p>
-    <p>Two compliance banners appear here for NCISM-regulated institutions (Teaching Hospital/College): an <strong>OPD attendance banner</strong> (today's patient count vs. the NCISM-mandated daily target, colour-coded green/amber/red) and an <strong>IPD bed compliance banner</strong> (flags departments whose bed count has drifted out of the NCISM ratio).</p>
-    <p>A <strong>subscription expiry banner</strong> also appears here — see Section 13 (Troubleshooting) if it's showing when you don't expect it, or not showing when you do.</p>
+    <h2 id="stats">2. Dashboard</h2>
+    <p>The default landing section, top to bottom:</p>
+    <ul style="margin: 8px 0 14px 20px; line-height: 2;">
+      <li><strong>Banners</strong> — a data update waiting for you (apply it, or <strong>Later</strong>); the subscription's days left.</li>
+      <li><strong>Needs my decision</strong> — one tile per kind of request, each with how many are <em>waiting</em>: Staff sign-ups to approve (→ Staff &amp; HR › Login Access) · Requests waiting (→ Staff &amp; HR › ⚖️ Approvals) · Leave requests (→ HR › Leave) · Credentials to verify (→ HR › Credentials; Super Admin / MS) · Deposits due (→ Reception › Admissions; the people who may waive) · Fees waiting for approval (→ Fee structure). A count is what is waiting in the hospital, not only what you may decide; you never decide your own request while another person can.</li>
+      <li><strong>NCISM OPD · HOSPITAL · TODAY</strong> — seen against the target, the 75 % line (the hospital's own alert line), this month's average. <strong>NCISM IPD · HOSPITAL</strong> — beds occupied; this month's average is compared with the NCISM minimum, which is a <em>yearly</em> average.</li>
+      <li><strong>Six figures</strong> — Revenue today (net of returns) · Collected today (receipts − refunds) · Patients seen today (NCISM) · Outstanding (&gt; 30 days) · Active staff (how many on leave today) · Departments.</li>
+      <li><strong>Departments today</strong> — per department: OPD seen / target and % (amber 50–74 %, red under 50 %; the % is always printed), beds occupied and occupancy.</li>
+      <li><strong>Small cards</strong> — NCISM setup, NABH, Subscription.</li>
+    </ul>
+    <p>A figure that could not be read shows "could not load", never 0.</p>
+    <p>The <strong>subscription banner</strong> also appears here — see Section 13 (Troubleshooting) if it's showing when you don't expect it, or not showing when you do.</p>
 
     <hr />
 
     <h2 id="accounts">3. Accounts</h2>
-    <p>Five KPI cards (revenue breakdown, pending bills, etc.) giving a financial snapshot of the hospital. This is a read-only summary — actual billing work happens in reception.html, dispensaryPOS.html, and finance.html (see the separate Financial Management user guide for those).</p>
+    <p>Overview › Accounts: five figures — Revenue Today, This Month, Self-Pay Pending, Insurance Claims, Outstanding &gt;30d — over every outstanding bill (a figure that could not be read shows "—" and "could not load"). The top card is the monthly <strong>Admission deposit waivers</strong> report. This is a read-only summary — actual billing work happens in reception.html, dispensaryPOS.html, and finance.html (see the separate Financial Management user guide for those).</p>
 
     <hr />
 
-    <h2 id="hr">4. Human Resources</h2>
-    <p>Two sub-tabs: <strong>All Staff</strong> (a flat list of every staff member) and <strong>Hierarchy</strong> (an org-tree grouped into 12 department sections, including NCISM position ladders for Teaching Hospital/College tenants).</p>
+    <h2 id="hr">4. Staff &amp; HR</h2>
+    <p>Menu: People › <strong>Staff &amp; HR</strong> (the section is titled "Human Resources"). Its tabs: <strong>All Staff</strong> · <strong>NCISM Requirements</strong> · <strong>Staffing Plan</strong> · <strong>Hierarchy View</strong> (an org-tree with the NCISM position ladders for Teaching Hospital / College) · <strong>📨 Bulk invite</strong> · <strong>Login Access</strong> · <strong>🏥 Dept. Staff</strong> · <strong>⚖️ Approvals</strong> · <strong>🏢 Organisation Staff</strong> · <strong>🚫 Relieved Staff</strong> · <strong>📅 Leave &amp; Holidays</strong>, and <strong>🏅 Credentials (Reg. No.) ↗</strong>; <strong>＋ Invite one person</strong> at the top.</p>
     <ul style="margin: 8px 0 14px 20px; line-height: 2;">
       <li><strong>Login Access approvals</strong> — new staff who signed up via signup.html appear here as pending until a super_admin/dept_admin approves them.</li>
       <li><strong>Promote to Admin</strong> — <span class="badge badge-super_admin">super_admin</span> only. Elevates an existing staff member to dept_admin.</li>
@@ -231,7 +265,7 @@
     <p>Bills and prescriptions print the prescriber's Registration No., the dispensing pharmacist's qualification and Registration No., and the organisation's drug / pharmacy licence no. They print <strong>only values your organisation has verified</strong>.</p>
     <ol style="margin: 8px 0 14px 20px; line-height: 2;">
       <li><strong>Staff enter their own details</strong> — Account → 👤 My Profile → <em>Professional Registration</em>: Registration No., issuing council / board and qualification, then <strong>Submit for verification</strong> (doctors, PG scholars / interns, pharmacists, nurses, lab and therapy staff). They should upload a copy of the certificate under Official Documents. A Registration No. typed at staff signup arrives here as a pending submission too.</li>
-      <li><strong>An admin verifies</strong> — the <strong>🏅 HR &amp; Credentials</strong> icon in the left rail, or Human Resources → <strong>🏅 Credentials (Reg. No.)</strong>, opens <code>hr.html</code>'s Credentials tab. <em>Registration on bills — pending verification</em> shows each submission next to what prints now. <strong>✔ Verify</strong> makes it print from that moment; <strong>✖ Reject…</strong> needs a reason, which the staff member sees in My Profile. Nobody can verify their own submission — another super_admin / dept_admin must.</li>
+      <li><strong>An admin verifies</strong> — People › <strong>Credentials ↗</strong> in the menu (or the Dashboard tile "Credentials to verify"), or Staff &amp; HR → <strong>🏅 Credentials (Reg. No.) ↗</strong>, opens <code>hr.html</code>'s Credentials tab. <em>Registration on bills — pending verification</em> shows each submission next to what prints now. <strong>✔ Verify</strong> makes it print from that moment; <strong>✖ Reject…</strong> needs a reason, which the staff member sees in My Profile. Nobody can verify their own submission — another super_admin / dept_admin must.</li>
       <li><strong>Values on file from before verification</strong> keep printing and are labelled "On file (before verification)". They appear in the same pending list with <strong>✔ Verify as on file</strong> (marks them verified without changing them), or use Correct below if they are wrong.</li>
       <li><strong>Changes</strong> — a staff member who submits a change goes back to "Pending"; bills keep printing the previously verified value until the change is approved. A prescription keeps the Reg. No. it was stamped with when it was written.</li>
       <li><strong>Correct</strong> (in <em>Printed on bills now</em>) lets an admin fix a staff member's printed values directly from the original certificate — a reason is required and recorded. You cannot correct your own.</li>
@@ -253,7 +287,7 @@
 
     <h4 style="margin-top:14px">Your hospital's own links (set up before go-live)</h4>
     <ul style="margin: 8px 0 14px 20px; line-height: 1.9;">
-      <li><strong>Admin → 🏢 Organisation Profile → 🔗 Public links</strong> shows two links, each with a <strong>Copy</strong> button: your own <strong>sign-in page</strong> (<code>login.html?t=&lt;your code&gt;</code>) and the patients' <strong>teleconsultation timetable</strong> (<code>consultant-availability.html?tenant=&lt;your code&gt;</code>, it shows your logo when one is set). While teleconsultation is switched off on the platform (the pilot) the timetable lists no doctor.</li>
+      <li><strong>Settings › Organisation profile → 🔗 Public links</strong> shows two links, each with a <strong>Copy</strong> button: your own <strong>sign-in page</strong> (<code>login.html?t=&lt;your code&gt;</code>) and the patients' <strong>teleconsultation timetable</strong> (<code>consultant-availability.html?tenant=&lt;your code&gt;</code>, it shows your logo when one is set). While teleconsultation is switched off on the platform (the pilot) the timetable lists no doctor.</li>
       <li><strong>At setup, install the sign-in link as the desktop shortcut / bookmark on every computer of the hospital.</strong> It opens the sign-in page with your hospital's name and logo.</li>
       <li>After a successful sign-in, a browser also remembers the hospital (only its code — nothing about the person), so the next visit to the plain sign-in page shows your branding too. On a shared computer, <strong>“Not &lt;hospital&gt;? Use another organisation”</strong> under the name makes the browser forget it.</li>
     </ul>
@@ -268,7 +302,7 @@
       <li><strong>Refused admission</strong> — when a patient refuses an advised admission, Reception records the reason ("Refused admission against medical advice"); the advising doctor is alerted and a signature form is printed (Original, reprints "DUPLICATE COPY · No. N").</li>
       <li><strong>The admission counter</strong> — Reception sets the payer on each advice (🛏️ Admission Requests → "💳 Payer &amp; insurance"). For private insurance the insurance case (insurer, TPA, policy, pre-auth status, approved amount, the insurer's letter) is opened <em>before the bed</em> and goes with the patient at admission. An insurance patient may be admitted while the pre-auth is pending (until it is requested it shows "⚠ Pre-auth not requested"); a <strong>rejected</strong> pre-auth makes the patient self-pay and alerts every active receptionist; a deposit that was waived stays waived and the person who waived it is alerted.</li>
       <li><strong>Bed type</strong> — a bed of another type than the doctor's room type preference needs a reason at admission (recorded, audited, sent to the doctor); the bed picker marks such a bed "⚠ Doctor advised: &lt;room type&gt;". General Ward = general / male / female general ward / dormitory beds; Semi-Private = semi-private / twin-sharing; Private = private / deluxe / suite; ICU / HDU = ICU / HDU beds.</li>
-      <li><strong>Deposit</strong> — a self-pay, private-insurance or corporate patient gets the bed after a deposit of more than ₹0 (government schemes: no deposit). Only an active <strong>Finance Manager</strong>, the <strong>Medical Superintendent</strong> (designation) or the <span class="badge badge-super_admin">super_admin</span> can waive it, with a reason. The Super Admin's own admission without an advice with ₹0 counts as the Super Admin's waiver. Every waiver is in the top card of <strong>Admin → 💰 Accounts → Admission deposit waivers</strong> (by month, with the month's count; also "🛏️ Deposit waivers" in the admin menu; the Medical Superintendent also sees it on doctor.html). The Finance Manager reads the same report (read-only) in Finance → 💵 Revenue Tracking → 🛏️ Deposit waivers. The suggested deposit and its percentages (Fee Admin → Admission Advance Policy) are changed only by the <span class="badge badge-super_admin">super_admin</span>, and every change is recorded. An emergency admission is admitted at once and shows "deposit due" until the deposit is paid or waived.</li>
+      <li><strong>Deposit</strong> — a self-pay, private-insurance or corporate patient gets the bed after a deposit of more than ₹0 (government schemes: no deposit). Only an active <strong>Finance Manager</strong>, the <strong>Medical Superintendent</strong> (designation) or the <span class="badge badge-super_admin">super_admin</span> can waive it, with a reason. The Super Admin's own admission without an advice with ₹0 counts as the Super Admin's waiver. Every waiver is in the top card of <strong>Overview › Accounts → Admission deposit waivers</strong> (by month, with the month's count); <strong>Overview › Deposit waivers</strong> opens the same report in Finance. The Medical Superintendent also sees it on doctor.html and from the MS desk (Money decisions › Deposit waivers). The Finance Manager reads it (read-only) in <strong>Finance › Collections › 🛏️ Deposit waivers</strong>. The suggested deposit and its percentages (Fee Admin → Admission Advance Policy) are changed only by the <span class="badge badge-super_admin">super_admin</span>, and every change is recorded. An emergency admission is admitted at once and shows "deposit due" until the deposit is paid or waived.</li>
       <li><strong>Every morning at 08:00 (IST)</strong> the server: expires an advice not admitted within 7 days (the advising doctor is alerted), alerts Reception 2 days before when the insurer has not decided the pre-auth, and reminds the consultant and the Medical Superintendent (no MS: the Super Admin) of an emergency admission not confirmed after 24 hours (once a day).</li>
       <li><strong>Alerts</strong> — the 🔔 bell in the top bar of every page lists each person's own alerts only (nobody reads another person's alerts). Billing alerts go to every active accountant, Finance Manager, the Medical Superintendent and every Super Admin (never the person who caused it, a trainee or a non-billing post); when one of them handles it, every copy shows "✓ Done — … by NAME (Role) at … IST".</li>
       <li><strong>Charges after the lock</strong> — only the <strong>ward in-charge</strong> (designation Ward Sister, Deputy NS or Nursing Superintendent with the role Nurse or Nurse Manager), the accountant, the Finance Manager, the MS and the Super Admin ask to cancel or add a line, with a reason type (Clinical / Billing error). Give the ward in-charges their designation in HR before go-live. Reception and the cashier send a query to the ward in-charges (💬 Ask the ward in-charge). Before the lock the deciders correct a procedure or imaging line's fee in ipd.html → 💰 (Charges — decide only) → Change fee.</li>
@@ -353,8 +387,8 @@
     <p><strong>🧩 Ask to add a procedure</strong> (Session 386b-2b) — OFF unless your Super Admin switches it ON (a reason is required; saved at once, recorded). The registers (Major OT, Minor OT, Kriya Kalpa, Anushastra, Physiotherapy, IPD OT procedures) always record a procedure from the fee list. ON = doctors (and the nurses / therapists who record procedures) see <strong>＋ Ask to add a procedure</strong> to ask the <strong>Fee committee</strong> (the accountant, the Finance Manager, the Medical Superintendent and you) for a missing one: name, section, reason, an optional suggested price; nothing is recorded or billed until it is added, then they record it from the list. OFF = no button; the server refuses a request too. The committee answers in Fee Structure → <strong>Ask-to-add requests</strong>; an approved request becomes a <strong>Pending</strong> fee that goes through the normal fee approval.</p>
     <p><strong>👤 Staff self-signup</strong> (Session 366) — OFF unless your Super Admin switches it ON. OFF = new staff join only through an invite link (single or bulk); someone who types only your organisation code on the join page is told at once, under the code, that your organisation "adds new staff by invite only", and the form cannot be sent. ON = anyone with the code can ask to join (still waiting for approval). Invite links always work. Saved at once, recorded.</p>
     <p><strong>🔗 Share health records via ABDM</strong> (Session 367) — OFF unless your Super Admin switches it ON (a reason is required; saved at once, recorded). OFF = when a patient's ABDM consent asks for records, nothing is sent and ABDM is told the request failed; ABHA verification, linking visits to a patient's ABHA and consents keep working. ON = records are sent only to ABDM or an address the AyurXpert platform has approved, and only the visits the patient's consent names. Only your Super Admin can change it.</p>
-    <p><strong>🎯 OPD department targets</strong> (Session 374, teaching hospitals / colleges) — each clinical department's share of the hospital's daily OPD target, shown as the department bars on the Screening page. These are <strong>hospital targets — not an NCISM rule</strong>: NCISM sets only the hospital total (UG intake × 2 per day, Reg. 42 Table-7). Not set = each department's bed share (Kayachikitsa 20 %, Panchakarma 25 %, Shalya 20 %, Shalakya 10 %, Kaumarabhritya 10 %, Prasuti &amp; Stri Roga 10 %, Agada 5 %, others 0 %). Only your Super Admin changes them: every department, 0–100 % (one decimal), the total at most 100 %, and a reason; saved at once and recorded. <strong>Back to the bed-share defaults</strong> undoes a change.</p>
-    <p><strong>🌸 Panchakarma schedule</strong> (Session 388s1) — therapist.html, for your Super Admin or PK in-charge: <strong>⏱ Schedule settings</strong> sets the working day (default 06:00–20:00), the slot step, the three phase windows (Purvakarma, Pradhana karma, Paschat karma — set them to your own practice), and what happens when a session no longer fits its day (default: the rest of that protocol moves by the same days, the order kept; or leave it unscheduled for the PK in-charge). A reason is required and every change is recorded. The two therapist shifts are shown there read-only: they change through 🗓️ Therapist Duty Roster → ⏰ Shift Times → Request Change (approved by the Medical Superintendent / Deputy MS). <strong>🛏 Dronis and the Kaumara room</strong> (room admins): most rooms have one Droni and need nothing here — the room is booked as one place; add Dronis only for a room with two or more, and only in a male-only or female-only room; a room with Dronis is booked Droni by Droni; tick the Kaumara (pediatric) room. <strong>Before go-live (pilot checklist item 8):</strong> set the shifts and phase windows, then run the shift-time setup check — no phase window may lie outside every shift, and every phase needs therapists of both genders on the duty roster. A request to change the shift times or the roster cycle is decided by the Medical Superintendent or Deputy MS in Human Resources → ⚖️ Approvals (they get a 🔔 alert); the person who asked — the Super Admin included — decides it only when no active MS or Deputy MS exists. Approving a therapist's leave moves that therapist's Panchakarma sessions by itself and alerts the planning doctor and the PK in-charge. With no therapist duty roster published, the doctor's 🗓 Check free capacity shows every date full ("no therapist on duty"). Role by role: User Manual → Therapy → "Panchakarma schedule: what each role sees".</p>
+    <p><strong>🎯 OPD department targets</strong> (Session 374, teaching hospitals / colleges) — each clinical department's share of the hospital's daily OPD target, shown in the Screening page's <strong>▾ Departments</strong> list (closed by default; coloured only for the MS, Deputy MS and Super Admin) and on the Dashboard's Departments today table. These are <strong>hospital targets — not an NCISM rule</strong>: NCISM sets only the hospital total (UG intake × 2 per day, Reg. 42 Table-7). Not set = each department's bed share (Kayachikitsa 20 %, Panchakarma 25 %, Shalya 20 %, Shalakya 10 %, Kaumarabhritya 10 %, Prasuti &amp; Stri Roga 10 %, Agada 5 %, others 0 %). Only your Super Admin changes them: every department, 0–100 % (one decimal), the total at most 100 %, and a reason; saved at once and recorded. <strong>Back to the bed-share defaults</strong> undoes a change.</p>
+    <p><strong>🌸 Panchakarma schedule</strong> (Session 388s1) — therapist.html, for your Super Admin or PK in-charge: <strong>⏱ Schedule settings</strong> sets the working day (default 06:00–20:00), the slot step, the three phase windows (Purvakarma, Pradhana karma, Paschat karma — set them to your own practice), and what happens when a session no longer fits its day (default: the rest of that protocol moves by the same days, the order kept; or leave it unscheduled for the PK in-charge). A reason is required and every change is recorded. The two therapist shifts are shown there read-only: they change through 🗓️ Therapist Duty Roster → ⏰ Shift Times → Request Change (approved by the Medical Superintendent / Deputy MS). <strong>🛏 Dronis and the Kaumara room</strong> (room admins): most rooms have one Droni and need nothing here — the room is booked as one place; add Dronis only for a room with two or more, and only in a male-only or female-only room; a room with Dronis is booked Droni by Droni; tick the Kaumara (pediatric) room. <strong>Before go-live (pilot checklist item 8):</strong> set the shifts and phase windows, then run the shift-time setup check — no phase window may lie outside every shift, and every phase needs therapists of both genders on the duty roster. A request to change the shift times or the roster cycle is decided by the Medical Superintendent or Deputy MS in Staff &amp; HR → ⚖️ Approvals (it opens for an account that also holds the Dept Admin role) (they get a 🔔 alert); the person who asked — the Super Admin included — decides it only when no active MS or Deputy MS exists. Approving a therapist's leave moves that therapist's Panchakarma sessions by itself and alerts the planning doctor and the PK in-charge. With no therapist duty roster published, the doctor's 🗓 Check free capacity shows every date full ("no therapist on duty"). Role by role: User Manual → Therapy → "Panchakarma schedule: what each role sees".</p>
     <p><strong>🩺 Treatment orders</strong> (Session 390 T1a-1) — every procedure the doctor plans in the 🌸 Care Plan is a server treatment order of the consultation, scheduled on the Panchakarma engine. What your Super Admin / Fee committee sets: <strong>Fee Structure → a procedure group → Ordered by</strong> (every department, Shalya only, Prasuti Stri Roga only or Shalakya only — who may order that group's procedures; a reason is required and recorded) and <strong>→ Team size</strong> (your own minimum / usual / maximum therapists for one procedure; the line beside it shows "Now: … (own) · Standard: …"; "Use the standard" goes back to the SOP's value). The leech fees are in the common <strong>Jaloukavacharana</strong> group. <strong>Kriya Kalpa is done by your Panchakarma therapists</strong>: the scheduler never picks a Shalakya-department therapist; one can be chosen by hand for Kriya Kalpa only. <strong>Treatment Rooms:</strong> tick <strong>Aseptic Anushastra unit</strong> on the one room where Jaloukavacharana is done — it is then kept for Jaloukavacharana only — and tick the Kaumara room. A Kriya Kalpa protocol counts as Kriya Kalpa only when your own active fee with its AYUSH code (e.g. PCK59 Tharpana, PCK32 Karnapoorana) is in your Kriya Kalpa group. <strong>Before go-live (pilot checklist item 8):</strong> mark the aseptic room before any plan is saved (until then the scheduler may use it like any room), put your Kriya Kalpa fees in the Kriya Kalpa group, and check the team sizes of the procedures you use.</p>
     <p><strong>Department procedures — booked sittings</strong> (Session 391 T1a-2; ordered in the doctor's one <strong>🩹 Procedures</strong> box since Session 392 T1b) — the Shalya, Shalakya and Prasuti / Stri Roga procedures a doctor plans are treatment orders booked into each department's own slots. What you set: <strong>Procedure slots and places</strong> — the department head on <strong>My Department</strong>, or the Medical Superintendent / Super Admin on <strong>Dept. Procedures → ⚙ Procedure slots and places</strong>: the days, the hours, one slot's length and where the sittings are done (a procedure bay, chair or table), from a date (never back-dated, a reason, recorded), and the department's places — one place = one sitting at a time. The last slot of the day ends by the end time you set (09:00–13:00 with 30-minute slots = 8 slots, the last at 12:30). A department with no slots offers no slot (the order lists the sittings as "no slot"). <strong>Fee Structure → the Anushastra / Minor OT / Shalakya procedures / Prasuti Stri Roga group → Procedure settings</strong> (the Fee committee, a reason, recorded): the consent before the sitting (default: needed for every procedure of the Shalya, Prasuti and Shalakya groups — Anushastra, Kshara sutra, Minor OT, Shalakya procedures and Prasuti Stri Roga; the page shows the default as the server decides it; the Fee committee may switch it off for one fee, with a reason, recorded; one consent linked to the order covers the whole course; an entry without an order that needs consent records it in the same step or as "Emergency — consent to follow", the MS and the department head alerted after 24 hours; who reads department procedures: the MS / Super Admin all, the department head and its doctors their department, nurses the lists, reception / cashier the booked sittings only), <strong>Intimate</strong> (a female performer or a female chaperone at Start; default: yes for a Prasuti Stri Roga fee, no for the others — "the group default", "yes" or "no" per fee) and the usual course offered to the doctor. <strong>Kshara Sutra</strong> has its own group (Shalya): the Kshara sutra fees (AYUSH SK04–SK11, or a name with Kshara sutra) were moved out of Anushastra, and each procedure is offered under one group only — check that every Kshara sutra fee is in the Kshara Sutra group (a Kshara sutra fee in OPD charges was moved there too). The department groups (Anushastra, Kshara Sutra, Minor OT, Shalakya procedures, Prasuti Stri Roga) are never <strong>Offered in OPD</strong>: the switch was turned off where it was on (recorded) and is refused from now on; their procedures are only ever "booked sittings" in the doctor's one <strong>🩹 Procedures</strong> box (Session 392 T1b), never "today, no booking". A chaperone at Start is an active female staff member in a clinical, nursing or attendant role (never an admin or accounts account). A sitting <strong>without a doctor's order</strong> (for example an emergency) is opened only by the department head or the Medical Superintendent — a Super Admin account only when it also holds the doctor role — with a reason; it is marked, recorded and listed weekly for the Medical Superintendent. The Prasuti local procedures (Yoni prakshalana and the others, PCK67–PCK71) were moved from the Panchakarma group to <strong>Prasuti Stri Roga</strong> and marked intimate (owner decision D2-2). <strong>Before go-live:</strong> set the slots and the places of each of the three departments, check the procedure settings of the fees you use (the Fee committee confirms Consent and Intimate on every Prasuti fee).</p>
     <p><strong>🗓 Screening duty list</strong> (Session 374, Screening page → 🗓 Screening duty) — only the staff on a day's list can start a counter, see the Screening queue, open and route patients that day. The list is kept by your <strong>Super Admin, Medical Superintendent, Deputy MS or RMO</strong> (the Medical Director can see it), for today and up to 7 days ahead; taking someone off needs a reason and is recorded (nothing is deleted). Put your screeners on the list before the OPD opens each day.</p>
@@ -365,7 +399,7 @@
       <li><strong>Follow-up window</strong> — Fee Management → <em>↩ Follow-up consultation window</em>. A returning patient pays your active "Follow-up Consultation" fee when the last consultation in the <em>same OPD</em> (or a doctor's internal referral to that OPD) was within this many days; empty = the default of 30 days (to give no follow-up rate at all, keep no active "Follow-up Consultation" fee). Changed only by the Super Admin or the Finance Manager, with a reason (recorded). Reception may still charge another consultation fee, but must give a reason, which is recorded.</li>
       <li><strong>One active fee per type</strong> — Fee Management warns "More than one active fee of the same type — keep one" (e.g. two hospital-wide consultation fees). Deactivate the extra one; a new second active fee of a type is refused when it is approved. The fee types now include <em>Follow-up Consultation Fee</em> and <em>Teleconsultation Fee</em>.</li>
       <li><strong>Doctors on duty</strong> — OPD Setup (and the HOD's My Department page): "Active today" now means ticked <em>for today's date</em>. Tomorrow nobody is on duty in that OPD until ticked again — press <strong>↻ Copy yesterday's doctors</strong> each morning before OPD opens (recorded). Reception, Screening and the doctor's queue all follow it. <strong>The Medical Superintendent</strong> may change the doctors of <em>every</em> department's OPD (Session 375); the HOD only their own department; every change is recorded (who, when, which OPD).</li>
-      <li><strong>Reception tabs</strong> — on reception.html, ⚙ (Arrange the tabs) → <em>Save as the hospital default</em> (Super Admin, with a reason): the tab order and which tabs sit on the bar for every receptionist. Each receptionist can still keep their own arrangement.</li>
+      <li><strong>Reception menu</strong> — on reception.html, <strong>⚙ Arrange this menu</strong> (bottom of the Reception menu; the window is titled "Arrange the tabs") → <em>Save as the hospital default</em> (Super Admin, with a reason): the tab order and which tabs sit on the bar for every receptionist. Each receptionist can still keep their own arrangement.</li>
     </ul>
     <p><strong>Counter sale (walk-in, no prescription)</strong> — shown above the module grid when your organisation has the pharmacy module. It is <strong>ON</strong> unless you switch it off. When ON, the pharmacist, cashier and admins can sell to a walk-in customer from Dispensary POS (NDPS, Schedule H1 and Schedule H medicines are always refused there). When OFF, only prescriptions can be dispensed. Only your organisation's Super Admin can switch it, using its own Switch ON / Switch OFF button (it is saved at once, not with "Save Changes"), and every change is recorded in the audit log.</p>
 
@@ -389,35 +423,28 @@
 
     <hr />
 
-    <h2 id="abdm-bridge">10. ABDM Bridge</h2>
-    <p>Shows recent ABDM (Ayushman Bharat Digital Mission) callback activity — HIP linking, consent requests, and health data exchange events routed through the tenant's ABDM integration. AyurXpert's ABDM Bridge (Sandbox ID <code>SBXID_033899</code>; production certification in progress) is shared by every tenant on the platform — you will not need any certification of your own. What your organisation does still need, one time, is its own Health Facility Registry (HFR) Facility ID, covered in 10.1 below.</p>
+    <h2 id="abdm-bridge">10. ABDM (view only)</h2>
+    <p>Menu: Settings › <strong>ABDM (view only)</strong>. It shows this organisation's ABDM facility registration (set by AyurXpert) and the <strong>Recent ABDM Callbacks</strong> (HIP linking, consent requests and health-data exchange events), with <strong>Refresh</strong>. AyurXpert's ABDM Bridge (Sandbox ID <code>SBXID_033899</code>; production certification in progress) is shared by every tenant on the platform — you do not need any certification of your own.</p>
 
-    <p><strong>ABDM is opened by AyurXpert, not from this page.</strong> Until then every ABDM place in the application shows "ABDM — coming soon", and an HFR Facility ID cannot be entered. The steps below apply only after AyurXpert has opened ABDM for your organisation.</p>
+    <p><strong>ABDM is opened by AyurXpert, not from this page.</strong> Until then every ABDM place in the application shows "ABDM — coming soon".</p>
     <h3 id="abdm-activate" style="scroll-margin-top: 10px">10.1 Activating ABDM Services (HFR Facility Registration)</h3>
-    <p>Until this is done, <strong>every</strong> ABDM function is blocked for your organisation — this includes basic ABHA verification/enrollment, not just Scan &amp; Share or consent-based data exchange. This is a deliberate, complete block (8 Aug 2026) rather than a partial one: nothing about ABDM works until your Facility ID is registered, full stop. Your organisation's normal HMS operation (patients, visits, prescriptions, billing) is entirely unaffected — it never depended on ABDM. This is entirely self-service — <span class="badge badge-super_admin">super_admin</span> only, no platform admin involvement needed.</p>
+    <p>Your organisation needs its own <strong>Health Facility Registry (HFR) Facility ID</strong>. Until ABDM is opened and the Facility ID is registered, every ABDM function is blocked for your organisation (including ABHA verification and enrolment). Normal HMS work (patients, visits, prescriptions, billing) never depends on ABDM.</p>
 
     <ol class="steps">
-      <li><span class="step-num">1</span><div class="step-body"><strong>Register with India's Health Facility Registry (HFR)</strong> — go to <code>facility.abdm.gov.in</code> and register your hospital using its own PAN/license details. You'll receive a <strong>Facility ID</strong> (e.g. <code>IN2910XXXXXX</code>). You don't need to wait for full "Validated" status — "Submitted" is enough for ABDM services to work.</div></li>
-      <li><span class="step-num">2</span><div class="step-body"><strong>Open ABDM Bridge Configuration</strong> — in admin.html's sidebar, click <strong>🏛️ ABDM Bridge</strong> (Section 10 above).</div></li>
-      <li><span class="step-num">3</span><div class="step-body"><strong>Enter your Facility ID</strong> — in the "This Organisation's HFR Facility Registration" panel, paste the Facility ID from Step 1. Optionally set a Display Name (max 15 characters) — this is what patients see when searching for your facility on the ABHA app.</div></li>
-      <li><span class="step-num">4</span><div class="step-body"><strong>Click "Save &amp; Register with ABDM"</strong> — this does two things in one click: saves the Facility ID to your organisation's record, and registers it live with ABDM's own systems as a service under AyurXpert's Bridge. Both are required — the first alone is not enough for ABDM to recognize your facility.</div></li>
-      <li><span class="step-num">5</span><div class="step-body"><strong>Confirm</strong> — the status message should read "✅ Registered — Facility ID … is now live on AyurXpert's ABDM Bridge." ABDM services are active for your organisation from this point, no further setup or waiting required.</div></li>
+      <li><span class="step-num">1</span><div class="step-body"><strong>Register with India's Health Facility Registry (HFR)</strong> — go to <code>facility.abdm.gov.in</code> and register your hospital with its own PAN / licence details. You receive a <strong>Facility ID</strong> (e.g. <code>IN2910XXXXXX</code>).</div></li>
+      <li><span class="step-num">2</span><div class="step-body"><strong>Send it to AyurXpert</strong> — write to <strong>support@ayurxpert.com</strong> with the Facility ID (and, if you want one, the Display Name patients see on the ABHA app, at most 15 characters).</div></li>
+      <li><span class="step-num">3</span><div class="step-body"><strong>AyurXpert registers it</strong> — the platform registers the Facility ID with ABDM and opens ABDM for your organisation. You see it on Settings › ABDM (view only): the HFR Facility ID, HIU ID and Display Name are read-only and say "Set by AyurXpert — contact support to change."</div></li>
     </ol>
 
-    <div class="box box-warn">
-      <strong>A Facility ID can only belong to one organisation on the platform</strong>
-      If you enter a Facility ID already registered to another tenant, Save will be rejected with a clear message naming the conflicting organisation — double-check the ID from your HFR registration email/portal before entering it here.
-    </div>
-
     <div class="box box-tip">
-      <strong>Correcting a wrong Facility ID, or deactivating entirely</strong>
-      If you save a different Facility ID than the one currently registered, the previous one is automatically withdrawn from AyurXpert's ABDM Bridge — no orphaned registration is left behind. To stop ABDM services for your organisation entirely (without switching to a different Facility ID), use the <strong>🚫 Deactivate</strong> button next to Save — this withdraws the current Facility ID from the Bridge and clears the local record. Re-enter a Facility ID and save again any time to reactivate.
+      <strong>A wrong Facility ID, or stopping ABDM</strong>
+      Contact AyurXpert support. A Facility ID can belong to only one organisation on the platform; it is changed or withdrawn only by the platform.
     </div>
 
     <hr />
 
-    <h2 id="quick-links">11. Quick Links</h2>
-    <p>Shortcuts to pages that live outside the Master Control shell but are frequently needed by an admin: Reception (reception.html), OPD Setup (opd-admin.html), Dept &amp; Beds (bed-admin.html), NCISM Compliance (ncism-compliance.html), Monthly Report, and NCISM Reports (the monthly SDF/compliance upload workflow — has its own due-date alert around the 8th–10th of each month).</p>
+    <h2 id="quick-links">11. Other pages from the menu</h2>
+    <p>The old "Quick Links" are now in the menu: <strong>Hospital</strong> — Reception ↗ (reception.html), Dept &amp; beds ↗ (bed-admin.html), OPD setup ↗ (opd-admin.html), Fee structure ↗ (fee-admin.html); <strong>Compliance &amp; reports</strong> — NCISM compliance ↗ (ncism-compliance.html), Monthly report, NCISM reports (the monthly SDF / compliance upload; the item shows "due 10th" when it is due), NABH.</p>
 
     <h3 id="reference-shelf" style="scroll-margin-top: 10px">11.1 SOP Library and Reference Documents</h3>
     <p><strong>SOP Library (your hospital's register).</strong> Staff of your organisation can read it. Only the Super Admin, a Dept Admin, or an account holding Dept Admin as a second role can add or change an entry; the server refuses everyone else, whatever the page shows. An entry is never deleted: <strong>Archive</strong> sets it to Superseded. The MS, the MD and the Principal hold Dept Admin, so they can open and change it too.</p>
@@ -439,7 +466,7 @@
 
     <div class="scenario">
       <h4>C. A staff member is locked out of MFA</h4>
-      <p>First ask whether they saved their backup codes: on the code screen, <em>Lost your device? Use a backup code instead</em> lets them in without you. Otherwise: Human Resources → their profile → <strong>Reset MFA</strong> (Super Admin only) → give the reason → <strong>Reset two-factor sign-in</strong>. This clears their enrolled factor so they set it up again at their next sign-in. You must be signed in with your own code; you cannot reset your own.</p>
+      <p>First ask whether they saved their backup codes: on the code screen, <em>Lost your device? Use a backup code instead</em> lets them in without you. Otherwise: Staff &amp; HR → their profile → <strong>Reset MFA</strong> (Super Admin only) → give the reason → <strong>Reset two-factor sign-in</strong>. This clears their enrolled factor so they set it up again at their next sign-in. You must be signed in with your own code; you cannot reset your own.</p>
     </div>
 
     <div class="scenario">
@@ -489,7 +516,7 @@
 
     <div class="box box-warn">
       <strong>The subscription expiry banner isn't showing even though we're close to expiry</strong>
-      The banner (and the red dot on the sidebar's Subscription item) only appears within 30 days of the effective expiry date. Check Section 8.1 for what date is actually being used — if Subscription Expiry isn't set and the plan is no longer Trial, there may be no date for the banner to compare against.
+      The banner only appears within 30 days of the effective expiry date. Check Section 8.1 for what date is actually being used — if Subscription Expiry isn't set and the plan is no longer Trial, there may be no date for the banner to compare against.
     </div>
 
     <div class="box box-warn">
@@ -535,6 +562,6 @@
   </main>
 </div>
 
-<footer>AyurXpert Technologies™ — Internal reference document. Last updated 15 Nov 2026.</footer>
+<footer>AyurXpert Technologies™ — Internal reference document. Last updated 9 Dec 2026.</footer>
 </body>
 </html>

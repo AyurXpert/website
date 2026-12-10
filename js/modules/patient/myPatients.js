@@ -21,6 +21,7 @@
 // Imaging has no payment_status column (TODO_LATER.md §80) — shown as "Billing not tracked".
 
 import { todayISTStr, istDayRangeUTC } from '../../utils/dateUtils.js';
+import { prescriberName } from '../../utils/prescriberName.js';
 import { AWAITING_SIGNOFF, DOCTOR_PROVISIONAL, isAwaitingSignOff, hiddenValueText } from '../lab/signOff.js';   // §267
 
 let _sb = null, _esc = s => String(s ?? '');
@@ -257,7 +258,7 @@ function _rxHtml(rxRows) {
       <span style="color:#666;margin-left:8px">${_esc([r.dosage, r.frequency, r.timing].filter(Boolean).join(' · '))}${r.duration ? ' × ' + _esc(r.duration) : ''}</span>
       ${r.anupana ? `<span style="color:#888;margin-left:6px">with ${_esc(r.anupana)}</span>` : ''}
     </div>`).join('') : '<div class="vh-muted">No items recorded.</div>';
-  const presc = rx.prescriber_display_name || rx.prepared_by_name;
+  const presc = prescriberName(rx.prescriber_display_name) || rx.prepared_by_name;   // owner, 9 Dec 2026: never a raw role code
   const prescLine = presc ? `<div class="vh-muted" style="margin-top:6px">Prescribed by ${_esc(presc)}${rx.prescriber_registration_number ? ' · Reg. ' + _esc(rx.prescriber_registration_number) : ''}${rx.prepared_by_name && rx.prepared_by_name !== presc ? ` (originally drafted by ${_esc(rx.prepared_by_name)})` : ''}</div>` : '';
   // Session 338: reprint -- the server marks it Original / DUPLICATE COPY No. N
   const reprint = rx.review_status === 'finalized' && !rx.is_deleted

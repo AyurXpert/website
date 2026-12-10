@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quick start — Doctor | AyurXpert HMS</title>
+  <link rel="stylesheet" href="../css/fonts/pj-400-500-600-700-800.css"/>
+  <link rel="stylesheet" href="quickstart.css"/>
+<script src="../js/utils/printButton.js" defer></script>
+</head>
+<body>
+<header class="qs-top">
+  <div>
+    <h1>Quick start — Doctor</h1>
+    <div class="qs-sub">Your home, your menu, your 5 daily tasks · also for PG scholars and interns</div>
+  </div>
+  <div class="qs-actions">
+    <a class="qs-btn qs-btn-outline" href="../user-manual.html#doctor">📖 Full guide: Doctor</a>
+    <a class="qs-btn qs-btn-outline" href="../user-manual.html#moving-around">🧭 Moving around</a>
+    <button type="button" class="qs-btn qs-btn-apply" data-print>🖨 Print</button>
+  </div>
+</header>
+<main>
+
+  <section class="qs-card" aria-labelledby="home-h">
+    <h2 id="home-h">Your home: the Doctor page</h2>
+    <ul>
+      <li><strong>NCISM strip at the top</strong> — your department today: OPD seen / target and %, IPD beds occupied. Click <span class="qs-ui">▾ Details</span> for the full OPD and IPD cards.</li>
+      <li><strong>Queue column</strong> — your patients waiting. Above it, cards appear only when something needs you: 🚑 Emergency admissions to confirm (within 24 h), 💰 Admissions awaiting the deposit, 🔬 Waiting for today's report, 🔬 Awaiting reports.</li>
+      <li><strong>The open patient</strong> — one header row: token, name, age / sex, NEW or FOLLOW-UP, UHID, the chief complaint, and chips. The red <strong>⚠ allergy</strong> chip opens the patient's allergies to view or change (Manage); the <strong>🩺 Screening</strong>, referral and <strong>🚨 High-risk pregnancy</strong> chips open their details. ABHA, phone, Prakriti and last visit are under <span class="qs-ui">▾ More</span>.</li>
+      <li><strong>Tabs, in visit order</strong> — 📝 History · 🩺 Examination · 🔬 Investigations · 📋 Assessment &amp; Diagnosis · 💊 Prescription · 🌿 Advice · 📤 Disposition. Other tabs (Proforma, 🩹 Procedures, 🌸 Panchakarma, Admission, Visha Register, ABDM Records) appear when they apply to the visit. A tab gets a <strong>✓</strong> once its key item is <em>saved</em>: History (chief complaint), Examination (a vital or finding), Assessment &amp; Diagnosis (a diagnosis), Prescription (a medicine, or "without prescription"), Disposition (an outcome).</li>
+      <li><strong>The action bar at the bottom</strong> — <span class="qs-ui">✓ Complete &amp; Send to Pharmacy</span>, <span class="qs-ui">Next patient ›</span>, <span class="qs-ui">Med Cert</span>, <span class="qs-ui">Media</span>, <span class="qs-ui">Print Rx</span>, <span class="qs-ui">✕ Close</span> (and Join Call, Escalate to Emergency, Swasthya Card where they apply).</li>
+    </ul>
+  </section>
+
+  <section class="qs-card" aria-labelledby="menu-h">
+    <h2 id="menu-h">Your menu (the dark column on the left)</h2>
+    <p>The menu starts pulled in as a narrow strip of icons; the <strong>›</strong> handle pulls it out (your choice is remembered). <strong>The menu changes only the queue list — the open patient stays open and typed work is never lost.</strong></p>
+    <div class="qs-menu">
+      <div class="qs-group"><p class="qs-group-h">My work</p><ul><li>OPD queue</li><li>Tele (only while teleconsultation is on)</li><li>IPD ward round (your department)</li><li>My admitted patients (yours)</li><li>Review (trainees) — consultants, when review is on</li><li>Panchakarma</li><li>My stats</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Records</p><ul><li>Search patients</li><li>My patients</li><li>Referrals in</li><li>ABDM ("soon" when ABDM is off)</li></ul></div>
+    </div>
+    <p class="qs-note"><strong>My stats</strong> shows only your own patients: your consultations today and this month (labelled "your consultations (not the NCISM count)"), and in IPD: in ward now, admitted this month, discharged this month, plus what is pending on you.</p>
+  </section>
+
+  <section class="qs-card" aria-labelledby="tasks-h">
+    <h2 id="tasks-h">Your 5 daily tasks</h2>
+    <ol class="qs-tasks">
+      <li><strong>Open the next patient</strong>Click a patient in the OPD queue. Glance at the header chips first — allergy, Screening findings, referral.</li>
+      <li><strong>Write the consultation, tab by tab</strong>History → Examination → Investigations (tests you order) → Assessment &amp; Diagnosis (at least a <strong>provisional diagnosis</strong>; also Clinical reasoning and, when needed, 🚩 Flag Mental Health Concern / 📋 MHA 2017 Consent) → Prescription (add a medicine, or "finish without a prescription") → Advice → Disposition (choose the outcome). Your work is saved as a draft as you go.</li>
+      <li><strong>Complete and move on</strong>Press <span class="qs-ui">✓ Complete &amp; Send to Pharmacy</span>. It stays grey until a provisional diagnosis is entered; press the grey button or the <span class="qs-ui">ⓘ</span> beside it to see what is missing. Then <span class="qs-ui">Next patient ›</span> opens the next waiting token (it asks first if something is not saved).</li>
+      <li><strong>Act on the alert cards</strong>Reports ready, emergency admissions to confirm and admissions awaiting the deposit appear above the queue only when there is something to do. Open each and act.</li>
+      <li><strong>See your admitted patients</strong><span class="qs-path">My work › IPD ward round</span> (department) or <span class="qs-path">My admitted patients</span> (yours) → choose the patient → write the round note → <span class="qs-ui">✓ Save round</span> → <span class="qs-ui">Next admitted patient ›</span>. <span class="qs-ui">🏥 Open in IPD →</span> opens the full admission. On a phone the round opens full screen, with Save round · Next patient › · Back at the bottom.</li>
+    </ol>
+    <p class="qs-note"><strong>Medical Superintendent?</strong> Your home is the MS desk — see the <a href="start-ms.html">MS quick start</a>.</p>
+    <p class="qs-warn"><strong>PG scholars and interns:</strong> you write the full consultation and press <span class="qs-ui">📝 Submit for Review</span>; your consultant finalises it from <span class="qs-path">My work › Review (trainees)</span>.</p>
+  </section>
+
+</main>
+<footer>Last updated: 9 Dec 2026 · AyurXpert HMS · AyurXpert Technologies&#8482; · support@ayurxpert.com</footer>
+</body>
+</html>

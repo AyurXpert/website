@@ -1,5 +1,6 @@
 import { requireAuth, getCurrentProfile, getCurrentTenantId, getCurrentRole, getCurrentSecondaryRole, hasModule } from '../core/auth.js';
 import { initNavbar } from '../components/navbar.js';
+import { renderD3Menu, setD3Count, setD3Active, d3MenuToggle } from '../components/d3Menu.js';
 import { supabase } from '../core/db/supabaseClient.js';
 import { logAudit } from '../core/auditLogger.js';
 import { escapeHtml as _esc } from '../utils/validators.js';
@@ -8,6 +9,8 @@ import { safeErrorMessage } from '../utils/errors.js';
 import { todayLocalStr, todayISTStr, istDayStartUTC } from '../utils/dateUtils.js';
 import { initCorrections, defineCorrection, corrRowClass, corrCell } from '../modules/registers/corrections.js';
 import { uhidOf } from '../utils/uhid.js';
+import { genderLetter } from '../utils/gender.js';
+import { prescriberLabel } from '../utils/prescriberName.js';
 import { notify } from '../components/notify.js';
 import { aggregateByMedicine } from '../modules/inventory/stockByMedicine.js';
 import { mountVisitsBillsSearch } from '../modules/billing/visitsBillsSearch.js';
@@ -53,7 +56,7 @@ let _activeRxId     = null;
 let _activeRx       = null;
 let _activeIpdAdmissionId = null;   // set when _activeRx.patient_type === 'ipd' (Session 296)
 let _cartItems      = [];    // {medicine_id, name, price, qty, fromRx}
-let _filter         = 'pending';
+let _filter         = 'opd';   // Part B1: 'opd' | 'ipd' | 'done' | 'register' (older: 'pending' | 'all')
 let _rxPayerMap     = {};    // rxId → payer_type (populated during loadQueue)
 let _mode           = 'rx';  // Session 341: 'rx' (a prescription from the queue) or 'counter' (a walk-in sale)
 let _counterPatient = null;  // Session 341: optional patient of this organisation picked for a counter sale
@@ -65,6 +68,14 @@ document.getElementById('q-date').textContent = new Date().toLocaleDateString('e
 });
 
 // ── Helpers ───────────────────────────────────────
+// Dispensary Part A1 (owner, 8 Dec 2026): a late answer never lands on the screen. Every async load takes a ticket;
+// a newer load of the same kind (or a close / a switch) makes the older ticket stale, and its answer is dropped.
+const _seqs = {};
+function _ticket(key) { const n = (_seqs[key] = (_seqs[key] || 0) + 1); return () => _seqs[key] === n; }
+function _cancelLoads(key) { _seqs[key] = (_seqs[key] || 0) + 1; }
+const _RX_BTN = '✓ Dispense & bill (F9)';
+const _CS_BTN = '✓ Sell & print bill (F9)';
+
 function _timeAgo(ts) {
   const m = Math.floor((Date.now() - new Date(ts)) / 60000);
   if (m < 1) return 'Just now';
@@ -74,18 +85,22 @@ function _timeAgo(ts) {
 
 // ── Load inventory ────────────────────────────────
 let _formularyNames = new Set();
+let _invRows = [];   // Part A4: the raw batch rows (medicine + batch number -> inventory row) for the register entries
 
 async function loadInventory() {
+  const live = _ticket('inventory');
   try {
     const [invRes, fRes] = await Promise.all([
       supabase.from('inventory')
-        .select('id, medicine_id, stock_quantity, mrp, cost_price, gst_percent, is_student_batch, is_high_risk, is_lasa, lasa_pair, is_schedule_h, is_schedule_h1, is_schedule_e1, is_ndps, batch_number, expiry_date, inward_date, medicine:medicines(id,name,is_schedule_e1)')
+        .select('id, medicine_id, stock_quantity, mrp, cost_price, gst_percent, is_student_batch, is_high_risk, is_lasa, lasa_pair, is_schedule_h, is_schedule_h1, is_schedule_e1, is_ndps, batch_number, expiry_date, inward_date, medicine:medicines(id,name,strength,dosage_form,is_schedule_e1)')
         .eq('tenant_id', tenantId),
       supabase.from('hospital_formulary')
         .select('medicine_name')
         .eq('tenant_id', tenantId)
         .eq('is_active', true),
     ]);
+    if (!live()) return;
+    _invRows = invRes.data || [];
     // Session 331 real batches: one entry per medicine -- total sellable stock, priced at the batch that
     // sells first (earliest expiry), the same batch create_pharmacy_sale() would take; student batches excluded.
     _inventory = aggregateByMedicine(invRes.data).filter(i => i.medicine?.name);
@@ -97,27 +112,66 @@ async function loadInventory() {
       _ctrl.set(r.medicine_id, c);
     }
     _formularyNames = new Set((fRes.data || []).map(f => f.medicine_name.toLowerCase()));
-  } catch { _inventory = []; }
+  } catch { if (live()) { _inventory = []; _invRows = []; } }
 }
 
-// ── Match medicine name to inventory ─────────────
-function _matchInventory(name) {
-  if (!name) return null;
-  const n = name.toLowerCase().trim();
-  return _inventory.find(i => i.medicine.name.toLowerCase() === n)
-      || _inventory.find(i => i.medicine.name.toLowerCase().includes(n))
-      || null;
+// ── Link a prescribed medicine to this pharmacy's stock ─────────────
+// Dispensary Part A2 (owner, 8 Dec 2026): EXACT only. The prescription's own medicine_id wins; else ONE stock item whose
+// name equals the prescribed name (case and spaces ignored). No exact match, or more than one, -> the row shows a picker and
+// stays unlinked until the pharmacist chooses; a partial ("name contains") match is only ever OFFERED in that picker.
+const _norm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+function _linkStock(item) {
+  if (item.medicine_id) {
+    const inv = _inventory.find(i => i.medicine_id === item.medicine_id) || null;
+    return { inv, medicine_id: item.medicine_id, candidates: [] };
+  }
+  const n = _norm(item.medicine_name);
+  if (!n) return { inv: null, medicine_id: null, candidates: [] };
+  const exact = _inventory.filter(i => _norm(i.medicine.name) === n);
+  if (exact.length === 1) return { inv: exact[0], medicine_id: exact[0].medicine_id, candidates: [] };
+  // owner hands-on fix 4 (9 Dec 2026): no exact match -> the stock names CLOSEST to the prescribed one, closest first (a typo such as
+  // "Yogaraja gugguly" still offers "Yogaraja Guggulu"); never picked for the pharmacist
+  const candidates = exact.length ? exact
+    : _inventory.map(i => ({ i, sc: _nameScore(n, _norm(i.medicine.name)) })).filter(x => x.sc >= 0.6)
+      .sort((a, b) => b.sc - a.sc || a.i.medicine.name.localeCompare(b.i.medicine.name)).slice(0, 8).map(x => x.i);
+  return { inv: null, medicine_id: null, candidates, ambiguous: exact.length > 1 };
 }
+// how close two normalised names are, 0..1: the whole name (edit distance), word by word (each prescribed word of 3+ letters against
+// its closest stock word), or one name containing the other
+function _lev(a, b) {
+  const m = a.length, n = b.length;
+  if (!m || !n) return Math.max(m, n);
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+}
+const _ratio = (a, b) => 1 - _lev(a, b) / Math.max(a.length, b.length, 1);
+function _nameScore(rx, stock) {
+  if (!rx || !stock) return 0;
+  const whole = _ratio(rx, stock);
+  const contains = stock.includes(rx) || rx.includes(stock) ? 0.9 : 0;
+  const rw = rx.split(' ').filter(w => w.length >= 3), sw = stock.split(' ').filter(w => w.length >= 3);
+  const words = rw.length && sw.length ? rw.reduce((t, w) => t + Math.max(...sw.map(x => _ratio(w, x))), 0) / rw.length : 0;
+  return Math.max(whole, contains, words);
+}
+const _stockLabel = i => [i.medicine.name, i.medicine.strength, i.medicine.dosage_form].filter(Boolean).join(' · ')
+  + ` — ₹${i.mrp || 0} · stock ${i.stock_quantity ?? 0}`;
 
 // ── Load prescription queue ───────────────────────
 const _QUEUE_SELECT = `
-      id, created_at, status,
-      visit:visits(id, token_number, chief_complaint, doctor_id, bills(payer_type)),
+      id, created_at, status, patient_type, prescriber_display_name, prescriber_identity,
+      visit:visits(id, token_number, chief_complaint, doctor_id, bills(payer_type), opd:opds(name)),
       patient:patients(id, uhid, name, phone, address, abha_number, abha_address),
       items:prescription_items(id, medicine_name, medicine_id, dosage, frequency, duration)
     `;
 let _returnedRx = new Map();   // Session 344b: prescription id -> { return_no, returned_at, document_number }
+let _qRows = [], _qStart = null, _qFirstDone = false;   // Part B1: the last queue answer (the tabs and the search filter it without a new read)
 async function loadQueue() {
+  const live = _ticket('queue');   // Part A1: an older queue answer never overwrites a newer one
   const start = new Date(istDayStartUTC(todayISTStr()));   // IST midnight, any device clock (TODO §59)
 
   const { data, error: qErr } = await supabase
@@ -148,54 +202,101 @@ async function loadQueue() {
     if (odErr) console.error('pharmacy returned prescriptions load error:', odErr.message);
     older = (od || []).filter(r => r.status !== 'dispensed');
   }
-  const rows = [...older, ...(data || [])];
-  const pending = rows.filter(r => r.status !== 'dispensed');
-  document.getElementById('q-count').textContent = pending.length;
+  if (!live()) return;
+  _qRows = [...older, ...(data || [])];
+  _qStart = start;
+  // the first answer of the page: nothing waiting in OPD but IPD indents are -> open on the IPD indents tab (never later: the
+  // pharmacist's own tab choice is kept)
+  if (!_qFirstDone) {
+    _qFirstDone = true;
+    const n = _queueCounts();
+    if (_filter === 'opd' && !n.opd && n.ipd) {
+      _filter = 'ipd';
+      document.querySelectorAll('.q-filter').forEach(b => { const on = b.dataset.filter === 'ipd'; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
+    }
+  }
+  for (const rx of _qRows) _rxPayerMap[rx.id] = rx.visit?.bills?.[0]?.payer_type || 'self_pay';
+  _renderQueue();
+}
 
+// Part B1 (board pharmacy_pos.png): OPD / IPD indents / Done today tabs with their counts, the search box, the pills
+const _isIpdRx = rx => rx.patient_type === 'ipd';
+function _queueCounts() {
+  const pending = _qRows.filter(r => r.status !== 'dispensed');
+  return { opd: pending.filter(r => !_isIpdRx(r)).length, ipd: pending.filter(_isIpdRx).length,
+    done: _qRows.filter(r => r.status === 'dispensed').length, pending: pending.length };
+}
+function _queueRows() {
+  const pending = _qRows.filter(r => r.status !== 'dispensed');
+  const rows = _filter === 'opd' ? pending.filter(r => !_isIpdRx(r))
+    : _filter === 'ipd' ? pending.filter(_isIpdRx)
+    : _filter === 'done' ? _qRows.filter(r => r.status === 'dispensed')
+    : _filter === 'all' ? _qRows
+    : pending;   // 'pending' (older links)
+  const q = _norm(document.getElementById('q-search')?.value || '');
+  if (!q) return rows;
+  return rows.filter(rx => [rx.patient?.name, rx.patient?.uhid, uhidOf(rx.patient), rx.patient?.phone, 'rx #' + rx.id.slice(-6), rx.id.slice(-6)]
+    .some(v => v && _norm(v).includes(q)));
+}
+function _rxPills(rx) {
+  const pills = [];
+  const isDone = rx.status === 'dispensed';
+  const ret = !isDone ? _returnedRx.get(rx.id) : null;   // Session 344b: back in the queue after a full return
+  if (ret) pills.push(`<span class="badge badge-returned" title="${_esc('Bill ' + (ret.document_number || '') + ' returned in full — ' + (ret.return_no || ''))}">↩ Returned — re-dispense</span>`);
+  // owner final round (9 Dec 2026): pills only for the EXCEPTIONS -- IPD, Insurance, Returned, NDPS, H1 (never "Bill at counter",
+  // the usual case; the doctor, department and item count are in the header once a prescription is opened)
+  if (_isIpdRx(rx)) pills.push('<span class="badge d3-badge-info">IPD</span>');
+  else if ((_rxPayerMap[rx.id] || 'self_pay') !== 'self_pay') pills.push('<span class="badge d3-badge-info">🏥 Insurance</span>');
+  const ctrl = { ndps: false, h1: false };
+  for (const it of rx.items || []) { const c = it.medicine_id ? _ctrl.get(it.medicine_id) : null; if (c?.ndps) ctrl.ndps = true; if (c?.h1) ctrl.h1 = true; }
+  if (ctrl.ndps) pills.push('<span class="badge d3-badge-terra">NDPS</span>');
+  if (ctrl.h1) pills.push('<span class="badge d3-badge-info">H1</span>');
+  return pills.join('');
+}
+function _renderQueue() {
+  const n = _queueCounts();
+  document.getElementById('q-count').textContent = n.pending;
+  for (const k of ['opd', 'ipd', 'done']) { const e = document.getElementById('qn-' + k); if (e) e.textContent = n[k]; }
+  _menuCounts(n);
+  if (_filter === 'register') return;
+  const start = _qStart || new Date(istDayStartUTC(todayISTStr()));
   const list = document.getElementById('q-list');
-  const filtered = _filter === 'pending' ? pending : rows;
-
+  const filtered = _queueRows();
   if (!filtered.length) {
-    list.innerHTML = `<div class="q-empty"><div class="q-empty-icon"><img src="assets/AyurXpert_Tree_Only.png" alt=""></div>${_filter==='pending' ? 'No pending prescriptions' : 'No prescriptions today'}</div>`;
+    const searching = !!(document.getElementById('q-search')?.value || '').trim();
+    const what = searching ? 'No prescription matches this search' : _filter === 'ipd' ? 'No IPD indents waiting' : _filter === 'done' ? 'Nothing dispensed yet today' : 'No pending prescriptions';
+    list.innerHTML = `<div class="q-empty"><div class="q-empty-icon"><img src="assets/AyurXpert_Tree_Only.png" alt=""></div>${what}</div>`;
     return;
   }
-
   list.innerHTML = filtered.map(rx => {
     const isDone      = rx.status === 'dispensed';
     const isActive    = rx.id === _activeRxId;
-    const medCount    = (rx.items || []).length;
-    const cardClass   = isDone ? 'rx-card done' : isActive ? 'rx-card active' : 'rx-card';
+    const cardClass   = isDone ? 'rx-card rx-compact done' : isActive ? 'rx-card rx-compact active' : 'rx-card rx-compact';
     const tokClass    = isDone ? 'rx-token done' : 'rx-token';
-    const isPkTherapy = !rx.visit;
-    const payerType   = rx.visit?.bills?.[0]?.payer_type || 'self_pay';
-    const isIns       = payerType !== 'self_pay';
-    _rxPayerMap[rx.id] = payerType;
-    const ret = !isDone ? _returnedRx.get(rx.id) : null;   // Session 344b: back in the queue after a full return
+    const ret = !isDone ? _returnedRx.get(rx.id) : null;
     const isToday = new Date(rx.created_at) >= start;
-    return `<div class="${cardClass}"${isDone ? '' : ` data-onclick="openRx" data-onclick-a0="${rx.id}"`}${ret ? ' data-returned="1"' : ''}>
-      <div class="rx-card-top">
-        <div class="${tokClass}">${rx.visit?.token_number || '💊'}</div>
-        <div class="rx-name">${_esc(rx.patient?.name || '—')}${isIns ? ' <span style="background:#f5f3ff;color:#6d28d9;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:600">🏥 Ins</span>' : ''}</div>
-        <div class="rx-time">${isToday ? _timeAgo(rx.created_at) : _esc(new Date(rx.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }))}</div>
-      </div>
-      <div class="rx-meta">
-        ${ret ? `<span class="badge badge-returned" title="${_esc('Bill ' + (ret.document_number || '') + ' returned in full — ' + (ret.return_no || ''))}">↩ Returned — re-dispense</span>` : ''}
-        ${isDone ? '<span class="badge badge-done">Dispensed</span>' : '<span class="badge badge-pending">Pending</span>'}
-        ${isPkTherapy ? '<span class="badge" style="background:#e8f5ee;color:#1a4a2e;border:1px solid #b8ddc6">PK Therapy</span>' : ''}
-        ${medCount ? `<span class="badge badge-meds">${medCount} item${medCount>1?'s':''}</span>` : ''}
-      </div>
+    // owner final round: ONE line -- token · patient name · (exception pills) · waiting time (the same in every tab)
+    return `<div class="${cardClass}"${isDone ? '' : ` data-onclick="openRx" data-onclick-a0="${rx.id}" role="button" tabindex="0"`}${ret ? ' data-returned="1"' : ''}>
+        <span class="${tokClass}">${_esc(String(rx.visit?.token_number || (_isIpdRx(rx) ? 'IP' : '💊')))}</span>
+        <span class="rx-name" title="${_esc(rx.patient?.name || '')}">${_esc(rx.patient?.name || '—')}</span>
+        <span class="rx-meta">${_rxPills(rx)}</span>
+        <span class="rx-time">${isToday ? _timeAgo(rx.created_at) : _esc(new Date(rx.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }))}</span>
     </div>`;
   }).join('');
 }
+window.filterQueue = function() { _renderQueue(); };
 
 // ── Filter ────────────────────────────────────────
 window.setFilter = function(f, btn) {
   _filter = f;
-  document.querySelectorAll('.q-filter').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
+  document.querySelectorAll('.q-filter').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
+  const tab = btn || document.querySelector(`.q-filter[data-filter="${CSS.escape(f)}"]`);
+  if (tab) { tab.classList.add('active'); tab.setAttribute('aria-selected', 'true'); }
   if (f === 'register') { loadDispensingRegister(); return; }
-  document.getElementById('q-list').innerHTML = '<div class="q-empty">Loading…</div>';
   document.getElementById('register-panel').style.display = 'none';
+  document.getElementById('q-list').style.display = '';
+  if (_qRows.length) _renderQueue();
+  else document.getElementById('q-list').innerHTML = '<div class="q-empty">Loading…</div>';
   loadQueue();
 };
 
@@ -203,7 +304,7 @@ window.setFilter = function(f, btn) {
 window.loadDispensingRegister = async function() {
   const qList = document.getElementById('q-list');
   const panel = document.getElementById('register-panel');
-  qList.innerHTML = '';
+  qList.style.display = 'none';
   panel.style.display = '';
   const today = todayLocalStr();
   document.getElementById('reg-date').value = today;
@@ -222,7 +323,9 @@ window.loadRegisterTable = async function() {
     .lte('created_at', date + 'T23:59:59.999+05:30')
     .order('created_at', { ascending: false });
   if (type) q = q.eq('patient_type', type);
+  const live = _ticket('register');   // Part A1
   const { data, error } = await q;
+  if (!live()) return;
   if (error) { tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:16px;color:#c0392b">${_esc(safeErrorMessage(error, 'Could not load dispensing records.'))}</td></tr>`; return; }
   if (!data?.length) { tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:16px;color:var(--text-muted)">No dispensing records for this date/filter</td></tr>'; return; }
   let serial = 1;
@@ -242,164 +345,311 @@ window.exportRegisterCSV = function() {
 };
 
 // ── Open a prescription ───────────────────────────
+// Dispensary Part A1 (owner, 8 Dec 2026): opening prescription B must never show or bill A's lines. Every answer of this
+// open is checked against its ticket; the prescription, the header, the allergy banner and the cart are built in LOCAL
+// variables and put on the screen in ONE step, only while this open is still the latest one. While it loads, nothing is
+// active (Dispense does nothing) and the screen says "Loading…". A failed load clears the screen and says so.
+let _cartRxId = null;   // the prescription the current cart was built from (dispense() refuses a mismatch)
+const _hasDx = n => !!(n && (n.ayurveda_diagnosis || n.diagnosis_namc_label || n.diagnosis_namc_code || n.modern_diagnosis || n.diagnosis_icd10_label));
+// Part B1: "52 y · F" (gender stored M / F / O, session 371; older spellings read too); the age from the date of birth when given
+function _ageSex(p) {
+  if (!p) return '';
+  let age = p.age != null && p.age !== '' ? Number(p.age) : null;
+  if (p.date_of_birth) {
+    const dob = new Date(String(p.date_of_birth).slice(0, 10) + 'T00:00:00'), now = new Date();
+    if (!Number.isNaN(dob.getTime())) { age = now.getFullYear() - dob.getFullYear() - ((now.getMonth() < dob.getMonth() || (now.getMonth() === dob.getMonth() && now.getDate() < dob.getDate())) ? 1 : 0); }
+  }
+  const sex = genderLetter(p.gender);
+  return [age != null && Number.isFinite(age) && age >= 0 ? `${age} y` : '', sex].filter(Boolean).join(' · ');
+}
 window.openRx = async function(rxId) {
   _setMode('rx');
-  _activeRxId = rxId;
-  _cartItems  = [];
-  const _payerType = _rxPayerMap[rxId] || 'self_pay';
-  const _isIns     = _payerType !== 'self_pay';
-
-  const { data: rx } = await supabase
-    .from('prescriptions')
-    .select(`
-      id, created_at, status, patient_type,
-      visit:visits(id, token_number, chief_complaint, doctor_id,
-        notes:consultation_notes(modern_diagnosis, ayurveda_diagnosis)),
-      patient:patients(id, uhid, name, phone, address, abha_number, abha_address),
-      items:prescription_items(id, medicine_name, medicine_id, dosage, frequency, duration, anupana, quantity)
-    `)
-    .eq('id', rxId)
-    .single();
-
-  _activeRx = rx;
-  _activeIpdAdmissionId = null;
-  // Session 296 -- an IPD-origin prescription (doctor.html's IPD Orders panel) is charged
-  // to the admission's stay, not a standalone OPD-style bill (see dispense()). Resolve the
-  // admission once here rather than re-querying it at dispense time.
-  if (rx.patient_type === 'ipd' && rx.visit?.id) {
-    const { data: adm } = await supabase.from('ipd_admissions')
-      .select('id').eq('visit_id', rx.visit.id).order('admitted_at', { ascending: false }).limit(1).maybeSingle();
-    _activeIpdAdmissionId = adm?.id || null;
-  }
-
-  // Load doctor name
-  let doctorName = '—';
-  if (rx.visit?.doctor_id) {
-    const { data: doc } = await supabase
-      .from('profiles')
-      .select('full_name')
-      .eq('id', rx.visit.doctor_id)
+  const live = _ticket('rx');
+  _activeRxId = null; _activeRx = null; _activeIpdAdmissionId = null; _cartItems = []; _cartRxId = null;
+  _showRxLoading();
+  try {
+    const { data: rx, error: rxErr } = await supabase
+      .from('prescriptions')
+      .select(`
+        id, created_at, status, patient_type, doctor_id,
+        prescriber_display_name, prescriber_registration_number, prescriber_identity,
+        visit:visits(id, token_number, chief_complaint, doctor_id, opd:opds(name),
+          notes:consultation_notes(modern_diagnosis, ayurveda_diagnosis, diagnosis_namc_code, diagnosis_namc_label, diagnosis_icd10_label, review_status)),
+        patient:patients(id, uhid, name, phone, address, abha_number, abha_address, gender, age, date_of_birth),
+        items:prescription_items(id, medicine_name, medicine_id, dosage, frequency, duration, anupana, quantity)
+      `)
+      .eq('id', rxId)
       .single();
-    doctorName = doc?.full_name || '—';
-  }
+    if (!live()) return;
+    if (rxErr || !rx) throw rxErr || new Error('This prescription could not be found.');
 
-  // Get diagnosis from consultation_notes
-  const notes = rx.visit?.notes?.[0] || rx.visit?.notes || null;
-  const diag  = [notes?.modern_diagnosis, notes?.ayurveda_diagnosis].filter(Boolean).join(' / ');
-
-  // Populate header
-  document.getElementById('pt-token').textContent  = rx.visit?.token_number || '—';
-  document.getElementById('pt-name').textContent   = rx.patient?.name || '—';
-  document.getElementById('pt-sub').textContent    = `UHID: ${uhidOf(rx.patient)} · Rx #${rx.id.slice(-6).toUpperCase()}${rx.patient_type === 'ipd' ? ' · IPD — charged to stay' : ''}`;
-  document.getElementById('pt-phone').textContent  = rx.patient?.phone || '—';
-  document.getElementById('pt-doctor').textContent = doctorName;
-
-  const diagWrap = document.getElementById('pt-diag-wrap');
-  if (diag) {
-    document.getElementById('pt-diag').textContent = diag;
-    diagWrap.style.display = '';
-  } else {
-    diagWrap.style.display = 'none';
-  }
-
-  // NABH — Check patient allergies and show banner
-  const allergyBanner = document.getElementById('allergy-banner');
-  allergyBanner.style.display = 'none';
-  if (rx.patient?.id) {
-    const { data: allergies } = await supabase.from('patient_allergies')
-      .select('allergen,severity').eq('patient_id', rx.patient.id)
-      .eq('tenant_id', tenantId).eq('status','active');
-    if (allergies?.length) {
-      allergyBanner.style.display = 'flex';
-      document.getElementById('allergy-banner-text').textContent =
-        allergies.map(a => `${a.allergen}${a.severity ? ' ('+a.severity+')' : ''}`).join(' · ');
+    // Session 296 -- an IPD-origin prescription is charged to the admission's stay (the server finds the admission itself;
+    // this only checks there is one before the pharmacist starts).
+    let admId = null;
+    if (rx.patient_type === 'ipd' && rx.visit?.id) {
+      const { data: adm, error: admErr } = await supabase.from('ipd_admissions')
+        .select('id').eq('visit_id', rx.visit.id).order('admitted_at', { ascending: false }).limit(1).maybeSingle();
+      if (!live()) return;
+      if (admErr) throw admErr;
+      admId = adm?.id || null;
     }
-  }
 
-  // Build cart from prescription items
-  (rx.items || []).forEach(item => {
-    const inv = _matchInventory(item.medicine_name);
-    _cartItems.push({
-      id:         item.id,
-      medicine_id: inv?.medicine_id || item.medicine_id || null,
-      name:       item.medicine_name || '—',
-      price:      inv?.mrp || 0,
-      stock:      inv?.stock_quantity ?? null,
-      gst_pct:    inv?.gst_percent || 0,
-      cost_price: inv?.cost_price || 0,
-      qty:        item.quantity || 1,
-      dosage:     item.dosage || '',
-      frequency:  item.frequency || '',
-      duration:   item.duration || '',
-      anupana:    item.anupana || '',
-      is_high_risk: inv?.is_high_risk || false,
-      fromRx:     true
+    // Part A4: the prescriber is the PRESCRIPTION's own (frozen at prescribing), never the visit's doctor
+    let doctorName = rx.prescriber_display_name || rx.prescriber_identity?.name || null;
+    const prescriberId = rx.doctor_id || null;
+    if (!doctorName && prescriberId) {
+      const { data: doc } = await supabase.from('profiles').select('full_name').eq('id', prescriberId).maybeSingle();
+      if (!live()) return;
+      doctorName = doc?.full_name || null;
+    }
+
+    let allergies = [];
+    if (rx.patient?.id) {
+      const { data: al, error: alErr } = await supabase.from('patient_allergies')
+        .select('allergen,severity').eq('patient_id', rx.patient.id)
+        .eq('tenant_id', tenantId).eq('status', 'active');
+      if (!live()) return;
+      if (alErr) throw alErr;
+      allergies = al || [];
+    }
+
+    // Part A2: each prescribed line is linked to stock by an EXACT match only (else a picker on the row)
+    const cart = (rx.items || []).map(item => {
+      const link = _linkStock(item);
+      const inv = link.inv;
+      return {
+        id:          item.id,
+        medicine_id: link.medicine_id,
+        name:        item.medicine_name || '—',
+        price:       inv?.mrp || 0,
+        stock:       inv ? (inv.stock_quantity ?? null) : null,
+        gst_pct:     inv?.gst_percent || 0,
+        cost_price:  inv?.cost_price || 0,
+        qty:         item.quantity || 1,
+        prescribed:  item.quantity ?? null,   // Part B1: what the doctor prescribed (the Dispense column may differ)
+        dosage:      item.dosage || '',
+        frequency:   item.frequency || '',
+        duration:    item.duration || '',
+        anupana:     item.anupana || '',
+        is_high_risk: inv?.is_high_risk || false,
+        needsPick:   !link.medicine_id,
+        candidates:  link.candidates.map(c => c.medicine_id),
+        ambiguous:   !!link.ambiguous,
+        fromRx:      true,
+      };
     });
-  });
 
-  // Reset payment — insurance patients go on Credit/Due (cashless; accountant settles)
+    // ── still the latest open: put it all on the screen in one step ──
+    _activeRxId = rxId;
+    _activeRx = rx;
+    _activeIpdAdmissionId = admId;
+    _cartItems = cart;
+    _cartRxId = rxId;
+
+    // Part B1 + owner hands-on fix 7: the diagnosis from the FINALISED note of the visit (never a trainee's draft), every field the doctor
+    // recorded -- the Ayurveda / NAMC term with its NAMC code, the modern / ICD term (board: "Dx Amavata (NAMC EC-3)")
+    const allNotes = Array.isArray(rx.visit?.notes) ? rx.visit.notes : rx.visit?.notes ? [rx.visit.notes] : [];
+    const notes = allNotes.find(n => n.review_status === 'finalized' && _hasDx(n)) || allNotes.find(_hasDx) || null;
+    const ayu = notes?.ayurveda_diagnosis || notes?.diagnosis_namc_label || '';
+    const diag = [ayu ? ayu + (notes?.diagnosis_namc_code ? ` (NAMC ${notes.diagnosis_namc_code})` : '') : (notes?.diagnosis_namc_code ? `NAMC ${notes.diagnosis_namc_code}` : ''),
+      notes?.modern_diagnosis || notes?.diagnosis_icd10_label || ''].filter(Boolean).join(' / ');
+    document.getElementById('pt-token').textContent  = rx.visit?.token_number || (rx.patient_type === 'ipd' ? 'IP' : '—');
+    document.getElementById('pt-name').textContent   = rx.patient?.name || '—';
+    // owner final round: the Rx no. and the time go behind ▾ More (the prescriber, reg. no. and Dx show in full at 1366 px)
+    document.getElementById('pt-rxno').textContent = `Rx #${rx.id.slice(-6).toUpperCase()}`;
+    document.getElementById('pt-sub').textContent    = [_ageSex(rx.patient), `UHID ${uhidOf(rx.patient)}`,
+      rx.patient_type === 'ipd' ? 'IPD — charged to stay' : ''].filter(Boolean).join(' · ');
+    document.getElementById('pt-phone').textContent  = rx.patient?.phone || '—';
+    document.getElementById('pt-doctor').textContent = (prescriberLabel(doctorName, rx.visit?.opd?.name) || '—')
+      + (rx.prescriber_registration_number ? ` · Reg. ${rx.prescriber_registration_number}` : '');
+    document.getElementById('pt-rxtime').textContent = new Date(rx.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+    // owner round 2 item 8: always say it -- the finalised diagnosis, or "not recorded" when the visit's notes have none
+    const diagWrap = document.getElementById('pt-diag-wrap');
+    document.getElementById('pt-diag').textContent = diag || 'not recorded';
+    diagWrap.style.display = '';
+    document.querySelector('#rx-hdr .pt-rxline').title = document.querySelector('#rx-hdr .pt-rxline').textContent.trim();
+    const allergyBanner = document.getElementById('allergy-banner');
+    document.getElementById('allergy-banner-text').textContent =
+      allergies.map(a => `${a.allergen}${a.severity ? ' (' + a.severity + ')' : ''}`).join(' · ');
+    allergyBanner.style.display = allergies.length ? 'flex' : 'none';
+
+    _syncPayment();
+    document.getElementById('discount-pct').value = '0';
+    document.getElementById('btn-dispense').disabled = false;
+    renderRxList();
+    loadQueue();
+  } catch (err) {
+    if (!live()) return;
+    console.error(err);
+    _closeRx();
+    _toast(safeErrorMessage(err, 'Could not open this prescription — please try again.'), 'error');
+  }
+};
+
+// the in-between screen of an open: nothing of the previous patient stays visible, Dispense is off
+function _showRxLoading() {
+  for (const id of ['pt-token', 'pt-phone', 'pt-doctor', 'pt-diag']) document.getElementById(id).textContent = '—';
+  document.getElementById('pt-rxtime').textContent = '';
+  document.getElementById('pt-rxno').textContent = '';
+  document.getElementById('pt-name').textContent = 'Loading prescription…';
+  document.getElementById('pt-sub').textContent = '';
+  document.getElementById('pt-diag-wrap').style.display = 'none';
+  document.getElementById('allergy-banner').style.display = 'none';
+  document.getElementById('allergy-banner-text').textContent = '';
+  document.getElementById('rx-list').replaceChildren(_node('div', { class: 'rx-item-detail', role: 'status' }, 'Loading prescription…'));
+  document.getElementById('btn-dispense').disabled = true;
+  document.getElementById('welcome').style.display  = 'none';
+  document.getElementById('d-active').style.display = 'flex';
+  recalcTotal();
+}
+
+// Dispensary Part A3 (owner, 8 Dec 2026; the server refusal is post-demo): "Credit / Due" is not offered to a self-pay OPD
+// prescription or to a counter sale with no hospital patient chosen (a walk-in, named or not). An insurance prescription stays on
+// Credit / Due (cashless, the accountant settles); an IPD dispense is charged to the stay (no payment at the counter).
+function _creditAllowed() {
+  if (_mode === 'counter') return !!_counterPatient;
+  if (!_activeRx) return false;
+  if (_activeRx.patient_type === 'ipd') return true;
+  return (_rxPayerMap[_activeRx.id] || 'self_pay') !== 'self_pay';
+}
+function _syncPayment() {
   const payMethods = document.getElementById('pay-methods');
-  if (_isIns) {
-    document.querySelector('.pay-btn[data-method="Credit"]').click();
+  const creditBtn = document.querySelector('.pay-btn[data-method="Credit"]');
+  const isIns = _mode === 'rx' && _activeRx && _activeRx.patient_type !== 'ipd' && (_rxPayerMap[_activeRx.id] || 'self_pay') !== 'self_pay';
+  creditBtn.hidden = !_creditAllowed();
+  if (isIns) {
+    // insurance patients go on Credit/Due (cashless; accountant settles)
+    creditBtn.click();
     payMethods.style.opacity       = '0.45';
     payMethods.style.pointerEvents = 'none';
     payMethods.title = 'Insurance patient — payment handled by accounts department';
   } else {
-    document.querySelector('.pay-btn[data-method="Cash"]').click();
-    payMethods.style.opacity       = '';
-    payMethods.style.pointerEvents = '';
-    payMethods.title = '';
+    payMethods.style.opacity = ''; payMethods.style.pointerEvents = ''; payMethods.title = '';
+    const active = document.querySelector('.pay-btn.active');
+    if (_mode === 'rx' || !active || active.hidden) document.querySelector('.pay-btn[data-method="Cash"]').click();
   }
-  document.getElementById('discount-pct').value = '0';
+}
 
-  document.getElementById('welcome').style.display  = 'none';
-  document.getElementById('d-active').style.display = 'flex';
-
+// Part A2: the pharmacist chooses the stock item for a prescribed line that had no exact match (never picked for them)
+window.pickStock = function(i, mid) {
+  const item = _cartItems[Number(i)];
+  if (!item) return;
+  const inv = mid ? _inventory.find(x => x.medicine_id === mid && (item.candidates || []).includes(mid)) : null;
+  if (!inv) { item.medicine_id = null; item.needsPick = true; item.price = 0; item.stock = null; renderRxList(); return; }
+  Object.assign(item, { medicine_id: inv.medicine_id, price: inv.mrp || 0, stock: inv.stock_quantity ?? null, gst_pct: inv.gst_percent || 0,
+    cost_price: inv.cost_price || 0, is_high_risk: inv.is_high_risk || false, needsPick: false, pickedName: inv.medicine.name });
   renderRxList();
-  loadQueue();
 };
 
-// ── Render prescribed medicines list ─────────────
+// Part A2: the picker of a prescribed line with no exact stock match -- the pharmacist's own choice, never an automatic one
+// (DOM nodes + textContent only; the select's change goes through the page's delegated "pickStock" action)
+function _stockPicker(item, i) {
+  const cands = (item.candidates || []).map(mid => _inventory.find(x => x.medicine_id === mid)).filter(Boolean);
+  if (!cands.length) {
+    return _node('div', { class: 'rx-pick rx-pick-none', role: 'note' },
+      'No stock item has this name. Add the right medicine with “Add Item Manually” below and remove this line — or receive it through Purchase / GRN.');
+  }
+  const sel = _node('select', { id: `rxpick-${i}`, 'data-onchange': 'pickStock', 'data-onchange-a0': String(i), 'data-onchange-a1': '@value' },
+    _node('option', { value: '' }, '— Choose the stock item —'),
+    cands.map(c => { const o = _node('option', { value: c.medicine_id }, _stockLabel(c)); if (c.medicine_id === item.medicine_id) o.selected = true; return o; }));
+  return _node('div', { class: 'rx-pick' },
+    _node('label', { for: `rxpick-${i}` }, item.ambiguous
+      ? 'More than one stock item has this exact name — choose the one to dispense:'
+      : 'No stock item has exactly this name — choose the right one (or remove this line):'),
+    sel);
+}
+
+// ── Render the lines (Part B1: the boards' table -- # · medicine · batch · expiry · stock · prescribed · dispense / qty · MRP · amount) ──
+// The batch shown is the one the SERVER takes first at the sale (earliest expiry, then earliest inward date -- the same order as
+// create_pharmacy_sale / create_counter_sale); it is text, not a choice (choosing a batch = post-demo server work).
+const _invById = () => new Map(_invRows.map(r => [r.id, r]));
+const _expShort = d => { if (!d) return ''; const [y, m] = String(d).split('-'); return m ? `exp ${m}/${y.slice(2)}` : ''; };
+function _batchText(item) {
+  const agg = item.medicine_id ? _inventory.find(x => x.medicine_id === item.medicine_id) : null;
+  if (!agg) return { main: '—', sub: '' };
+  const byId = _invById();
+  const order = (agg.batch_ids || []).map(id => byId.get(id)).filter(r => r && Number(r.stock_quantity) > 0);
+  if (!order.length) return { main: agg.batch_number ? `${agg.batch_number} · ${_expShort(agg.expiry_date)}` : '—', sub: '' };
+  const first = order[0];
+  let left = Math.max(0, Number(item.qty) || 0) - (Number(first.stock_quantity) || 0), more = 0;
+  for (const r of order.slice(1)) { if (left <= 0) break; left -= Number(r.stock_quantity) || 0; more++; }
+  return { main: [first.batch_number || 'no batch no.', _expShort(first.expiry_date)].filter(Boolean).join(' · '),
+    sub: more ? `+ ${more} more batch${more > 1 ? 'es' : ''} (earliest expiry first)` : '' };
+}
 function renderRxList() {
   const container = document.getElementById('rx-list');
+  const counter = _mode === 'counter';
   if (!_cartItems.length) {
-    container.innerHTML = '<div style="color:var(--text-muted);font-size:13px;padding:12px 0">No medicines in this prescription</div>';
+    container.replaceChildren(_node('div', { class: 'disp-empty' }, counter ? 'No medicines yet — search above (F2) to add one' : 'No medicines in this prescription'));
     recalcTotal();
     return;
   }
-
-  container.innerHTML = _cartItems.map((item, i) => {
+  const head = counter
+    ? '<th>#</th><th>Medicine</th><th>Batch · expiry</th><th>Stock</th><th>Qty</th><th class="disp-num">MRP</th><th class="disp-num">Amount</th><th><span class="d3-sr-only">Actions</span></th>'
+    : '<th>#</th><th>Medicine · dosage</th><th>Batch · expiry</th><th>Stock</th><th>Prescribed</th><th>Dispense</th><th class="disp-num">MRP</th><th class="disp-num">Amount</th><th><span class="d3-sr-only">Actions</span></th>';
+  const rows = _cartItems.map((item, i) => {
     const noStock    = item.stock !== null && item.stock <= 0;
     const lowStock   = item.stock !== null && item.stock > 0 && item.stock < 10;
     const stockClass = noStock ? 'stock-out' : lowStock ? 'stock-low' : 'stock-in';
     const stockLabel = item.stock === null ? '—'
       : item.stock <= 0  ? 'Out of stock'
-      : item.stock < 10  ? `Low (${item.stock})`
-      : `In stock (${item.stock})`;
+      : `${item.stock} in stock`;
     const lineTotal = (item.qty * item.price).toFixed(2);
-    const detail = [item.dosage, item.frequency, item.duration, item.anupana ? `with ${item.anupana}` : ''].filter(Boolean).join(' · ');
-    return `
-      <div class="rx-item${noStock ? ' out-of-stock' : ''}" id="rxitem-${i}">
-        <div>
-          <div class="rx-item-name">${_esc(item.name)}</div>
-          ${detail ? `<div class="rx-item-detail">${_esc(detail)}</div>` : ''}
-          ${item.price ? `<div class="rx-item-detail" style="margin-top:2px">₹${item.price} / unit</div>` : '<div class="rx-item-detail" style="color:var(--gold)">Not in inventory — enter price manually</div>'}
-          ${_mode === 'counter' && _ctrlLabel(item.medicine_id) ? `<div class="ctrl-tag ${_ctrlRefused(item.medicine_id) ? 'ctrl-no' : 'ctrl-warn'}">${_esc(_ctrlLabel(item.medicine_id))}</div>` : ''}
-        </div>
-        <div class="rx-item-stock"><span class="stock-badge ${stockClass}">${stockLabel}</span></div>
-        <div class="rx-item-qty">
-          <input type="number" min="0" value="${item.qty}" data-onchange="updateQty" data-onchange-a0="${i}" data-onchange-a1="@value" placeholder="Qty"/>
-        </div>
-        <div class="rx-item-price">₹${lineTotal}</div>
-        <div style="display:flex;flex-direction:column;gap:3px;padding-left:4px">
-          <button data-onclick="printMedLabel" data-onclick-a0="${i}" title="Print Label (NABH MOM.6)" style="font-size:9px;padding:2px 6px;background:#e8f5ee;color:#1a4a2e;border:1px solid #b8ddc6;border-radius:4px;cursor:pointer;font-family:inherit">🏷 Label</button>
-          <button data-onclick="removeCartItem" data-onclick-a0="${i}" title="Remove from this bill" style="font-size:9px;padding:2px 6px;background:#fde8e8;color:#c0392b;border:1px solid #e0b0b0;border-radius:4px;cursor:pointer;font-family:inherit">✕ Remove</button>
-        </div>
-      </div>`;
+    const agg = item.medicine_id ? _inventory.find(x => x.medicine_id === item.medicine_id) : null;
+    const form = agg ? [agg.medicine?.dosage_form, agg.medicine?.strength].filter(Boolean).join(' · ') : '';
+    const detail = counter ? form : [item.dosage, item.frequency, item.duration, item.anupana ? `with ${item.anupana}` : ''].filter(Boolean).join(' · ');
+    // Part A2: a prescribed line with no exact stock match gets a picker (built below from DOM nodes, in its slot)
+    const pick = item.fromRx && (item.needsPick || item.pickedName) ? '<div class="rx-pick-slot"></div>' : '';
+    const b = item.needsPick ? { main: '—', sub: '' } : _batchText(item);
+    const priceNote = item.needsPick ? '' : item.price ? '' : '<div class="rx-item-detail" style="color:var(--d3-amber-ink)">Not in inventory — no price</div>';
+    const ctrl = counter && _ctrlLabel(item.medicine_id) ? `<div class="ctrl-tag ${_ctrlRefused(item.medicine_id) ? 'ctrl-no' : 'ctrl-warn'}">${_esc(_ctrlLabel(item.medicine_id))}</div>` : '';
+    const qtyInput = `<input class="disp-qty" type="number" min="0" value="${item.qty}" data-onchange="updateQty" data-onchange-a0="${i}" data-onchange-a1="@value" aria-label="${_esc((counter ? 'Quantity of ' : 'Quantity to dispense of ') + item.name)}"/>`;
+    const qtyCell = counter
+      ? `<span class="disp-step"><button type="button" data-onclick="stepQty" data-onclick-a0="${i}" data-onclick-a1="-1" aria-label="${_esc('One less ' + item.name)}">−</button>${qtyInput}<button type="button" data-onclick="stepQty" data-onclick-a0="${i}" data-onclick-a1="1" aria-label="${_esc('One more ' + item.name)}">+</button></span>`
+      : qtyInput;
+    return `<tr class="rx-item${noStock ? ' out-of-stock' : ''}${item.needsPick ? ' needs-pick' : ''}" id="rxitem-${i}">
+        <td>${i + 1}</td>
+        <td><div class="rx-item-name">${_esc(item.name)}</div>${detail ? `<div class="rx-item-detail">${_esc(detail)}</div>` : ''}${pick}${priceNote}${ctrl}</td>
+        <td><div class="disp-batch">${_esc(b.main)}</div>${b.sub ? `<div class="disp-batch-sub">${_esc(b.sub)}</div>` : ''}</td>
+        <td class="rx-item-stock"><span class="stock-badge ${stockClass}">${_esc(stockLabel)}</span></td>
+        ${counter ? '' : `<td class="disp-num" style="text-align:left">${item.prescribed != null ? _esc(String(item.prescribed)) : '—'}</td>`}
+        <td class="rx-item-qty">${qtyCell}</td>
+        <td class="disp-num">${item.price ? '₹' + _esc(Number.isInteger(Number(item.price)) ? String(item.price) : Number(item.price).toFixed(2)) : '—'}</td>
+        <td class="disp-num rx-item-price"><strong>₹${lineTotal}</strong></td>
+        <td><span class="disp-rowbtns">
+          <button type="button" class="disp-lbl" data-onclick="printMedLabel" data-onclick-a0="${i}" title="Print label (NABH MOM.6)" aria-label="${_esc('Print the label of ' + item.name)}">🏷<span class="disp-lbl-t"> Label</span></button>
+          <button type="button" class="disp-x" data-onclick="removeCartItem" data-onclick-a0="${i}" title="Remove from this bill" aria-label="${_esc('Remove ' + item.name)}">✕</button>
+        </span></td>
+      </tr>`;
   }).join('');
-
+  container.innerHTML = `<table class="disp-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+  container.querySelectorAll('.rx-item').forEach((row, i) => {
+    const slot = row.querySelector('.rx-pick-slot');
+    if (slot) slot.replaceWith(_stockPicker(_cartItems[i], i));
+  });
+  _syncDispenseOff();
   recalcTotal();
 }
+// owner hands-on fix 4: Dispense stays OFF while a prescribed line has no stock item chosen (shown off, with the reason; a press only
+// says which lines -- dispense() refuses them as before)
+function _syncDispenseOff() {
+  const b = document.getElementById('btn-dispense');
+  const pick = _mode === 'rx' && _cartItems.some(c => c.needsPick);
+  const why = 'Choose the stock item for every line first, or remove the line';
+  b.classList.toggle('is-off', pick);
+  b.title = pick ? why : '';
+  const note = document.getElementById('dispense-off-why');
+  note.textContent = pick ? why : '';
+  if (pick) b.setAttribute('aria-describedby', 'dispense-off-why'); else b.removeAttribute('aria-describedby');
+}
+
+// Part B1 (board counter_sale.png): − / + on a counter line
+window.stepQty = function(i, d) {
+  const item = _cartItems[Number(i)];
+  if (!item) return;
+  item.qty = Math.max(0, (Number(item.qty) || 0) + Number(d));
+  renderRxList();
+};
 
 window.updateQty = function(i, val) {
   _cartItems[Number(i)].qty = Math.max(0, parseInt(val) || 0);
@@ -435,13 +685,39 @@ function _discountAmount(subtotal) {
   return subtotal * _discountPct() / 100;
 }
 
+// Owner hands-on 9 Dec 2026 (fix 5): the total on the screen = the bill. The server's rule (_pharmacy_preview_totals / the sale): the
+// discount is rounded to the paisa; on the LEGACY path the total is rounded to the rupee (round-off shown), on the GST path it is not.
+// The path is the server's _billing_regime_pharmacy rule, read once at start (null = could not be read: no round-off shown, the
+// review shows the server's figure).
+let _regime = null;
+function _billFigures() {
+  const subC  = Math.round(_cartItems.reduce((s, c) => s + (Number(c.qty) || 0) * (Number(c.price) || 0), 0) * 100);
+  const discC = Math.round(subC * _discountPct() / 100);
+  const netC  = Math.max(0, subC - discC);
+  const totalC = _regime === 'legacy' ? Math.round(netC / 100) * 100 : netC;
+  return { sub: subC / 100, disc: discC / 100, round: (totalC - netC) / 100, total: totalC / 100 };
+}
 window.recalcTotal = function() {
-  const subtotal = _cartItems.reduce((s, c) => s + c.qty * c.price, 0);
-  const discount = _discountAmount(subtotal);
-  const total    = Math.max(0, subtotal - discount);
+  const f = _billFigures();
+  const subtotal = f.sub, discount = f.disc, total = f.total;
+  const units = _cartItems.reduce((s, c) => s + (Number(c.qty) || 0), 0);
+  document.getElementById('bar-items').textContent      = `${_cartItems.length}${_mode === 'counter' ? ` · ${units} unit${units === 1 ? '' : 's'}` : ''}`;
   document.getElementById('subtotal').textContent       = `₹${subtotal.toFixed(2)}`;
   document.getElementById('discount-amount').textContent = `− ₹${discount.toFixed(2)}`;
+  document.getElementById('round-off').textContent      = _regime === 'legacy' ? `${f.round < 0 ? '− ' : f.round > 0 ? '+ ' : ''}₹${Math.abs(f.round).toFixed(2)}` : '—';
+  document.getElementById('round-wrap').hidden          = _regime !== 'legacy';
   document.getElementById('total-payable').textContent  = `₹${total.toFixed(2)}`;
+  document.getElementById('bill-note').textContent = _regime === 'legacy' ? 'Not on the GST path: the total is rounded to the rupee, as on the bill.'
+    : _regime === 'gst_v1' ? 'MRP includes GST; the tax is shown on the invoice.' : 'The final amount is shown in the review before you confirm.';
+  // Part B1 (board counter_sale.png): cash received -> the change to return (page arithmetic only; nothing is sent or stored)
+  const cashWrap = document.getElementById('cash-wrap');
+  const isCash = (document.querySelector('.pay-btn.active')?.dataset.method || 'Cash') === 'Cash';
+  cashWrap.hidden = !(isCash && _mode === 'counter');
+  const got = parseFloat(document.getElementById('cash-received').value);
+  const out = document.getElementById('cash-change');
+  if (cashWrap.hidden || !Number.isFinite(got)) out.textContent = '—';
+  else if (got < total) out.textContent = `₹${(total - got).toFixed(2)} short`;
+  else out.textContent = `₹${(got - total).toFixed(2)}`;
 };
 
 // ── Payment method ────────────────────────────────
@@ -452,6 +728,7 @@ window.selectPay = function(btn) {
   const needsRef = ['UPI', 'Card'].includes(btn.dataset.method);
   document.getElementById('pay-ref-wrap').style.display = needsRef ? '' : 'none';
   if (!needsRef) document.getElementById('pay-ref').value = '';
+  recalcTotal();
 };
 
 // ── Manual medicine search ────────────────────────
@@ -496,6 +773,10 @@ medTa.addEventListener('click', e => {
   });
   medSearch.value = '';
   medTa.classList.remove('show');
+  if (_mode === 'rx') {   // owner round 2 item 2: the "+ Add item" box closes once the item is added
+    document.getElementById('add-wrap').hidden = true;
+    document.getElementById('btn-add-item').setAttribute('aria-expanded', 'false');
+  }
   renderRxList();
 });
 medSearch.addEventListener('blur', () => setTimeout(() => medTa.classList.remove('show'), 200));
@@ -504,10 +785,19 @@ medSearch.addEventListener('blur', () => setTimeout(() => medTa.classList.remove
 document.getElementById('btn-dispense').addEventListener('click', () => (_mode === 'counter' ? sellCounter() : dispense()));
 
 async function dispense() {
-  if (!_activeRxId || !_activeRx) return;
+  // Part A1: the prescription, its cart and its payer are taken ONCE here; nothing below reads the (changeable) active state again
+  const rxId = _activeRxId, rx = _activeRx;
+  if (!rxId || !rx || rx.id !== rxId) return;
+  if (_cartRxId !== rxId) { _toast('This prescription is still loading — wait a moment and press Dispense again.', 'error'); return; }
 
   const payable = _cartItems.filter(c => c.qty > 0);
   if (!payable.length) { _toast('Add at least one medicine to dispense', 'error'); return; }
+  // Part A2: a prescribed line with no exact stock match is never billed until the pharmacist chooses its stock item
+  const unpicked = payable.filter(c => c.needsPick);
+  if (unpicked.length) {
+    _toast(`Choose the stock item for: ${unpicked.map(c => c.name).join(', ')} — or remove the line.`, 'error');
+    return;
+  }
 
   // NABH MOM.3 CORE — High-risk double verification
   const highRiskItems = payable.filter(c => {
@@ -539,12 +829,23 @@ async function dispense() {
 
   const payMethod = document.querySelector('.pay-btn.active')?.dataset.method || 'Cash';
   const payRef    = document.getElementById('pay-ref').value.trim();
+  if (payMethod === 'Credit' && !_creditAllowed()) {   // Part A3: never Credit / Due for a self-pay OPD patient
+    _toast('Credit / Due is not available for a self-pay OPD patient — choose Cash, Card or UPI.', 'error');
+    _syncPayment();
+    return;
+  }
 
   // Session 296 -- an IPD prescription (from doctor.html's IPD Orders panel) has no OPD
   // visit bill to attach to; it's charged to the stay instead (ipd_stay_charges, staged
   // 'pending' same as PK sessions/room tariff -- reconciled at discharge like everything
   // else there, see nursing.js's Discharge Reconciliation).
-  const isIpd = _activeRx.patient_type === 'ipd';
+  const isIpd = rx.patient_type === 'ipd';
+  const ipdAdmissionId = _activeIpdAdmissionId;
+  // Part A4: an H1 / NDPS line goes into its register with the prescription's own prescriber -- warn (never block) when the
+  // prescription carries no registration number (the server rule is post-demo)
+  const regCautions = _controlledLines(payable).length && !rx.prescriber_registration_number
+    ? ['The prescriber’s registration number is not on this prescription. The H1 / NDPS register entry will be made without it — ask the doctor for it and add it to the register.']
+    : [];
 
   // Session 332: a line the server cannot price or deduct (no stock row for that medicine) is refused here,
   // before anything is written -- the old browser code billed it at ₹0 and deducted nothing.
@@ -561,31 +862,31 @@ async function dispense() {
   }
 
   const btn = document.getElementById('btn-dispense');
-  btn.disabled = true;
-  btn.textContent = 'Processing…';
-  const _resetBtn = () => { btn.disabled = false; btn.textContent = '✓ Dispense & Generate Bill'; };
+  btn.disabled = true;   // owner hands-on fix 8: the label stays until Confirm is pressed ("Processing…" only then)
+  const _resetBtn = () => { btn.disabled = false; btn.textContent = _RX_BTN; };
   const lines = payable.map(c => ({ medicine_id: c.medicine_id, qty: c.qty }));
 
   try {
-    if (isIpd && !_activeIpdAdmissionId) throw new Error("Could not find this patient's IPD admission to charge — contact support before dispensing.");
+    if (isIpd && !ipdAdmissionId) throw new Error("Could not find this patient's IPD admission to charge — contact support before dispensing.");
 
     // Session 333: the SERVER's preview -- the exact lines (one per batch, at that batch's MRP) and total it will
     // write -- is what the pharmacist confirms, not the cart's estimate.
     const { data: pv, error: pvErr } = await supabase.rpc('preview_pharmacy_sale', {
-      p_rx: _activeRxId, p_lines: lines, p_discount_pct: _discountPct(),
+      p_rx: rxId, p_lines: lines, p_discount_pct: _discountPct(),
     });
     if (pvErr) throw pvErr;
     // Session 335: the server's preview in an in-page "Review bill" panel (was a native confirm() that read like a
     // plain "are you sure?"). Problems (shortfall / only expired stock) are shown there with Confirm disabled.
     // Nothing is written until Confirm; Confirm is disabled on its first click (double-click safe).
-    const ok = await _reviewBill(pv, { isIpd, payMethod, payRef, patient: _activeRx.patient?.name });
+    const ok = await _reviewBill(pv, { isIpd, payMethod, payRef, patient: rx.patient?.name, cautions: regCautions });
     if (!ok) { _resetBtn(); return; }
+    btn.textContent = 'Processing…';
 
     // ONE server call does the whole dispense in one transaction -- the bill (OPD) or the IPD stay charges, one line
     // per batch taken, the stock deduction (earliest expiry first; never a student or an EXPIRED batch), marking the
     // prescription dispensed, and (Session 333) the RCPT receipt for a Cash / UPI / Card payment.
     const { data: sale, error: saleErr } = await supabase.rpc('create_pharmacy_sale', {
-      p_rx: _activeRxId,
+      p_rx: rxId,
       p_lines: lines,
       p_discount_pct: _discountPct(),
       p_payment_method: payMethod,
@@ -597,11 +898,11 @@ async function dispense() {
 
     // 4b. Session 307 — Schedule H1 register: one entry per H1 drug supplied (prescriber, patient,
     // drug, quantity). A failure never undoes the sale; the pharmacist is told to record it by hand.
-    await _recordControlledSupplies(payable);
+    await _recordControlledSupplies(payable, { rx, rxId, sale, isIpd });
 
     // 5. Audit
-    await logAudit('dispense_prescription', 'prescriptions', _activeRxId, {
-      patient_name:   _activeRx.patient?.name,
+    await logAudit('dispense_prescription', 'prescriptions', rxId, {
+      patient_name:   rx.patient?.name,
       medicines_count: payable.length,
       total_amount:   Number(sale?.final_amount ?? pv.total),
       payment_method: payMethod
@@ -614,7 +915,7 @@ async function dispense() {
     // Scenario 2 registration-time creation) -- no new ABDM registration needed, so
     // there was never a real reason to gate this on abha_number. A no-ABHA patient's
     // dispensing now correctly enriches the same care context reception already made.
-    _abdmCareContextPrescription(_activeRx, _activeRxId);
+    _abdmCareContextPrescription(rx, rxId);
     // Session 183: separate Invoice care context for this dispensing bill (own
     // BILL-<id> ref, doesn't collide with the visit's Prescription-tagged context).
     // 5 Sep 2026 (Session 197) — now passes { abhaNumber, abhaAddress } distinctly,
@@ -628,34 +929,34 @@ async function dispense() {
     // instead), so there's nothing to tag a BILL-<id> Invoice care context to; the
     // Prescription care context above still covers it.
     if (!isIpd) {
-      _abdmCareContextInvoice(bill.id, _activeRx.patient.id, _activeRx.visit?.id, {
-        abhaNumber:  _activeRx.patient.abha_number,
-        abhaAddress: _activeRx.patient.abha_address,
+      _abdmCareContextInvoice(bill.id, rx.patient.id, rx.visit?.id, {
+        abhaNumber:  rx.patient.abha_number,
+        abhaAddress: rx.patient.abha_address,
       });
     }
 
     // 7. Session 335: a "Dispensed" panel -- bill no., receipt no., amount, mode -- whose "Print Bill" button opens the
     // pharmacy bill FROM THAT CLICK (a window opened after the awaits above is blocked as a pop-up). No silent fallback.
     _closeReview();
-    await _showDone(sale, { isIpd, payMethod, payRef, billId: bill?.id, patient: _activeRx.patient?.name });
+    await _showDone(sale, { isIpd, payMethod, payRef, billId: bill?.id, patient: rx.patient?.name });
 
     _toast(isIpd
-      ? `${_esc(_activeRx.patient?.name)} — dispensed, charged to the IPD stay`
-      : `${_esc(_activeRx.patient?.name)} — dispensed, bill generated`, 'info');
+      ? `${rx.patient?.name || 'Patient'} — dispensed, charged to the IPD stay`
+      : `${rx.patient?.name || 'Patient'} — dispensed, bill generated`, 'info');
     _closeRx();
     loadQueue();
     loadUnregistered();
     // Session 307 — ready for the next prescription (was left disabled on "Processing…" after a
     // successful dispense, so the next patient needed a page reload)
     btn.disabled = false;
-    btn.textContent = '✓ Dispense & Generate Bill';
+    btn.textContent = _RX_BTN;
 
   } catch (err) {
     console.error(err);
     _closeReview();
     _toast(safeErrorMessage(err, 'Please try again.'), 'error');
     btn.disabled = false;
-    btn.textContent = '✓ Dispense & Generate Bill';
+    btn.textContent = _RX_BTN;
   }
 }
 
@@ -738,7 +1039,12 @@ function _reviewBill(pv, { isIpd, payMethod, payRef, patient, counter = false, c
       cleanup(); resolve(true);
     };
     const onBack = () => { cleanup(); wrap.hidden = true; resolve(false); };
-    const onKey = e => { if (e.key === 'Escape' && !back.disabled) { e.preventDefault(); onBack(); } else _trapTab(e, back, go); };
+    // fix 8: Enter = Confirm (the button's own action), unless the focus is on Back
+    const onKey = e => {
+      if (e.key === 'Escape' && !back.disabled) { e.preventDefault(); onBack(); }
+      else if (e.key === 'Enter' && document.activeElement !== back) { e.preventDefault(); onGo(); }
+      else _trapTab(e, back, go);
+    };
     go.addEventListener('click', onGo); back.addEventListener('click', onBack); wrap.addEventListener('keydown', onKey);
   });
 }
@@ -957,9 +1263,9 @@ async function _abdmCareContextInvoice(billId, patientId, visitId, { abhaNumber,
 function _ctrlLabel(mid) {
   const c = _ctrl.get(mid);
   if (!c) return null;
-  if (c.ndps) return 'NDPS — prescription only, cannot be sold here';
-  if (c.h1)   return 'Schedule H1 — prescription only, cannot be sold here';
-  if (c.h)    return 'Schedule H — prescription only, cannot be sold here';
+  if (c.ndps) return "NDPS — needs a doctor's prescription — use Prescriptions";
+  if (c.h1)   return "Schedule H1 — needs a doctor's prescription — use Prescriptions";
+  if (c.h)    return "Schedule H — needs a doctor's prescription — use Prescriptions";
   if (c.e1)   return 'Schedule E1 — to be taken under medical supervision';
   return null;
 }
@@ -971,10 +1277,24 @@ function _setMode(mode) {
   document.getElementById('counter-hdr').hidden = !counter;
   document.getElementById('rx-hdr').hidden = counter;
   if (counter) document.getElementById('allergy-banner').style.display = 'none';
-  document.getElementById('items-title').textContent = counter ? 'Medicines' : 'Prescribed Medicines';
+  document.getElementById('items-title').textContent = counter ? 'Medicines' : 'Dispense';
   document.getElementById('add-title').textContent = counter ? 'Add Medicine' : 'Add Item Manually';
-  document.getElementById('btn-dispense').textContent = counter ? '✓ Sell & Generate Bill' : '✓ Dispense & Generate Bill';
+  document.getElementById('btn-dispense').textContent = counter ? _CS_BTN : _RX_BTN;
+  // Part B1: the boards -- a counter sale has its own customer card, the search box first (F2) and Notes; a prescription has the
+  // queue on the left, "+ Add item" and the label card
+  document.getElementById('disp-left').hidden = counter;
+  document.getElementById('disp-page').classList.toggle('disp-wide', counter);
+  document.body.classList.toggle('disp-counter', counter);
+  document.getElementById('disp-lines-h').hidden = counter;
+  document.getElementById('add-wrap').hidden = !counter;
+  document.getElementById('btn-add-item').setAttribute('aria-expanded', 'false');
+  document.getElementById('label-card').hidden = counter;
+  document.getElementById('notes-card').hidden = !counter;
+  document.getElementById('btn-next-rx').hidden = counter;
+  document.getElementById('btn-reprint-last').hidden = !counter || !_lastBillId();
+  document.getElementById('med-search').placeholder = counter ? 'Type medicine name… (F2)' : 'Search medicine to add…';
   document.getElementById('btn-close').title = counter ? 'Clear this sale' : 'Close';
+  document.getElementById('btn-close').textContent = counter ? '✕ Clear' : '✕ Close';
   document.getElementById('btn-close').setAttribute('aria-label', counter ? 'Clear this sale' : 'Close');
 }
 
@@ -982,19 +1302,23 @@ function _resetCounter() {
   _cartItems = [];
   _counterPatient = null;
   for (const id of ['cs-name', 'cs-phone', 'cs-find']) { const e = document.getElementById(id); e.value = ''; e.disabled = false; }
+  document.getElementById('cash-received').value = '';
   document.getElementById('cs-find-results').replaceChildren();
   document.getElementById('cs-patient').hidden = true;
   document.getElementById('cs-state').textContent = 'Walk-in customer — no details (both fields are optional).';
   document.getElementById('discount-pct').value = '0';
-  document.querySelector('.pay-btn[data-method="Cash"]').click();
-  const payMethods = document.getElementById('pay-methods');
-  payMethods.style.opacity = ''; payMethods.style.pointerEvents = ''; payMethods.title = '';
+  _cancelLoads('find');
+  _syncPayment();   // Part A3: a walk-in (no hospital patient) is never offered Credit / Due
   renderRxList();
 }
 
 window.openCounterSale = function() {
-  _activeRxId = null; _activeRx = null; _activeIpdAdmissionId = null;
+  _cancelLoads('rx');   // Part A1: a prescription still loading never lands on the counter sale
+  _showView('work');
+  setD3Active('counter');
+  _activeRxId = null; _activeRx = null; _activeIpdAdmissionId = null; _cartRxId = null;
   _setMode('counter');
+  document.getElementById('btn-dispense').disabled = false;
   _resetCounter();
   document.getElementById('welcome').style.display  = 'none';
   document.getElementById('d-active').style.display = 'flex';
@@ -1031,12 +1355,14 @@ document.getElementById('cs-find').addEventListener('input', function() {
   const box = document.getElementById('cs-find-results');
   if (q.length < 2) { box.replaceChildren(); return; }
   _findTimer = setTimeout(async () => {
+    const live = _ticket('find');   // Part A1: an older search answer never replaces a newer one (or a chosen patient)
     const digits = q.replace(/\D/g, '');
     let qry = supabase.from('patients').select('id, name, uhid, phone').eq('tenant_id', tenantId).limit(8);
     qry = digits.length >= 4 && digits.length === q.replace(/[\s-]/g, '').length
       ? qry.ilike('phone', `%${digits}%`)
       : /\//.test(q) ? qry.ilike('uhid', `${q}%`) : qry.ilike('name', `%${q}%`);
     const { data, error } = await qry;
+    if (!live()) return;
     if (error) { box.replaceChildren(_node('div', { class: 'cs-empty' }, safeErrorMessage(error, 'Could not search patients.'))); return; }
     if (!data?.length) { box.replaceChildren(_node('div', { class: 'cs-empty' }, 'No patient found in this organisation.')); return; }
     box.replaceChildren(...data.map(p => {
@@ -1050,6 +1376,7 @@ document.getElementById('cs-find').addEventListener('input', function() {
         document.getElementById('cs-find').value = '';
         box.replaceChildren();
         document.getElementById('cs-state').textContent = 'The bill is made out to this patient (their record is used — no name / phone needed).';
+        _syncPayment();
       });
       return b;
     }));
@@ -1057,9 +1384,11 @@ document.getElementById('cs-find').addEventListener('input', function() {
 });
 window.counterClearPatient = function() {
   _counterPatient = null;
+  _cancelLoads('find');
   document.getElementById('cs-patient').hidden = true;
   for (const id of ['cs-name', 'cs-phone']) document.getElementById(id).disabled = false;
   document.getElementById('cs-state').textContent = 'Walk-in customer — no details (both fields are optional).';
+  _syncPayment();
 };
 
 async function sellCounter() {
@@ -1072,6 +1401,11 @@ async function sellCounter() {
   }
   const payMethod = document.querySelector('.pay-btn.active')?.dataset.method || 'Cash';
   const payRef    = document.getElementById('pay-ref').value.trim();
+  if (payMethod === 'Credit' && !_creditAllowed()) {   // Part A3: never Credit / Due for a walk-in
+    _toast('Credit / Due is only for a hospital patient chosen with "Find a hospital patient" — choose Cash, Card or UPI.', 'error');
+    _syncPayment();
+    return;
+  }
   if (['UPI', 'Card'].includes(payMethod) && !payRef) {
     _toast('Enter the UPI / card transaction reference.', 'error');
     document.getElementById('pay-ref').focus();
@@ -1091,19 +1425,20 @@ async function sellCounter() {
     .map(c => `High-risk medicine — double-check the medicine, strength and quantity: ${c.name}`);
 
   const btn = document.getElementById('btn-dispense');
-  btn.disabled = true;
-  btn.textContent = 'Processing…';
-  const reset = () => { btn.disabled = false; btn.textContent = '✓ Sell & Generate Bill'; };
+  btn.disabled = true;   // fix 8: "Processing…" only after Confirm
+  const reset = () => { btn.disabled = false; btn.textContent = _CS_BTN; };
   try {
     const { data: pv, error: pvErr } = await supabase.rpc('preview_counter_sale', args);
     if (pvErr) throw pvErr;
     const ok = await _reviewBill(pv, { isIpd: false, payMethod, payRef, patient: who, counter: true, cautions });
     if (!ok) { reset(); return; }
+    btn.textContent = 'Processing…';
     const { data: sale, error: saleErr } = await supabase.rpc('create_counter_sale', {
       ...args, p_payment_method: payMethod, p_payment_reference: ['UPI', 'Card'].includes(payMethod) ? payRef : null,
     });
     if (saleErr) throw saleErr;
     if (!sale?.bill_id) throw new Error('The sale did not return a bill — please check 🧾 Bills before selling again.');
+    _setLastBill(sale.bill_id);   // Part B1: "Reprint last" 
     // the server wrote the bill, the stock deduction, the receipt and its audit row in ONE transaction
     _closeReview();
     await _showDone(sale, { isIpd: false, payMethod, payRef, billId: sale.bill_id, patient: who, counter: true });
@@ -1125,6 +1460,7 @@ async function sellCounter() {
 document.getElementById('btn-close').addEventListener('click', _closeRx);
 
 function _closeRx() {
+  _cancelLoads('rx');   // Part A1: a prescription still loading never reappears after ✕
   // Session 341: ✕ on a counter sale clears it; a counter-only screen stays on the (empty) counter sale
   if (_mode === 'counter') {
     _resetCounter();
@@ -1135,6 +1471,8 @@ function _closeRx() {
   _activeRx   = null;
   _activeIpdAdmissionId = null;
   _cartItems  = [];
+  _cartRxId   = null;
+  document.getElementById('btn-dispense').disabled = false;
   document.getElementById('d-active').style.display = 'none';
   document.getElementById('welcome').style.display  = '';
   document.getElementById('discount-pct').value = '0';
@@ -1157,11 +1495,182 @@ function subscribeRealtime() {
 // ── Toast ─────────────────────────────────────────
 function _toast(msg, type = 'info') { notify(msg, type); }   // Session 323: shared top-layer notify()
 
+// ── Part B1 (owner, 9 Dec 2026): the dispensary menu, the views and the keys ─────────────────────────────────────────────────────
+// The pharmacist's menu (owner D1; OD17: on this home page it IS the main menu, kept for the other pages as column 1): Dashboard;
+// DISPENSE; REGISTERS; STOCK; MANUFACTURE; SHIFT. A cashier (home: Finance) gets the trimmed counter menu here as column 2. An item
+// that runs a part of this page is a button (d3Go); the other pages are links -- each only for the accounts whose own page lets
+// them in (the destination's requireAuth: Formulary = admins only, so the pharmacist does not get it -- owner question, B1 report).
+const _ROLE = getCurrentRole(), _ROLE2 = getCurrentSecondaryRole();
+const _hasRole = (...rs) => _ROLE === 'super_admin' || rs.includes(_ROLE) || rs.includes(_ROLE2);
+function _dispMenuGroups() {
+  if (_counterOnly) {
+    return [
+      { label: 'Dispense', items: [
+        _counterOn && { key: 'counter', label: 'Counter sale', icon: '🛒' },
+        { key: 'bills', label: 'Bills & receipts', icon: '🧾' },
+      ] },
+      { label: 'Shift', items: [{ key: 'shift', label: 'Close my shift', icon: '🤝', href: 'shift-close.html' }] },
+    ];
+  }
+  return [
+    { label: 'Dispensary', items: [
+      _hasRole('pharmacist', 'dept_admin', 'accountant', 'finance_manager') && { key: 'dash', label: 'Dashboard', icon: '📊', href: 'pharmacy-dashboard.html' },
+    ] },
+    { label: 'Dispense', items: [
+      { key: 'rx', label: 'Prescriptions', icon: '💊' },
+      _counterOn && { key: 'counter', label: 'Counter sale', icon: '🛒' },
+      { key: 'ipd', label: 'IPD indents', icon: '🛏️' },
+      { key: 'returns', label: 'Returns', icon: '↩️' },
+    ] },
+    { label: 'Registers', items: [
+      { key: 'ndps', label: 'NDPS register', icon: '📕' },
+      { key: 'h1', label: 'Schedule H1', icon: '📘' },
+      { key: 'dreg', label: 'Dispensing register', icon: '📋' },
+      { key: 'bills', label: 'Bills & receipts', icon: '🧾' },
+      _hasRole('dept_admin') && { key: 'formulary', label: 'Formulary', icon: '📚', href: 'formulary-admin.html' },
+    ] },
+    { label: 'Stock', items: [
+      { key: 'inv', label: 'Inventory', icon: '📦', href: 'inventory.html' },
+      { key: 'low', label: 'Low stock', icon: '📉', href: 'inventory.html?stock=low' },
+      { key: 'exp', label: 'Expiring ≤ 90 d', icon: '⏳', href: 'inventory.html?stock=expiring' },
+      { key: 'grn', label: 'Purchase / GRN', icon: '📥', href: 'purchase.html' },
+      { key: 'po', label: 'Purchase orders', icon: '📝', href: 'purchase-order.html' },
+      { key: 'sup', label: 'Suppliers', icon: '🏭', href: 'suppliers.html' },
+      { key: 'disposal', label: 'Disposal', icon: '🗑️', href: 'disposal-register.html' },
+    ] },
+    { label: 'Manufacture', items: [{ key: 'nirman', label: 'Aushadha Nirman', icon: '⚗️', href: 'aushadha-nirman.html' }] },
+    { label: 'Shift', items: [{ key: 'shift', label: 'Close my shift', icon: '🤝', href: 'shift-close.html' }] },
+  ];
+}
+function _mountMenu() {
+  const nav = document.getElementById('d3-menu');
+  if (!nav) return;
+  renderD3Menu(nav, _dispMenuGroups(), { activeKey: _counterOnly ? 'counter' : 'rx', label: 'Dispensary', collapsible: true });   // owner fix 3: the ‹ › handle (OD17)
+}
+function _menuCounts(n) {
+  if (_counterOnly) return;
+  setD3Count('rx', n.opd);
+  setD3Count('ipd', n.ipd);
+}
+
+// the views: the work screen (prescriptions / counter sale) or one of the full-width panels (bills, NDPS, H1)
+const _PANELS = { bills: 'bills-panel', ndps: 'ndps-panel', h1: 'h1-panel' };
+function _showView(v) {
+  document.getElementById('disp-page').hidden = !!_PANELS[v];
+  for (const [k, id] of Object.entries(_PANELS)) document.getElementById(id).style.display = k === v ? '' : 'none';
+  document.getElementById('main-panel').style.display = '';
+  if (_PANELS[v]) window.scrollTo(0, 0);
+}
+window.d3Go = function(key) {
+  setD3Active(key);
+  if (key === 'bills' || key === 'returns') { window.openBillsTab(key === 'returns' ? 'returns' : null); return; }
+  if (key === 'ndps') { window.openNDPSTab(); return; }
+  if (key === 'h1') { window.openH1Tab(); return; }
+  _showView('work');
+  if (key === 'counter') { window.openCounterSale(); return; }
+  if (_counterOnly) return;
+  if (_mode === 'counter') _closeRx();   // leaving a counter sale for the queue clears it (as ✕ Clear)
+  window.setFilter(key === 'ipd' ? 'ipd' : key === 'dreg' ? 'register' : 'opd');
+};
+window.d3MenuToggle = d3MenuToggle;
+// owner 18:52 fix 1: the total bar's ⓘ opens its note above the bar (a second click or Esc closes it)
+window.toggleBillNote = function() {
+  const tip = document.getElementById('bill-note'), btn = document.getElementById('bill-note-i');
+  const open = tip.hidden;
+  tip.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+};
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const tip = document.getElementById('bill-note');
+  if (tip && !tip.hidden) { tip.hidden = true; document.getElementById('bill-note-i').setAttribute('aria-expanded', 'false'); document.getElementById('bill-note-i').focus(); }
+});
+
+// "+ Add item" (prescription) opens the search box; on a counter sale it is always open (F2)
+window.toggleAddItem = function() {
+  const wrap = document.getElementById('add-wrap'), btn = document.getElementById('btn-add-item');
+  const open = wrap.hidden;
+  wrap.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  if (open) document.getElementById('med-search').focus();
+};
+window.searchMedicine = function() {
+  const s = document.getElementById('med-search');
+  s.focus();
+  s.dispatchEvent(new Event('input'));
+};
+
+// Next prescription › = the next one waiting in the list shown (never automatic)
+window.nextPrescription = function() {
+  const waiting = _queueRows().filter(r => r.status !== 'dispensed');
+  const at = waiting.findIndex(r => r.id === _activeRxId);
+  const next = waiting[at + 1] || (at === -1 ? waiting[0] : null);
+  if (!next) { _toast('No more prescriptions waiting in this list.', 'info'); return; }
+  window.openRx(next.id);
+};
+
+// Reprint last (counter sale): the last bill sold from THIS browser tab; the print page records it as a copy (server-numbered)
+const _LAST_KEY = `disp:last-bill:${userId}`;
+function _lastBillId() { try { return sessionStorage.getItem(_LAST_KEY); } catch { return null; } }
+function _setLastBill(id) {
+  try { sessionStorage.setItem(_LAST_KEY, id); } catch { /* not remembered */ }
+  document.getElementById('btn-reprint-last').hidden = _mode !== 'counter';
+}
+window.reprintLast = function() {
+  const id = _lastBillId();
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) { _toast('No sale from this screen yet to reprint — find older bills under Bills & receipts.', 'info'); return; }
+  const w = window.open(`printPharmacyBill.html?billId=${encodeURIComponent(id)}`, '_blank');
+  if (!w) _toast('The bill page could not open — allow pop-ups for this site and press Reprint last again.', 'error');
+};
+
+// View Rx: the prescription in an in-page panel (read only; viewing is not a print, so no copy number is used)
+async function _showRxPanel(rxId) {
+  const { data: rx, error } = await supabase.from('prescriptions')
+    .select('id, created_at, prescriber_display_name, prescriber_registration_number, prescriber_identity, visit:visits(opd:opds(name)), patient:patients(name, uhid), items:prescription_items(medicine_name, dosage, frequency, duration, anupana, quantity)')
+    .eq('id', rxId).maybeSingle();
+  if (error || !rx) { _toast(safeErrorMessage(error, 'Could not open the prescription.'), 'error'); return; }
+  const who = prescriberLabel(rx.prescriber_display_name || rx.prescriber_identity?.name, rx.visit?.opd?.name) || '—';
+  const when = new Date(rx.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  await _ask({ title: `Prescription · ${rx.patient?.name || '—'}`,
+    intro: `Rx #${rx.id.slice(-6).toUpperCase()} · ${uhidOf(rx.patient)} · by ${who}${rx.prescriber_registration_number ? ' · Reg. ' + rx.prescriber_registration_number : ''} · ${when}`,
+    items: (rx.items || []).map(it => [it.medicine_name, it.dosage, it.frequency, it.duration, it.anupana ? `with ${it.anupana}` : '', it.quantity ? `qty ${it.quantity}` : '']
+      .filter(Boolean).join(' · ')),
+    ok: 'Close', noCancel: true });
+}
+window.viewRx = function() { if (_activeRxId) _showRxPanel(_activeRxId); };
+
+// keys: F9 = the action bar's main button (Dispense & bill / Sell & print bill); F2 = the medicine search
+document.addEventListener('keydown', e => {
+  if (e.key !== 'F9' && e.key !== 'F2') return;
+  const dialogOpen = ['review-wrap', 'done-wrap', 'ask-wrap'].some(id => !document.getElementById(id).hidden);
+  const active = document.getElementById('d-active');
+  if (dialogOpen || document.getElementById('disp-page').hidden || getComputedStyle(active).display === 'none') return;
+  e.preventDefault();
+  if (e.key === 'F9') { const b = document.getElementById('btn-dispense'); if (!b.disabled) b.click(); return; }
+  const wrap = document.getElementById('add-wrap');
+  if (wrap.hidden) window.toggleAddItem(); else document.getElementById('med-search').focus();
+});
+
 // ── Boot ──────────────────────────────────────────
 // Session 341: the organisation's counter-sale switch (tenants.modules.counter_sale; not set = ON -- owner decision
 // 5 Oct 2026). The server refuses a counter sale when it is OFF; here it only decides what is shown.
 const { data: _tenantRow } = await supabase.from('tenants').select('modules').eq('id', tenantId).maybeSingle();
 const _counterOn = _tenantRow?.modules?.counter_sale !== false;
+_mountMenu();   // Part B1
+// owner hands-on fix 5: which path today's pharmacy bill takes -- the server's _billing_regime_pharmacy rule (the platform switch for the
+// pharmacy path AND the organisation's GST + pharmacy go-live dates, both on or before today, IST). Read only; null = unknown.
+try {
+  const [gp, ts] = await Promise.all([
+    supabase.from('gst_billing_paths').select('on_gst_path').eq('bill_path', 'pharmacy').maybeSingle(),
+    supabase.from('tenant_tax_settings').select('gst_go_live_date, pharmacy_gst_go_live_date').eq('tenant_id', tenantId).maybeSingle(),
+  ]);
+  if (!gp.error && !ts.error) {
+    const d = todayISTStr(), a = ts.data?.gst_go_live_date, b = ts.data?.pharmacy_gst_go_live_date;
+    _regime = gp.data?.on_gst_path && a && b && d >= a && d >= b ? 'gst_v1' : 'legacy';
+  }
+} catch { _regime = null; }
+// Part B1 (inventory T40): the pharmacy dashboard only for the roles its page lets in (a cashier was offered it, then refused)
+document.getElementById('lnk-dashboard').hidden = !_hasRole('pharmacist', 'dept_admin', 'accountant', 'finance_manager');
 // a counter-only screen (pharmacy-only organisation, or a cashier) has no prescription queue at all
 if (_counterOnly) {
   await loadInventory();
@@ -1228,15 +1737,14 @@ window.printMedLabel = function(i) {
 let _ndpsMeds = [];
 
 window.openNDPSTab = async function() {
-  document.getElementById('ndps-panel').style.display = '';
-  document.getElementById('main-panel').style.display = 'none';
+  _showView('ndps');
   await loadNDPSMeds();
   await loadNDPSRegister();
 };
 
 window.closeNDPSTab = function() {
-  document.getElementById('ndps-panel').style.display = 'none';
-  document.getElementById('main-panel').style.display = '';
+  _showView('work');
+  setD3Active(_mode === 'counter' ? 'counter' : 'rx');
 };
 
 async function loadNDPSMeds() {
@@ -1317,87 +1825,366 @@ function _invFor(c) {
   return _inventory.find(i => i.id === c.id || (c.medicine_id && i.medicine_id === c.medicine_id));
 }
 
-async function _recordControlledSupplies(payable) {
-  const items = payable.map(c => ({ c, inv: _invFor(c) }));
-  const h1   = items.filter(x => x.inv?.is_schedule_h1);
-  const ndps = items.filter(x => x.inv?.is_ndps);
-  if (!h1.length && !ndps.length) return;
-  const pt = _activeRx?.patient || {};
-  const problems = [];
+// Part A4: a line is H1 / NDPS when ANY stock row of its medicine is flagged (the counter-sale rule) or its lead batch is
+function _ctrlOf(c) {
+  const k = _ctrl.get(c.medicine_id) || {};
+  const inv = _invFor(c);
+  return { h1: !!(k.h1 || inv?.is_schedule_h1), ndps: !!(k.ndps || inv?.is_ndps) };
+}
+function _controlledLines(payable) { return payable.filter(c => { const k = _ctrlOf(c); return k.h1 || k.ndps; }); }
 
-  // NDPS — a "dispensed" line per drug; the server works out the running balance (and refuses a
-  // negative one, e.g. when the register has no opening balance yet).
-  for (const { c, inv } of ndps) {
-    const { error } = await supabase.from('ndps_register').insert({
-      tenant_id: tenantId, medicine_id: inv.medicine_id, medicine_name: c.name, transaction_type: 'dispensed',
-      quantity: c.qty, unit: 'units', balance: 0, batch_number: inv.batch_number || null,
-      patient_id: pt.id || null, prescription_ref: _activeRxId, transaction_date: todayLocalStr(),
-      notes: `Dispensed at the counter — ${pt.name || 'patient'}`,
-    });
-    if (error) problems.push(`NDPS register — ${c.name}: ${safeErrorMessage(error, 'not saved')}`);
+// Part A4 (owner, 8 Dec 2026): the batches the SALE actually took, per cart line -- [{ inventory_id, batch_number, qty }], or null
+// when they cannot be known for certain (then the entry is made without a batch and the pharmacist is told; never a guessed batch).
+//   OPD: create_pharmacy_sale returns its bill lines (one per batch, in the order of the lines sent; description = the medicine's name).
+//   IPD: no bill -- the stay charges of this prescription carry the batch (inventory_id).
+async function _saleBatches(payable, { rxId, sale, isIpd }) {
+  const out = new Map(payable.map(c => [c, null]));
+  const nameOf = mid => _invRows.find(r => r.medicine_id === mid)?.medicine?.name ?? null;
+  const invIdOf = (mid, batch) => {
+    const rows = _invRows.filter(r => r.medicine_id === mid && batch && r.batch_number === batch);
+    return rows.length === 1 ? rows[0].id : null;
+  };
+  if (!isIpd) {
+    const lines = Array.isArray(sale?.lines) ? [...sale.lines].sort((a, b) => Number(a.line_no) - Number(b.line_no)) : null;
+    if (!lines) return out;
+    const got = new Map();
+    let k = 0;
+    for (const c of payable) {
+      const name = nameOf(c.medicine_id);
+      const pieces = [];
+      let sum = 0;
+      while (sum < c.qty && k < lines.length) {
+        const l = lines[k++];
+        if (name && l.medicine !== name) return out;   // the server's order is not what was sent: know nothing rather than guess
+        pieces.push({ inventory_id: invIdOf(c.medicine_id, l.batch_number), batch_number: l.batch_number || null, qty: Number(l.qty) });
+        sum += Number(l.qty);
+      }
+      if (sum !== Number(c.qty)) return out;
+      got.set(c, pieces);
+    }
+    if (k !== lines.length) return out;
+    return got;
+  }
+  const admId = sale?.ipd_admission_id;
+  if (!admId) return out;
+  const { data: ch, error } = await supabase.from('ipd_stay_charges')
+    .select('inventory_id, quantity, status').eq('tenant_id', tenantId).eq('ipd_admission_id', admId)
+    .eq('source', 'pharmacy').eq('source_ref_id', rxId);
+  if (error || !ch?.length) return out;
+  const ids = [...new Set(ch.map(r => r.inventory_id).filter(Boolean))];
+  const { data: inv, error: invErr } = await supabase.from('inventory').select('id, medicine_id, batch_number').eq('tenant_id', tenantId).in('id', ids);
+  if (invErr) return out;
+  const byId = new Map((inv || []).map(r => [r.id, r]));
+  for (const c of payable) {
+    if (payable.filter(x => x.medicine_id === c.medicine_id).length !== 1) continue;   // the same medicine twice: not certain
+    const mine = ch.filter(r => r.status !== 'voided' && byId.get(r.inventory_id)?.medicine_id === c.medicine_id);
+    const sum = mine.reduce((s, r) => s + Number(r.quantity || 0), 0);
+    if (sum !== Number(c.qty)) continue;
+    out.set(c, mine.map(r => ({ inventory_id: r.inventory_id, batch_number: byId.get(r.inventory_id)?.batch_number || null, qty: Number(r.quantity) })));
+  }
+  return out;
+}
+
+async function _recordControlledSupplies(payable, { rx, rxId, sale, isIpd }) {
+  const items = payable.map(c => ({ c, k: _ctrlOf(c) }));
+  const h1   = items.filter(x => x.k.h1);
+  const ndps = items.filter(x => x.k.ndps);
+  if (!h1.length && !ndps.length) return;
+  const pt = rx?.patient || {};
+  const problems = [], notices = [];
+  let notSaved = false;   // a register entry was NOT written (vs written without a batch number)
+  // ALL lines sold, in the order sent (the sale's bill lines follow that order), then only the H1 / NDPS ones are used
+  const batches = await _saleBatches(payable, { rxId, sale, isIpd });
+  const piecesOf = c => {
+    const p = batches.get(c);
+    if (p) return p;
+    problems.push(`${c.name}: the batch taken could not be confirmed — the register entry was made without a batch number. Correct it with the batch printed on the bill.`);
+    return [{ inventory_id: null, batch_number: null, qty: Number(c.qty) }];
+  };
+
+  // the prescriber of THIS prescription (frozen when it was written), never the visit's doctor
+  const prescriberId = rx?.doctor_id || null;
+  let prescriberName = rx?.prescriber_display_name || rx?.prescriber_identity?.name || null;
+  const regNo = rx?.prescriber_registration_number || null;
+  let prescriberAddr = null;
+  if (prescriberId) {
+    const { data } = await supabase.from('profiles').select('full_name, address').eq('id', prescriberId).maybeSingle();
+    prescriberName = prescriberName || data?.full_name || null;
+    prescriberAddr = data?.address || null;
+  }
+  if (!regNo && prescriberName) {
+    notices.push(`The prescriber’s registration number is not on this prescription (${prescriberName}). The register entry was made without it — ask the doctor for it and add it with “Correct entry”.`);
   }
 
-  // H1 — prescriber (name, reg. no.) from the visit's doctor
-  if (h1.length) {
-    const doctorId = _activeRx?.visit?.doctor_id || null;
-    let doc = null;
-    if (doctorId) {
-      const { data } = await supabase.from('profiles').select('full_name, registration_number, address').eq('id', doctorId).maybeSingle();
-      doc = data;
+  // NDPS — one "dispensed" line per batch taken; the server works out the running balance (and refuses a negative one, e.g.
+  // when the register has no opening balance yet).
+  for (const { c } of ndps) {
+    const rows = piecesOf(c).map(p => ({
+      tenant_id: tenantId, medicine_id: c.medicine_id, medicine_name: c.name, transaction_type: 'dispensed',
+      quantity: p.qty, unit: 'units', balance: 0, batch_number: p.batch_number,
+      patient_id: pt.id || null, prescription_ref: rxId, transaction_date: todayLocalStr(),
+      notes: `Dispensed at the counter — ${pt.name || 'patient'} · prescriber ${prescriberName || 'not known'}${regNo ? ` (Reg. ${regNo})` : ' (registration number not on the prescription)'}`,
+    }));
+    for (const row of rows) {
+      const { error } = await supabase.from('ndps_register').insert(row);
+      if (error) { notSaved = true; problems.push(`NDPS register — ${c.name}: ${safeErrorMessage(error, 'not saved')}`); }
     }
-    if (!doc?.full_name) {
-      problems.push(`H1 register — ${h1.map(x => x.c.name).join(', ')}: the prescriber could not be found from the visit. Record it by hand with the prescriber's name and registration number from the prescription.`);
+  }
+
+  // H1 — one entry per batch taken, with the prescription's prescriber
+  if (h1.length) {
+    if (!prescriberName) {
+      notSaved = true;
+      problems.push(`H1 register — ${h1.map(x => x.c.name).join(', ')}: the prescriber could not be found on the prescription. Record it by hand with the prescriber's name and registration number from the prescription.`);
     } else {
-      const { error } = await supabase.from('schedule_h1_register').insert(h1.map(({ c, inv }) => ({
-        tenant_id: tenantId, medicine_id: inv.medicine_id, inventory_id: inv.id,
-        medicine_name: c.name, batch_number: inv.batch_number || null, quantity: c.qty,
+      const rows = h1.flatMap(({ c }) => piecesOf(c).map(p => ({
+        tenant_id: tenantId, medicine_id: c.medicine_id, inventory_id: p.inventory_id,
+        medicine_name: c.name, batch_number: p.batch_number, quantity: p.qty,
         patient_id: pt.id || null, patient_name: pt.name || '', patient_address: pt.address || null,
-        prescriber_id: doctorId, prescriber_name: doc.full_name, prescriber_reg_no: doc.registration_number || null,
-        prescriber_address: doc.address || null, prescription_id: _activeRxId,
+        prescriber_id: prescriberId, prescriber_name: prescriberName, prescriber_reg_no: regNo,
+        prescriber_address: prescriberAddr, prescription_id: rxId,
       })));
-      if (error) problems.push(`H1 register — ${h1.map(x => x.c.name).join(', ')}: ${safeErrorMessage(error, 'not saved')}`);
+      const { error } = await supabase.from('schedule_h1_register').insert(rows);
+      if (error) { notSaved = true; problems.push(`H1 register — ${h1.map(x => x.c.name).join(', ')}: ${safeErrorMessage(error, 'not saved')}`); }
     }
   }
 
   // The sale itself stands; what didn't reach a register shows in "Dispensed — not in register".
   // Session 344b (TODO §137): an in-page panel (was a native alert()); the dispense waits for OK, as it did before
   if (problems.length) {
-    await _ask({ title: 'Dispensed, but not recorded in the register', items: problems,
-      outro: 'It is listed under "Dispensed — not in register" on this page. Record it there today.', ok: 'OK', noCancel: true, warn: true });
+    await _ask({ title: notSaved ? 'Dispensed, but not recorded in the register' : 'Dispensed — the register entry needs correcting', items: [...new Set([...problems, ...notices])],
+      outro: 'A missing entry is listed under "Dispensed — not in register" on this page. Record or correct it today.', ok: 'OK', noCancel: true, warn: true });
+  } else if (notices.length) {
+    await _ask({ title: 'Dispensed and recorded — registration number missing', items: notices, ok: 'OK', noCancel: true, warn: true });
   }
 }
 
 // Session 334 -- pharmacy bills & receipts of any date (the server shows a pharmacist pharmacy bills only)
-// Session 344b: + the Return / Cancel panel and the returns waiting for approval (js/modules/pharmacy/); a pharmacy bill
-// found by the search opens the panel on that bill. Who may decide a return is the server's answer, never this page's.
+// Session 344b: + the Return / Cancel panel and the returns waiting for approval (js/modules/pharmacy/). Who may decide a return is
+// the server's answer, never this page's.
+// Part B1 (owner, 9 Dec 2026, board pharmacy_bills.png): a view of this page -- the list of pharmacy bills (search; Today / This week /
+// Custom; Rx / Counter -- no IPD filter, owner D2: an IPD dispense bills to the admission), the chosen bill's details (Reprint COPY =
+// the print page, which records the copy on the server; View Rx in-page), the embedded per-line return (refund in the mode the bill was
+// paid, owner D3; the server decides), the returns waiting for approval, and the any-date Visits & Bills search.
 let _billsMounted = false, _retPanel = null, _retQueue = null;
-window.openBillsTab = function() {
-  document.getElementById('bills-panel').style.display = '';
-  document.getElementById('main-panel').style.display = 'none';
+const _BL_PAGE = 30;
+const _bl = { range: 'today', offset: 0, rows: [], seq: 0, current: null, timer: null };
+const _blRupee = n => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const _blWhen = iso => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const _blTime = iso => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+function _blStatus(b) {
+  const ret = Number(b.returned_amount) || 0, fin = Number(b.final_amount) || 0;
+  if (b.status === 'cancelled') return { t: 'Cancelled', c: 'd3-badge-urgent' };
+  if (ret > 0 && ret >= fin) return { t: 'Refunded', c: 'd3-badge-urgent' };
+  if (ret > 0) return { t: 'Part returned', c: 'd3-badge-amber' };
+  if (b.status === 'paid') return { t: 'Paid', c: 'd3-badge-ok' };
+  if (b.status === 'partial') return { t: 'Part paid', c: 'd3-badge-amber' };
+  return { t: String(b.status || '—'), c: 'd3-badge-info' };
+}
+function _blPeriod() {
+  const today = todayISTStr();
+  if (_bl.range === 'week') {
+    const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() - 6);
+    return { from: d.toLocaleDateString('en-CA'), to: today };
+  }
+  if (_bl.range === 'custom') {
+    const f = document.getElementById('bl-from').value || today, t = document.getElementById('bl-to').value || today;
+    return f <= t ? { from: f, to: t } : { from: t, to: f };
+  }
+  return { from: today, to: today };
+}
+const _BL_COLS = 'id, document_number, document_type, created_at, final_amount, status, sale_channel, recipient_name, recipient_phone, patient_id, returned_amount, payment_method, payment_mode, prescription_id, created_by';
+// a bill number / UHID (has a "/") searches ALL dates; a name or phone the chosen period (the Visits & Bills rule)
+async function _blQuery() {
+  const q = document.getElementById('bl-q').value.trim();
+  const kind = _counterOnly ? 'counter' : document.getElementById('bl-kind').value;
+  const base = () => {
+    let x = supabase.from('bills').select(_BL_COLS).eq('tenant_id', tenantId).eq('bill_type', 'pharmacy');
+    if (kind) x = x.eq('sale_channel', kind);
+    return x;
+  };
+  const { from, to } = _blPeriod();
+  const inPeriod = x => x.gte('created_at', istDayStartUTC(from)).lt('created_at', istDayStartUTC(_nextDay(to)));
+  if (!q) {
+    const r = await inPeriod(base()).order('created_at', { ascending: false }).range(_bl.offset, _bl.offset + _BL_PAGE - 1);
+    return { rows: r.data || [], error: r.error, more: (r.data || []).length === _BL_PAGE };
+  }
+  const like = `%${q.replace(/[%_\\]/g, m => '\\' + m)}%`;
+  const allDates = q.includes('/');
+  const scope = x => (allDates ? x : inPeriod(x)).order('created_at', { ascending: false }).limit(100);
+  const pq = allDates ? supabase.from('patients').select('id').eq('tenant_id', tenantId).ilike('uhid', like).limit(50)
+    : Promise.all([supabase.from('patients').select('id').eq('tenant_id', tenantId).ilike('name', like).limit(50),
+      supabase.from('patients').select('id').eq('tenant_id', tenantId).ilike('phone', like).limit(50)]);
+  const reads = allDates
+    ? [scope(base().ilike('document_number', like))]
+    : [scope(base().ilike('recipient_name', like)), scope(base().ilike('recipient_phone', like))];
+  // owner hands-on fix 9: a number (bill / receipt RCPT/ / return RTN/ / credit note) or a UHID also goes through the server's own
+  // any-date Visits & Bills search (search_visits_bills: every series of this organisation, the receipt and return numbers, the
+  // credit-note hint) -- the abilities of the old bottom search, in this one box
+  let hint = null, found = [];
+  if (allDates) {
+    const sv = await supabase.rpc('search_visits_bills', { p_q: q, p_from: null, p_to: null, p_all_dates: true });
+    if (!sv.error && sv.data?.hint === 'credit_note') hint = 'credit_note';
+    if (!sv.error) for (const r of sv.data?.rows || []) for (const b of r.bills || []) {
+      if (b.bill_type && b.bill_type !== 'pharmacy') continue;
+      found.push({ ...b, patient_id: b.patient_id ?? r.patient?.id ?? null, _searchPatient: r.patient || null });
+    }
+    const ids = [...new Set(found.map(b => b.id).filter(Boolean))];
+    if (ids.length) reads.push(base().in('id', ids));
+  }
+  const pres = await pq;
+  const pids = (Array.isArray(pres) ? pres.flatMap(r => r.data || []) : pres.data || []).map(p => p.id);
+  if (pids.length) reads.push(scope(base().in('patient_id', [...new Set(pids)])));
+  const res = await Promise.all(reads);
+  const error = res.find(r => r.error)?.error || null;
+  const seen = new Map();
+  for (const r of res) for (const b of r.data || []) seen.set(b.id, b);
+  // a bill the server search found that this list's own read did not return (still shown, from the search's own answer)
+  for (const b of found) if (b.id && !seen.has(b.id) && (!kind || !b.sale_channel || b.sale_channel === kind)) seen.set(b.id, {
+    id: b.id, document_number: b.document_number || b.number || null, document_type: b.document_type || null, created_at: b.created_at || null,
+    final_amount: b.final_amount ?? b.amount ?? 0, status: b.status || null, sale_channel: b.sale_channel || null, recipient_name: b.recipient_name || null,
+    recipient_phone: null, patient_id: b.patient_id, returned_amount: b.returned_amount ?? 0, payment_method: b.payment_method || null,
+    payment_mode: b.payment_mode || null, prescription_id: b.prescription_id || null, created_by: null });
+  return { rows: [...seen.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 100), error, more: false, hint };
+}
+const _nextDay = d => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + 1); return x.toLocaleDateString('en-CA'); };
+async function _blNames(rows) {
+  const pids = [...new Set(rows.map(b => b.patient_id).filter(Boolean))];
+  const rxIds = [...new Set(rows.map(b => b.prescription_id).filter(Boolean))];
+  const [pts, rxs] = await Promise.all([
+    pids.length ? supabase.from('patients').select('id, name, uhid').in('id', pids) : { data: [] },
+    rxIds.length ? supabase.from('prescriptions').select('id, prescriber_display_name, prescriber_identity, visit:visits(opd:opds(name))').in('id', rxIds) : { data: [] },
+  ]);
+  return { pts: new Map((pts.data || []).map(p => [p.id, p])), rxs: new Map((rxs.data || []).map(r => [r.id, r])) };
+}
+async function _blLoad(append = false) {
+  const mine = ++_bl.seq;
+  if (!append) { _bl.offset = 0; _bl.rows = []; }
+  const list = document.getElementById('bl-list');
+  if (!append) list.replaceChildren(_node('div', { class: 'd3-muted', role: 'status' }, 'Loading bills…'));
+  const { rows, error, more, hint } = await _blQuery();
+  if (mine !== _bl.seq) return;   // a newer search / period won
+  if (error) { list.replaceChildren(_node('div', { class: 'd3-field-error', role: 'alert' }, safeErrorMessage(error, 'Could not load the bills.'))); return; }
+  const names = await _blNames(rows);
+  if (mine !== _bl.seq) return;
+  _bl.rows = append ? _bl.rows.concat(rows) : rows;
+  _bl.hint = hint || null;
+  for (const b of rows) { b._pt = names.pts.get(b.patient_id) || null; b._rx = names.rxs.get(b.prescription_id) || null; }
+  document.getElementById('bl-more').hidden = !more;
+  _blRender();
+  const q = document.getElementById('bl-q').value.trim();
+  const sum = document.getElementById('bl-sum');
+  if (!q && _bl.range === 'today' && !append) {
+    const live = rows.filter(b => b.status !== 'cancelled');
+    sum.textContent = `today ${live.length}${more ? '+' : ''} · ${_blRupee(live.reduce((s, b) => s + Number(b.final_amount || 0), 0))} billed`;
+  } else sum.textContent = `${_bl.rows.length}${more ? '+' : ''} shown`;
+}
+function _blWho(b) {
+  if (b._pt) return `${b._pt.name} · ${uhidOf(b._pt)}`;
+  if (b.sale_channel === 'counter') return [b.recipient_name || 'Walk-in', 'Counter sale'].join(' · ');
+  return '—';
+}
+function _blRender() {
+  const list = document.getElementById('bl-list');
+  if (!_bl.rows.length) {
+    // fix 9: never "nothing found" before a search -- an empty day / period says so; a search says what it looked for
+    const q = document.getElementById('bl-q').value.trim();
+    const msg = _bl.hint === 'credit_note' ? `${q} is a credit note — credit notes are under Finance → 🧾 Credit notes.`
+      : q ? `No pharmacy bill matches “${q}”.` : _bl.range === 'today' ? 'No pharmacy bills today yet.' : 'No pharmacy bills in this period.';
+    list.replaceChildren(_node('div', { class: 'd3-muted', role: 'status' }, msg));
+    return;
+  }
+  list.replaceChildren(..._bl.rows.map(b => {
+    const st = _blStatus(b);
+    const doc = b._rx ? prescriberLabel(b._rx.prescriber_display_name || b._rx.prescriber_identity?.name, b._rx.visit?.opd?.name) : '';
+    const sub = [_blWho(b), b.sale_channel === 'counter' ? '' : 'Rx', doc].filter(Boolean).join(' · ');
+    return _node('button', { type: 'button', class: 'bl-card', 'data-onclick': 'blOpen', 'data-onclick-a0': b.id, 'aria-current': _bl.current === b.id ? 'true' : 'false' },
+      _node('span', { class: 'bl-top' }, _node('span', { class: 'bl-no' }, b.document_number || 'Not numbered'),
+        _node('span', { class: `d3-badge ${st.c}` }, st.t), _node('span', { class: 'bl-time' }, _blTime(b.created_at))),
+      _node('span', { class: 'bl-who', style: 'display:block' }, sub),
+      _node('span', { class: 'bl-amt' }, _node('strong', null, _blRupee(b.final_amount)), _node('span', { class: 'bl-meta' }, b.payment_method || b.payment_mode || '')));
+  }));
+}
+window.blSearch = function() { clearTimeout(_bl.timer); _bl.timer = setTimeout(() => _blLoad(), 300); };
+window.blReload = function() { _blLoad(); };
+window.blMore = function() { _bl.offset += _BL_PAGE; _blLoad(true); };
+window.blRange = function(r) {
+  _bl.range = ['today', 'week', 'custom'].includes(r) ? r : 'today';
+  document.querySelectorAll('[data-bl-range]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.blRange === _bl.range)));
+  const custom = document.getElementById('bl-custom');
+  custom.hidden = _bl.range !== 'custom';
+  if (_bl.range === 'custom') { const t = todayISTStr(); for (const id of ['bl-from', 'bl-to']) { const e = document.getElementById(id); if (!e.value) e.value = t; } }
+  _blLoad();
+};
+window.blOpen = async function(id) {
+  const b = _bl.rows.find(x => x.id === id);
+  if (!b) return;
+  _bl.current = id;
+  _blRender();
+  const det = document.getElementById('bl-detail');
+  const st = _blStatus(b);
+  // the return panel switches to THIS bill at once (never a moment with the previous bill's return lines on the screen)
+  const rp = document.getElementById('return-panel-root');
+  rp.hidden = false;
+  _retPanel.openBill(id);
+  det.replaceChildren(_node('p', { class: 'd3-muted', role: 'status', style: 'margin:0' }, `Opening ${b.document_number || 'the bill'}…`));
+  const pay = await supabase.from('patient_payments').select('receipt_no, amount, mode, kind, voided_at').eq('bill_id', id).order('received_at', { ascending: true });
+  let by = null;
+  if (b.created_by) { const p = await supabase.from('profiles').select('full_name').eq('id', b.created_by).maybeSingle(); by = p.data?.full_name || null; }
+  if (_bl.current !== id) return;
+  const rcpt = (pay.data || []).filter(p => p.receipt_no && !p.voided_at && p.kind !== 'refund');
+  const doc = b._rx ? prescriberLabel(b._rx.prescriber_display_name || b._rx.prescriber_identity?.name, b._rx.visit?.opd?.name) : '';
+  const meta = [_blWhen(b.created_at), _blWho(b), doc ? `Rx by ${doc}` : '', b.payment_method || b.payment_mode || '', by ? `billed by ${by}` : ''].filter(Boolean).join(' · ');
+  const fin = Number(b.final_amount) || 0, ret = Number(b.returned_amount) || 0;
+  const reprint = _node('button', { type: 'button', class: 'd3-btn d3-btn-outline', 'data-onclick': 'blReprint', 'data-onclick-a0': b.id }, '🖨 Reprint (COPY)');
+  const viewRx = b.prescription_id ? _node('button', { type: 'button', class: 'd3-btn d3-btn-outline', 'data-onclick': 'blViewRx', 'data-onclick-a0': b.prescription_id }, '📄 View Rx') : null;
+  det.replaceChildren(
+    _node('div', { class: 'bl-top' }, _node('h2', null, b.document_number || 'Not numbered'), _node('span', { class: `d3-badge ${st.c}` }, st.t),
+      _node('span', { class: 'bl-meta' }, meta)),
+    _node('div', { class: 'd3-btn-row', style: 'margin-top:10px' }, reprint, viewRx),
+    _node('div', { class: 'bl-figs' },
+      _node('div', null, 'Gross ', _node('strong', null, _blRupee(fin))),
+      _node('div', null, 'Returns ', _node('strong', null, _blRupee(ret))),
+      _node('div', null, 'Net ', _node('strong', null, _blRupee(fin - ret))),
+      _node('div', null, 'Receipt ', _node('strong', null, pay.error ? '—' : rcpt.length ? rcpt.map(r => `${r.receipt_no} · ${r.mode || ''} ${_blRupee(r.amount)}`).join('; ') : 'none'))),
+    _node('div', { class: 'bl-tools-h' }, 'Reprints, receipts, return slips and credit notes of this bill'),
+    _node('div', { id: 'bl-tools' }));
+  // owner hands-on fix 9: every ability of the old any-date search row for this bill (the bill / each receipt reprint with its print
+  // count, each return slip RTN/…, its credit notes, the visit's prescription) -- the same module and server search, run for this number
+  if (b.document_number) mountVisitsBillsSearch(document.getElementById('bl-tools'), { supabase, preset: b.document_number, onReturn: id2 => _retPanel.openBill(id2) });
+  else document.getElementById('bl-tools').replaceChildren(_node('div', { class: 'd3-muted' }, 'This bill has no number yet.'));
+};
+window.blReprint = function(id) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(id))) return;
+  const w = window.open(`printPharmacyBill.html?billId=${encodeURIComponent(id)}`, '_blank');
+  if (!w) _toast('The bill page could not open — allow pop-ups for this site and press Reprint again.', 'error');
+};
+window.blViewRx = function(rxId) { _showRxPanel(rxId); };
+window.openBillsTab = function(focus = null) {
+  _showView('bills');
+  setD3Active(focus === 'returns' ? 'returns' : 'bills');
   if (!_billsMounted) {
     _billsMounted = true;
     _retQueue = mountReturnsQueue(document.getElementById('returns-queue-root'), { supabase });
     _retPanel = mountReturnPanel(document.getElementById('return-panel-root'), {
-      supabase, counterOnly: !_canRx, onChanged: () => _retQueue.reload() });
-    mountVisitsBillsSearch(document.getElementById('bills-search-root'), { supabase, onReturn: billId => {
-      _retPanel.openBill(billId);
-      document.getElementById('return-panel-root').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } });
+      supabase, counterOnly: !_canRx, embedded: true, onChanged: () => { _retQueue.reload(); _blLoad(); } });
+    if (_counterOnly) { document.getElementById('bl-kind').closest('div').hidden = true; }
+    _blLoad();
   } else {
     _retQueue.reload();
-    _retPanel.reloadToday();
+    _blLoad();
   }
+  if (focus === 'returns') document.getElementById('bl-returns').scrollIntoView({ block: 'start' });
 };
 window.closeBillsTab = function() {
-  document.getElementById('bills-panel').style.display = 'none';
-  document.getElementById('main-panel').style.display = '';
+  _showView('work');
+  setD3Active(_mode === 'counter' ? 'counter' : 'rx');
   if (!_counterOnly) { loadQueue(); loadInventory(); }   // a return may have restocked a batch / re-queued a prescription
 };
 
 let _h1Meds = [];
 window.openH1Tab = async function() {
-  document.getElementById('h1-panel').style.display = '';
-  document.getElementById('main-panel').style.display = 'none';
+  _showView('h1');
   document.getElementById('h1-date').value = todayLocalStr();
   const { data } = await supabase.from('inventory')
     .select('id,medicine_id,batch_number,medicine:medicines(name)')
@@ -1408,8 +2195,8 @@ window.openH1Tab = async function() {
   await loadH1Register();
 };
 window.closeH1Tab = function() {
-  document.getElementById('h1-panel').style.display = 'none';
-  document.getElementById('main-panel').style.display = '';
+  _showView('work');
+  setD3Active(_mode === 'counter' ? 'counter' : 'rx');
 };
 
 async function loadH1Register() {
@@ -1460,7 +2247,9 @@ let _unregRows = [], _h1Pending = null, _ndpsPending = null;
 async function loadUnregistered() {
   const box = document.getElementById('unreg-box');
   if (!box) return;
+  const live = _ticket('unreg');   // Part A1
   const { data, error } = await supabase.rpc('get_unregistered_controlled_supplies', { p_days: 7 });
+  if (!live()) return;
   if (error) { console.error(error); box.style.display = 'none'; return; }
   _unregRows = data || [];
   document.getElementById('unreg-count').textContent = _unregRows.length;

@@ -404,10 +404,11 @@
 
       <a href="#ipd">5. IPD Discharge</a>
       <a href="#ipd-discharge" class="sub">5.1 Medical Discharge</a>
-      <a href="#ipd-insurance" class="sub">5.2 Insurance Settlement</a>
-      <a href="#ipd-partial" class="sub">5.3 Partial Collection</a>
+      <a href="#ipd-insurance" class="sub">5.2 Insurance at discharge</a>
+      <a href="#ipd-partial" class="sub">5.3 What the patient pays</a>
 
       <a href="#finance-dash">6. Finance Dashboard</a>
+      <a href="#finance-layout" class="sub">6.0 The Finance page (new look)</a>
       <a href="#finance-pharmacy-returns" class="sub">6.1a Pharmacy Returns</a>
       <a href="#finance-credit-notes" class="sub">6.1b Credit Notes &amp; Refunds Due</a>
       <a href="#finance-tax-profiles" class="sub">6.1c Tax Profiles</a>
@@ -423,14 +424,9 @@
       <a href="#claims-pmjay" class="sub">7.3 PMJAY Codes</a>
       <a href="#claims-aging" class="sub">7.4 Aging &amp; Write-offs</a>
 
-      <a href="#tech">8. Technical Reference</a>
-      <a href="#tech-schema" class="sub">8.1 bills Table Schema</a>
-      <a href="#tech-state" class="sub">8.2 State Machine</a>
-      <a href="#tech-generated" class="sub">8.3 patient_due Column</a>
-      <a href="#tech-writeoff-table" class="sub">8.4 Write-offs Table</a>
-      <a href="#tech-trigger" class="sub">8.5 Approval Trigger</a>
-      <a href="#tech-rls" class="sub">8.6 RLS Pattern</a>
-      <a href="#tech-constraint" class="sub">8.7 Sync Constraint</a>
+      <a href="#tech">8. How the money fields work</a>
+      <a href="#tech-schema" class="sub">8.1 What a bill shows</a>
+      <a href="#tech-state" class="sub">8.2 Claim status</a>
 
       <a href="#scenarios">9. Common Scenarios</a>
       <a href="#scenario-a" class="sub">A. Self-Pay OPD</a>
@@ -455,10 +451,10 @@
     <p>It is written for two audiences side-by-side:</p>
     <ul style="margin: 8px 0 14px 20px; line-height: 2;">
       <li><strong>Hospital staff</strong> (receptionists, accountants, pharmacists, nursing staff) — UI workflow descriptions with step-by-step instructions</li>
-      <li><strong>System administrators and developers</strong> — database schema, SQL triggers, RLS patterns, constraint definitions, and technical behaviour of the system</li>
+      <li><strong>Finance heads and administrators</strong> — what each amount and status means, and who may approve what (Section 8)</li>
     </ul>
 
-    <p>Sections 2–7 are staff-facing. Section 8 is technical reference. Section 9 shows end-to-end scenarios. Section 10 is a troubleshooting table.</p>
+    <p>Sections 2–7 are staff-facing. Section 8 explains the money fields in plain words. Section 9 shows end-to-end scenarios. Section 10 is a troubleshooting table.</p>
 
     <h3 id="overview-model">1.1 The 3-Tier Financial Model</h3>
 
@@ -471,8 +467,8 @@
       <strong>Tier 2 — Claim Management</strong> (finance.html Insurance Cycles / insurance-claims.html)<br />
       Accountant fills TPA/policy details → pre-auth submitted → documents sent to insurer → claim status tracked<br /><br />
 
-      <strong>Tier 3 — Settlement &amp; Close</strong> (ipd.html discharge panel / insurance-claims.html)<br />
-      Insurer pays → approved amount entered → patient due recalculated → bill closed (status: paid / partial / settled)
+      <strong>Tier 3 — Settlement &amp; Close</strong> (ipd.html 🏥 Insurance drawer + 💳 Account drawer / Finance › Insurance Cycles / insurance-claims.html)<br />
+      Insurer's final approval recorded → approved amount entered on the bill → the patient pays the balance → the insurer's payment recorded as the settlement (section 5.2)
     </div>
 
     <p>For self-pay patients, only Tier 1 applies. For insurance and government scheme patients, all three tiers are used.</p>
@@ -603,7 +599,7 @@
     <h3 id="lab-urgent">Lab tests before payment — "Urgent" and the fee waiver (since 25 Oct 2026)</h3>
     <ul>
       <li><strong>🚨 Urgent</strong> (reception → 💰 Lab Bills; receptionist, cashier, Super Admin): the lab may start before the patient pays. A reason is required. The charge stays <strong>owed</strong> ("Urgent — unpaid") until it is collected with 💰 Collect; the row shows who sent it, why, and for how many days it is owed. A doctor's STAT "proceed before payment" at order time is recorded the same way.</li>
-      <li><strong>Waive charge</strong> (Finance → Revenue Tracking → 🧪 Lab owed &amp; waived; the Finance Manager, the Medical Superintendent, the Super Admin): the charge is forgiven in full, with a reason, and listed in the monthly <strong>Lab fee waivers</strong> report on the same tab. A test already on a bill cannot be waived there.</li>
+      <li><strong>Waive charge</strong> (Finance › Collections › 🧪 Lab owed &amp; waived; the Finance Manager, the Medical Superintendent, the Super Admin): the charge is forgiven in full, with a reason, and listed in the monthly <strong>Lab fee waivers</strong> report on the same tab. A test already on a bill cannot be waived there.</li>
       <li>The <strong>owed list</strong> (the same tab) is visible to reception, the cashier, the accountant, the Finance Manager, the Super Admin and the Medical Superintendent.</li>
     </ul>
 
@@ -732,30 +728,9 @@
       Two additional payer types exist in the database: <code>esi</code> (Employee State Insurance) and <code>corporate</code> (employer-contracted billing). These appear in the Finance dashboard KPI breakdowns but may not yet have dedicated UI buttons at reception in all builds. Check with your super_admin if these need to be activated.
     </div>
 
-    <h3 id="db-saved">3.5 What Gets Saved to the Database</h3>
+    <h3 id="db-saved">3.5 What is recorded at registration</h3>
 
-    <p>When "Register &amp; Create Visit" is clicked, the system creates one row each in the <code>visits</code> table and the <code>bills</code> table. For an insurance patient, the bill row looks like this:</p>
-
-    <pre><code class="code-block">-- bills table row created at reception for an insurance patient:
-{
-  "tenant_id":              "&lt;hospital uuid&gt;",
-  "patient_id":             "&lt;patient uuid&gt;",
-  "visit_id":               "&lt;visit uuid&gt;",
-  "bill_type":              "opd",
-  "payer_type":             "insurance",
-  "payment_mode":           "credit",
-  "status":                 "pending",
-  "registration_fee":       50,
-  "consultation_fee":       250,
-  "total_amount":           300,
-  "final_amount":           300,
-  "insurance_claim_status": "pre_auth_pending",
-  "patient_due":            300         -- GENERATED column: final_amount - 0 = 300
-  -- All other insurance columns are NULL at this point
-  -- Accountant will fill them in Insurance Cycles Edit modal
-}</code></pre>
-
-    <p>The <code>patient_due</code> column is a PostgreSQL GENERATED ALWAYS AS STORED column. It equals <code>final_amount</code> when no insurance has been approved yet, and automatically reduces as the accountant enters the <code>insurance_approved_amount</code>.</p>
+    <p>When <strong>Register &amp; Create Visit</strong> is clicked, the server saves the visit and its bill together — or neither. For an insurance patient the bill records: the payer (insurance), the fees, the total, the status <em>pending</em> (nothing collected), and the claim step <em>pre-auth pending</em>. The insurer, TPA and policy details are filled in later by the accountant in <strong>🏥 Insurance Cycles → ✏️ Edit</strong>. The patient due is worked out by the server (Section 8.1); nobody types it.</p>
 
     <hr />
 
@@ -830,7 +805,7 @@
 
     <h3 id="ipd-admission-counter">5.0 At admission: the deposit and the pre-auth before the bed</h3>
     <ul>
-      <li><strong>Self-pay, private insurance and corporate:</strong> the bed is given when a deposit of more than ₹0 is paid (Reception → 🛏️ Admission Requests → "🛏️ Collect deposit &amp; admit"). A waiver only by the <strong>Finance Manager</strong>, the <strong>Medical Superintendent</strong> or the <strong>Super Admin</strong>, with a reason ("Waive deposit"); each waiver is listed by month in the top card of Admin → 💰 Accounts ("🛏️ Admission deposit waivers", with the month's count) and, for the <strong>Finance Manager</strong> (read-only), in Finance → 💵 Revenue Tracking → 🛏️ Deposit waivers. Government schemes (PM-JAY, CGHS, ECHS, ESI) need no deposit.</li>
+      <li><strong>Self-pay, private insurance and corporate:</strong> the bed is given when a deposit of more than ₹0 is paid (Reception → 🛏️ Admission Requests → "🛏️ Collect deposit &amp; admit"). A waiver only by the <strong>Finance Manager</strong>, the <strong>Medical Superintendent</strong> or the <strong>Super Admin</strong>, with a reason ("Waive deposit"); each waiver is listed by month in the top card of Admin → 💰 Accounts ("🛏️ Admission deposit waivers", with the month's count) and, for the <strong>Finance Manager</strong> (read-only), in Finance › Collections › 🛏️ Deposit waivers. Government schemes (PM-JAY, CGHS, ECHS, ESI) need no deposit.</li>
       <li><strong>The suggested deposit</strong> follows the payer chosen at the counter: insurance / corporate = the organisation's flat insurance amount if set, else its insurance % of the doctor's estimate; self-pay = the self-pay %. The percentages and the flat amount are set in Fee Admin → 💰 Admission Advance Policy, <strong>by the Super Admin only</strong> (every change is recorded in the audit log).</li>
       <li><strong>Refund of what is left at discharge</strong> for an insurance patient (after the insurer settles) is not automatic yet — the insurer / patient split on the IPD bill comes in a later session.</li>
       <li><strong>Private insurance:</strong> the insurance case (insurer, TPA, policy, pre-auth requested / approved / rejected, approved amount, the insurer's letter) is opened at the counter <em>before the bed</em> and goes with the patient at admission — the same case continues in ipd.html's 🏥 drawer. The patient may be admitted while the pre-auth is pending. Until it is requested, the counter and the IPD list show <strong>⚠ Pre-auth not requested</strong>. A <strong>rejected</strong> pre-auth makes the patient self-pay and every active receptionist is alerted: before the bed, the deposit rule applies; after admission with no deposit held, the admission shows "deposit due" (collect it in the 💳 Account drawer or waive it); a deposit that was waived stays waived and the person who waived it gets an alert to review it.</li>
@@ -850,77 +825,54 @@
       <li><span class="step-num">6</span><div class="step-body">If the patient is <em>self-pay</em>, proceed directly to Confirm Discharge. The bed status changes to Vacant automatically.</div></li>
     </ol>
 
-    <h3 id="ipd-insurance">5.2 Insurance Settlement at Discharge</h3>
+    <h3 id="ipd-insurance">5.2 Insurance at discharge: the insurer's decision and the bill</h3>
 
-    <p>If the admitted patient has an associated bill with <code>payer_type ≠ 'self_pay'</code> (detected automatically by the system), the discharge drawer automatically shows an additional <strong>Insurance Settlement Panel</strong> below the discharge summary form.</p>
-
-    <div class="box box-tip">
-      <strong>How the system detects insurance patients</strong>
-      When the discharge drawer opens, the system queries the <code>bills</code> table for any bill linked to this admission with <code>payer_type != 'self_pay'</code>. If found, the Insurance Settlement Panel appears. If not found (self-pay), the panel is hidden.
-    </div>
-
-    <p>The Insurance Settlement Panel contains:</p>
+    <p>There is no separate settlement panel in the discharge drawer. The discharge drawer is only for the clinical discharge (5.1). An insurance admission is handled in two places:</p>
 
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Field</th><th>What to Enter</th><th>Database Column</th></tr></thead>
+        <thead><tr><th>Where</th><th>Who</th><th>What you record there</th></tr></thead>
         <tbody>
           <tr>
-            <td>Approved Amount (₹)</td>
-            <td>The amount the TPA has verbally or in writing approved to pay. Enter 0 if not yet approved — claim status will remain submitted.</td>
-            <td><code>insurance_approved_amount</code></td>
+            <td><strong>The 🏥 Insurance drawer</strong> on the patient's row in the IPD list (shown only for a payer other than Self-Pay)</td>
+            <td>Receptionist, cashier, accountant, finance manager, Dept Admin, Super Admin</td>
+            <td>The insurer's decisions on the case: <strong>Pre-Authorization</strong> (Request Pre-Auth, then Record Approved / Record Rejected), <strong>Enhancements</strong> (one pending request at a time, only after the pre-auth is approved) and <strong>Final Approval</strong> (approved amount, non-payable amount). Every decision needs the insurer's reference number and the decision document; a rejection needs a reason. <strong>Switch Payer…</strong> is here too (with a reason).</td>
           </tr>
           <tr>
-            <td>Claim Status</td>
-            <td>Defaults to "Submitted to TPA ✓". Change to pre_auth_approved if TPA has approved but not yet received documents.</td>
-            <td><code>insurance_claim_status</code></td>
-          </tr>
-          <tr>
-            <td>Patient Due (calculated)</td>
-            <td>Read-only. Updates live as you type the Approved Amount. = Total Bill − Approved Amount.</td>
-            <td><code>patient_due</code> (GENERATED column — read only)</td>
-          </tr>
-          <tr>
-            <td>Collect patient due now</td>
-            <td>Tick this checkbox if the patient is paying their share before leaving.</td>
-            <td>Triggers payment mode selector</td>
+            <td><strong>Finance › 🏥 Insurance Cycles</strong> (Claims Register → <strong>✏️ Edit</strong>, or Pre-Auth Tracking → <strong>✏️ Update</strong>) — the "Update Insurance Details" form</td>
+            <td>The roles that open Finance (a receptionist sees only Insurance Cycles)</td>
+            <td>The bill's insurance details: <strong>Insurance Approved Amount ₹</strong>, the claim status, and later the <strong>Settlement Amount ₹</strong> and date when the insurer pays. The same bill can also be edited in insurance-claims.html → Active Claims.</td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <p>The system validates that <code>insurance_approved_amount</code> does not exceed <code>final_amount</code>. If you enter more than the bill total, an inline error message blocks the save: "Approved amount cannot exceed total bill amount."</p>
+    <div class="box box-warn">
+      <strong>The Final Approval does not copy itself onto the bill</strong>
+      Recording the Final Approval in the 🏥 drawer keeps the insurer's decision with the case. The amount the insurer will pay reaches the patient's bill only when you enter it as the <strong>Insurance Approved Amount</strong> in Finance › Insurance Cycles after the bill is made. Enter the same figure in both places.
+    </div>
 
-    <h3 id="ipd-partial">5.3 If Patient Due Is Collected at Discharge</h3>
-
-    <p>When the "Collect patient due now" checkbox is ticked:</p>
-
+    <p><strong>The order at discharge:</strong></p>
     <ol class="steps">
-      <li><span class="step-num">1</span><div class="step-body">A payment mode selector appears (Cash / UPI / Card). Select the mode used.</div></li>
-      <li><span class="step-num">2</span><div class="step-body">The patient due amount (e.g., ₹1,200) is shown as the amount to collect. Confirm with the patient.</div></li>
-      <li><span class="step-num">3</span><div class="step-body">Click "Confirm Discharge" — the system records the collection and updates the bill:
-        <ul style="margin-top: 6px; margin-left: 16px;">
-          <li><code>bill.status</code> → <code>'partial'</code> (patient portion paid; TPA portion pending)</li>
-          <li><code>insurance_claim_status</code> → <code>'submitted'</code> (claim filed with TPA)</li>
-          <li><code>patient_due</code> → reflects the remaining TPA outstanding amount (the approved amount the TPA has agreed to pay but not yet sent)</li>
-        </ul>
-      </div></li>
+      <li><span class="step-num">1</span><div class="step-body">The doctor orders the discharge (5.1). The charges are confirmed and locked.</div></li>
+      <li><span class="step-num">2</span><div class="step-body">In the 🏥 drawer, record the insurer's <strong>Final Approval</strong> (approved amount, any non-payable amount, reference, document → <strong>Record Approved</strong>). A <strong>cashless</strong> case (other than PM-JAY) needs an approved pre-auth first; reimbursement cases and PM-JAY do not.</div></li>
+      <li><span class="step-num">3</span><div class="step-body">The billing clerk makes the bill with the <strong>💰</strong> button (Generate IPD Bill) on the patient's row (finalise a GST draft before collecting).</div></li>
+      <li><span class="step-num">4</span><div class="step-body">In Finance › 🏥 Insurance Cycles › Claims Register, find the bill and press <strong>✏️ Edit</strong>. Enter the <strong>Insurance Approved Amount ₹</strong> and set the claim status (usually <em>Submitted to TPA</em>). Press <strong>Save Details</strong>.</div></li>
+      <li><span class="step-num">5</span><div class="step-body">Open the patient's <strong>💳 Account</strong> drawer: the bill now shows <strong>Insurance Approved</strong>, and <strong>Balance Due</strong> is what the patient still pays (5.3).</div></li>
     </ol>
 
-    <p>If the "Collect patient due now" checkbox is left unticked, the bill status remains <code>'pending'</code> and the accountant must handle collection separately through the Finance dashboard.</p>
+    <p>The approved amount must be between ₹0 and the bill amount; the server refuses anything else ("The approved amount must be between 0 and the bill amount"). A <strong>Self-Pay</strong> bill takes no insurance amount at all — to change the payer, use <strong>Switch Payer…</strong> in the 🏥 drawer, with a reason; the payer cannot be changed from Finance.</p>
 
-    <p><strong>Bill status meanings after discharge:</strong></p>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Bill Status</th><th>Meaning</th><th>Who Resolves</th></tr></thead>
-        <tbody>
-          <tr><td><code>pending</code></td><td>Nothing paid yet — patient portion not collected, TPA not settled</td><td>Accountant follows up</td></tr>
-          <tr><td><code>partial</code></td><td>Patient share collected; TPA payment awaited</td><td>Accountant tracks TPA wire</td></tr>
-          <tr><td><code>paid</code></td><td>Fully paid — either all self-pay collected, or TPA settled in full + patient share collected</td><td>No action needed</td></tr>
-          <tr><td><code>cancelled</code></td><td>Bill voided (super_admin only)</td><td>N/A</td></tr>
-        </tbody>
-      </table>
-    </div>
+    <h3 id="ipd-partial">5.3 What the patient pays</h3>
+
+    <p>In the <strong>💳 Account</strong> drawer (the 💳 button on the patient's row):</p>
+    <div class="box box-tip"><strong>Balance Due</strong> = Bill Total − Insurance Approved − deposits held − payments already made</div>
+    <ul>
+      <li><strong>Balance Due above ₹0</strong> — the patient's share (co-payment, non-payable items, anything above the approval). Collect it under <strong>Collect</strong> (Cash / UPI / Card …); a receipt is printed.</li>
+      <li><strong>"Refund Due"</strong> — the deposit was more than the patient's share. Refund the excess under <strong>Refund Excess</strong>, with a reason. A refund is a new receipt; it never edits the deposit.</li>
+      <li><strong>Balance Due ₹0</strong> on an insurance bill — the drawer says "Patient share settled. Awaiting insurance final approval". The insurer's part is then followed up in Finance › Insurance Cycles until it is paid.</li>
+    </ul>
+    <p>When the insurer pays, open the bill again in Finance › Insurance Cycles (<strong>✏️ Edit</strong>): enter the <strong>Settlement Amount ₹</strong> and the settlement date, and set the claim status to <em>Settled</em> (or <em>Partial Settled</em>). If the insurer rejects the claim and the amount cannot be recovered, the only way to clear it is a write-off with a second person's approval (section 7, scenario D).</p>
 
     <hr />
 
@@ -929,10 +881,33 @@
     <!-- ───────────────────────────────────────────────────────────────────── -->
     <h2 id="finance-dash">6. Finance Dashboard (finance.html)</h2>
 
+    <h3 id="finance-layout">6.0 The Finance page (new look, December 2026)</h3>
+    <p>One page for a short version: the <a href="start-finance.html">Finance quick start</a>. From the top down:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Part</th><th>What you see</th></tr></thead>
+        <tbody>
+          <tr><td>Left menu</td><td><strong>Collections:</strong> All receipts · Outstanding · Daily cash · Visits &amp; bills · Credit notes · Pharmacy returns · Lab owed &amp; waived · Deposit waivers (the MS / Super Admin). <strong>Tax &amp; GST:</strong> Medicine tax · GST returns · Tax settings. <strong>Controls:</strong> Shift handovers ↗ (opens the shift handover review). A number on an item is what waits for you. Items your role may not use are not shown. Finance opens on <strong>All receipts</strong>.</td></tr>
+          <tr><td>Title row</td><td>"Finance &amp; Accounts" and <strong>Export CSV</strong> (the revenue list of the period). Each list below keeps its own <strong>Export</strong>.</td></tr>
+          <tr><td>Info line</td><td>Under the title, for the receptionist and the cashier only: the mode they are in (see 6.1).</td></tr>
+          <tr><td>Cards at the top</td><td><strong>OPD procedures with no price</strong> (only when there is one; the 🔔 alert opens it) — the billing deciders choose a fee or cancel with a reason. A <strong>red card</strong> when a credit-note cash refund has waited 7 days or more.</td></tr>
+          <tr><td>Three group buttons</td><td><strong>💵 Revenue Tracking</strong> · <strong>🏥 Insurance Cycles</strong> · <strong>📊 Expenses &amp; Audits</strong>. The left menu is the Revenue Tracking part; Insurance and Expenses keep their own tabs inside their group.</td></tr>
+          <tr><td>Period</td><td><strong>Today · This week · This month · Custom</strong>, and <strong>More ▾</strong> for This quarter / This year; <strong>From / To</strong> for a custom period; then <strong>Apply</strong>.</td></tr>
+          <tr><td>Four figures</td><td><strong>Net revenue</strong> (Gross − Returns) · <strong>Collected</strong> (receipts − refunds of the period) · <strong>Outstanding</strong> (with "N bills" and <strong>follow up →</strong>, which opens Outstanding) · <strong>Bills · expenses</strong>.</td></tr>
+          <tr><td>Treatment cards</td><td><strong>OPD treatment deposits held</strong> and <strong>Treatment refunds due</strong>, each with a count and <strong>Open ›</strong> for the detail.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="box box-tip">
+      <strong>Taking a payment</strong>
+      There is no separate "new receipt". Every receipt comes from a bill: <strong>Collections › Outstanding</strong> → <strong>💰 Collect</strong> on the row (choose the mode; UPI / card need the reference). Collect works for self-pay OPD and investigation bills; an IPD bill shows <strong>Open in IPD →</strong> and is collected in the admission's 💳 Account.
+    </div>
+    <p><strong>Narrow screens (below 1024 px):</strong> the menu moves into the <strong>☰</strong> button at the top; below 600 px the four figures stand one under the other.</p>
+
 
     <h3 id="finance-pharmacy-returns">6.1a ↩ Pharmacy returns (approve / reject)</h3>
 
-    <p>Under <strong>Revenue Tracking → ↩ Pharmacy returns</strong>, a super_admin, dept_admin, accountant or finance_manager sees every pharmacy return waiting for approval (a <strong>super_admin or finance_manager</strong> decides it — since 13 Oct 2026; a secondary finance_manager role counts): the bill, the lines, the estimated value, who asked and why. The red number on the tab is how many <em>you</em> may decide. <strong>✅ Approve</strong> completes the return at once (stock, disposal register, refund / void / amount due, RTN number) and offers <strong>🖨 Print slip</strong>; a UPI / card refund needs its reference if the counter did not enter one. <strong>✕ Reject</strong> needs a reason and changes nothing. The person who asked never sees Approve / Reject on their own return — the server decides who may (the same rule as the approval itself) — except the organisation's <strong>only active Super Admin</strong> when no active Finance Manager could decide it (a Finance Manager on leave does not count), whose own decision is recorded as "self-approved (sole administrator)". Returns and cancellations count on the day they are completed (Gross / Returns / Net).</p>
+    <p>Under <strong>Collections › ↩ Pharmacy returns</strong>, a super_admin, dept_admin, accountant or finance_manager sees every pharmacy return waiting for approval (a <strong>super_admin or finance_manager</strong> decides it — since 13 Oct 2026; a secondary finance_manager role counts): the bill, the lines, the estimated value, who asked and why. The number on the menu item is how many <em>you</em> may decide. <strong>✅ Approve</strong> completes the return at once (stock, disposal register, refund / void / amount due, RTN number) and offers <strong>🖨 Print slip</strong>; a UPI / card refund needs its reference if the counter did not enter one. <strong>✕ Reject</strong> needs a reason and changes nothing. The person who asked never sees Approve / Reject on their own return — the server decides who may (the same rule as the approval itself) — except the organisation's <strong>only active Super Admin</strong> when no active Finance Manager could decide it (a Finance Manager on leave does not count), whose own decision is recorded as "self-approved (sole administrator)". Returns and cancellations count on the day they are completed (Gross / Returns / Net).</p>
 
     <p><strong>GST pharmacy bills</strong> (a Tax Invoice or Bill of Supply, once your organisation's pharmacy GST is live) are returned the same way, but the bill itself never changes: approving the return issues a <strong>credit note</strong> (CN/2627/…) for it, each medicine credited at what it was sold for with its own GST, and the slip shows that credit note number. A GST bill is never "cancelled" — a full return is a full credit note. A <strong>cash</strong> refund is then a "refund due" that a cashier or reception pays out from their own shift (🧾 Credit notes → Pay out, which prints a refund voucher); UPI / card is recorded with its reference at approval. When the organisation completes returns without a second person, the person at the counter pays the cash out at once and prints the refund voucher. Unpaid (credit) and insured GST pharmacy bills cannot be returned yet. The credit note is counted once, as a return on the day it is issued.</p>
 
@@ -942,15 +917,15 @@
     <p>A finalised GST Tax Invoice or Bill of Supply is never edited or deleted; a mistake on a <strong>paid, self-pay</strong> consultation, investigation or IPD bill is corrected by a <strong>credit note</strong> (pharmacy bills: with the GST pharmacy returns; unpaid and insured bills: later).</p>
     <ul>
       <li><strong>Ask</strong> — a receptionist, cashier, accountant, finance_manager or super_admin presses <strong>↶ Ask for a credit note</strong> on the bill in <strong>🔎 Visits &amp; Bills</strong> (IPD: the 💳 Account drawer in ipd.html). Choose the whole bill or an amount per line, the reason (printed) and how the money goes back (cash, UPI, card, cheque or NEFT — a reference for anything but cash). The panel shows "Credit allowed until …" and the tax reversed at the original bill's own rates; it refuses clearly after the GST time limit.</li>
-      <li><strong>Approve</strong> — a second person (super_admin or finance_manager, never the one who asked, except an organisation's only Super Admin when nobody else could decide it (a colleague on leave does not count)) approves it in 🧾 Tax settings → "Tax settings waiting for approval" (or HR → Approvals). The credit note gets its number (CN/2627/…) at approval.</li>
-      <li><strong>Cash refunds due</strong> — a cash refund is <strong>not</strong> counted at approval. Under <strong>Revenue Tracking → 🧾 Credit notes</strong> (a cashier lands on "Cash refunds due"), the person handing over the money presses <strong>Pay out ₹… cash</strong> and confirms on the screen (the pharmacist may pay out the refund of a <strong>pharmacy</strong> bill's credit note — on the bill's row in 🧾 Pharmacy Bills); the payout is recorded in <strong>their own shift</strong> (it shows in their shift handover as cash refunded) and <strong>🖨 Print refund voucher</strong> prints the voucher for the patient's signature. A refund can be paid out only once — a second counter is refused. UPI / card / cheque / NEFT refunds are recorded at approval with their reference; no cash drawer is involved.</li>
+      <li><strong>Approve</strong> — a second person (super_admin or finance_manager, never the one who asked, except an organisation's only Super Admin when nobody else could decide it (a colleague on leave does not count)) approves it in <strong>Tax &amp; GST › Tax settings</strong> → "Tax settings waiting for approval" (or on the admin Dashboard: Staff &amp; HR › ⚖️ Approvals). The credit note gets its number (CN/2627/…) at approval.</li>
+      <li><strong>Cash refunds due</strong> — a cash refund is <strong>not</strong> counted at approval. Under <strong>Collections › 🧾 Credit notes</strong> (opening it, a cashier lands on "Cash refunds due"), the person handing over the money presses <strong>Pay out ₹… cash</strong> and confirms on the screen (the pharmacist may pay out the refund of a <strong>pharmacy</strong> bill's credit note — on the bill's row in 🧾 Pharmacy Bills); the payout is recorded in <strong>their own shift</strong> (it shows in their shift handover as cash refunded) and <strong>🖨 Print refund voucher</strong> prints the voucher for the patient's signature. A refund can be paid out only once — a second counter is refused. UPI / card / cheque / NEFT refunds are recorded at approval with their reference; no cash drawer is involved.</li>
       <li><strong>Find and reprint</strong> — the same tab lists credit notes, requests waiting and refunds due; a CN or original bill number searches all dates. Each bill row in Visits &amp; Bills shows the credit notes against it. The credit note prints ORIGINAL FOR RECIPIENT, then "REPRINT · ORIGINAL FOR RECIPIENT · No. N"; "Supplier copy" prints DUPLICATE FOR SUPPLIER.</li>
       <li><strong>Totals</strong> — a credit note counts as a <strong>return on the day it is issued</strong> (the receipts list shows it as "Credit note" / "credited"); the refund counts in Collected on the day it is paid out.</li>
     </ul>
 
     <p id="finance-ipd-charge-requests"><strong>Changing an IPD charge after the lock</strong> (Session 386b-1; who asks changed 16 Nov 2026): once the ward has locked the charges, no one cancels or adds a line directly. Only the <strong>ward in-charge</strong> (Ward Sister, Deputy NS or Nursing Superintendent with the role Nurse or Nurse Manager — nursing.html → Discharge Reconciliation → Charges locked — waiting for the bill), the accountant, the finance manager, the Medical Superintendent or the Super Admin send a <strong>request</strong> (<strong>Ask to cancel</strong> on a line, or <strong>+ Ask to add</strong>), with a <strong>reason type</strong> — <strong>Clinical</strong> (the ward in-charge) or <strong>Billing error</strong> (the accountant / finance manager; the MS and the Super Admin may choose either) — and a reason. The receptionist, the cashier and the Dept Admin no longer ask: they press <strong>💬 Ask the ward in-charge</strong> and write what looks wrong; every active ward in-charge gets it in the 🔔 bell. The accountant, the finance manager, the Medical Superintendent or the Super Admin <strong>approves or rejects</strong> it there &mdash; never the person who asked (an organisation's only active Super Admin excepted, recorded as "self-approved (sole administrator)"); a rejection needs a reason. Every active accountant, finance manager, the MS and every Super Admin are alerted by the 🔔 bell (never the person who asked); once one of them has decided, every copy shows "✓ Done — approved / rejected by NAME (Role) at … IST". <strong>The bill cannot be made while a request is waiting.</strong> Lines the server posted (Panchakarma sessions, pharmacy) are never cancelled directly; after the lock they too go through a request. Before the lock, manual charges are added, cancelled and locked only by the ward nurse, the nurse manager, the Medical Superintendent or the Super Admin. A store keeper, an attender and the other non-billing posts never take part, whatever their role.</p>
-    <p id="finance-opd-treatment"><strong>OPD and Day-care treatment deposits</strong> (Session 392 T1b; for now taken only for an <strong>OPD Panchakarma course</strong> — owner decision 29 Nov 2026): a course's deposit is <strong>money held for the patient</strong>, not revenue. It is counted in <strong>Collected</strong> on the day it is received (its receipt is in the cashier's shift); revenue is the <strong>settlement bill</strong> on its own date. When the bill is paid from the deposit, the receipt row "Paid from the treatment deposit" (mode <em>From the deposit</em>) is NOT money received again — it is left out of Collected and out of the shift. Finance shows <strong>OPD treatment deposits held</strong> (patient, held, done but not billed, days idle) and <strong>Treatment refunds due</strong>; an accountant, the finance manager or the Super Admin <strong>approves or rejects</strong> a refund above the organisation's limit there (a rejection needs a note; the one who asked never decides). An OPD treatment item with no price appears in <strong>No price set</strong> at the top: choose its fee or cancel it with a reason. The scheduler alerts billing when a course is ready to settle, when done treatment is 30 days unbilled (an interim settlement is due) and when a course has been idle for 7 days. <strong>A Kshara sutra course's thread-change fee</strong> is fixed on the doctor's order; to change it, an accountant, the finance manager or the Super Admin presses <strong>Kshara fee…</strong> on the course's row in "OPD treatment deposits held", chooses a fee of the Kshara Sutra group and gives a reason (recorded): only the thread changes not yet billed take the new price.</p>
-    <p id="finance-bay-flow"><strong>Department procedures on the bay flow</strong> (Session 396 T1b-2): no deposit — each sitting, or the entire course on one bill, is paid when the bay sends it; the bill lines say "— sitting n of m". Revenue shows a separate <strong>Procedures</strong> tile (procedure lines of OPD bills). A paid sitting that will not be done appears in <strong>💸 Paid, not done</strong> on reception's 🩹 Procedures list; it is refunded by a credit note on its line. <strong>Financial credit notes</strong> (<code>FCN/&lt;FY&gt;/000001</code>, "Not a GST credit note – no tax adjustment") cover the bills a GST credit note cannot reach: bills from before GST billing, an unregistered organisation's bills and GST bills past the Section 34(2) time limit. They are approved like GST credit notes (Finance → Approvals; never by the person who asked), counted as a return on the day they are issued, never in any GST return, and listed under <strong>Finance → Credit notes → Financial credit notes (not GST)</strong> with their print and the cash payout (from the payer's own shift; the refund prints as a refund receipt). A settlement paid from the deposit shows the payment mode <em>deposit</em>; money moved from an OPD treatment account to an admission shows the mode <em>transfer</em> and is never shift cash.</p>
+    <p id="finance-opd-treatment"><strong>OPD and Day-care treatment deposits</strong> (Session 392 T1b; for now taken only for an <strong>OPD Panchakarma course</strong> — owner decision 29 Nov 2026): a course's deposit is <strong>money held for the patient</strong>, not revenue. It is counted in <strong>Collected</strong> on the day it is received (its receipt is in the cashier's shift); revenue is the <strong>settlement bill</strong> on its own date. When the bill is paid from the deposit, the receipt row "Paid from the treatment deposit" (mode <em>From the deposit</em>) is NOT money received again — it is left out of Collected and out of the shift. Finance shows <strong>OPD treatment deposits held</strong> (patient, held, done but not billed, days idle) and <strong>Treatment refunds due</strong>; an accountant, the finance manager or the Super Admin <strong>approves or rejects</strong> a refund above the organisation's limit there (a rejection needs a note; the one who asked never decides). An OPD treatment item with no price appears in the <strong>OPD procedures with no price</strong> card at the top: choose its fee or cancel it with a reason. The scheduler alerts billing when a course is ready to settle, when done treatment is 30 days unbilled (an interim settlement is due) and when a course has been idle for 7 days. <strong>A Kshara sutra course's thread-change fee</strong> is fixed on the doctor's order; to change it, an accountant, the finance manager or the Super Admin presses <strong>Kshara fee…</strong> on the course's row in "OPD treatment deposits held", chooses a fee of the Kshara Sutra group and gives a reason (recorded): only the thread changes not yet billed take the new price.</p>
+    <p id="finance-bay-flow"><strong>Department procedures on the bay flow</strong> (Session 396 T1b-2): no deposit — each sitting, or the entire course on one bill, is paid when the bay sends it; the bill lines say "— sitting n of m". Revenue shows a separate <strong>Procedures</strong> tile (procedure lines of OPD bills). A paid sitting that will not be done appears in <strong>💸 Paid, not done</strong> on reception's 🩹 Procedures list; it is refunded by a credit note on its line. <strong>Financial credit notes</strong> (<code>FCN/&lt;FY&gt;/000001</code>, "Not a GST credit note – no tax adjustment") cover the bills a GST credit note cannot reach: bills from before GST billing, an unregistered organisation's bills and GST bills past the Section 34(2) time limit. They are approved like GST credit notes (Tax &amp; GST › Tax settings; never by the person who asked), counted as a return on the day they are issued, never in any GST return, and listed under <strong>Collections › Credit notes → Financial credit notes (not GST)</strong> with their print and the cash payout (from the payer's own shift; the refund prints as a refund receipt). A settlement paid from the deposit shows the payment mode <em>deposit</em>; money moved from an OPD treatment account to an admission shows the mode <em>transfer</em> and is never shift cash.</p>
 
     <p id="finance-ipd-pk-charges"><strong>Panchakarma sessions on an IPD bill</strong> (Session 386a): a session is charged automatically, once, when the therapist marks it <strong>completed</strong> &mdash; priced from the procedure fee with the same AYUSH code in Fee Structure. Skipped, scheduled and in-progress sessions are never charged. When the server finds no fee for a completed session (a session scheduled by hand, not from a care plan, or no active fee with its code), it shows <strong>"No price set for: …"</strong> in Discharge Reconciliation and in 💰 Generate Bill, and alerts the accountant, the finance manager and the Medical Superintendent. The charges cannot be locked and the bill cannot be made until one of them (or the Super Admin) <strong>chooses its fee</strong> from the list or <strong>cancels it with a reason</strong>. A price is never typed and never left at ₹0. A session still in progress, or scheduled for today or an earlier day and not marked, must be marked completed or skipped before the charges are locked.</p>
     <p id="finance-ipd-source-charges"><strong>Lab, imaging and procedure lines on an IPD bill</strong> (Session 386b-2a): the server also posts these lines, once each, when the work is completed for an admitted patient &mdash; a lab order when the lab releases its report (one line per fee), an imaging study when radiology completes it, and Major OT, Minor OT, Kshara Sutra (the application and every thread change), Kriya Kalpa, Anushastra and IPD OT procedures from the fee chosen on their form. An operation recorded in Major OT is billed by its case only. A test or record with no fee chosen becomes <strong>"No price set for: …"</strong> exactly like a Panchakarma session: billing is alerted, and the charges cannot be locked and the bill cannot be made until the accountant, the finance manager, the Medical Superintendent or the Super Admin chooses its fee (lab: a lab fee; imaging: a radiology fee; a procedure: a fee of that procedure's own register) or cancels it with a reason. The priced item becomes <strong>its own line, named after it</strong> &mdash; e.g. &ldquo;Serum Creatinine (priced at fee: Platelet Count)&rdquo; &mdash; never merged into another line. These lines are never added or cancelled by hand: before the lock they are corrected at their source, after it by a request. A lab fee that prices two tests is charged with quantity 2, and the line names both tests. <strong>Each register offers only its own fees</strong>: since 16 Nov 2026 a register offers exactly the active fees of its <strong>sections</strong> in Fee Structure (2.3) — Major OT, Minor OT, Anushastra (and Kshara Sutra), Kriyakalpa, Physiotherapy and the IPD OT procedures (Major OT + Minor OT); a procedure fee in no section is offered nowhere (chip &ldquo;In no group&rdquo;). The six procedure registers always record a fee from the list, so they no longer create &ldquo;No price set&rdquo; items; a completed physiotherapy session of an admitted patient is also charged. A Kriya Kalpa session can be marked completed only after the doctor's clearance. A posted fee is changed only by the accountant, the finance manager, the Medical Superintendent or the Super Admin, with a reason, before the charges are locked: ipd.html → the admission → <strong>💰 Charges — decide only</strong> → <strong>Change fee</strong> on the line (only the fees of that procedure's section are offered; the old line is cancelled and a new one posted, both recorded). After the lock, use Ask to cancel + Ask to add.</p>
@@ -959,7 +934,7 @@
 
     <h3 id="finance-tax-profiles">6.1c 🧮 Tax profiles (new profile, rate change, approve)</h3>
 
-    <p>Under <strong>Revenue Tracking → 🧾 Tax settings</strong>, below the Tax settings card (the Super Admin and Dept Admin see the same panel in Admin → Feature Modules). A tax profile is the GST treatment of a group of items, e.g. “Medicines — Taxable 5%”: goods (HSN) or services (SAC); Taxable with its rate, Exempt or Nil-rated.</p>
+    <p>Under <strong>Tax &amp; GST › Tax settings</strong>, below the Tax settings card (the Super Admin and Dept Admin see the same panel on the admin Dashboard: Settings › Feature modules). A tax profile is the GST treatment of a group of items, e.g. “Medicines — Taxable 5%”: goods (HSN) or services (SAC); Taxable with its rate, Exempt or Nil-rated.</p>
     <ul>
       <li><strong>Make</strong> — an accountant, finance_manager, dept_admin or super_admin presses <strong>＋ New tax profile</strong> (or <strong>New version (rate change)</strong> on an existing one), types the rate as a number — it is split equally (5% = CGST 2.5% + SGST 2.5%) — and the date it starts (today or later, never back-dated), then <strong>Save and send for approval</strong> (or Save as draft to finish later). A rate above 40% is refused; a rate that is not one of the usual GST rates (a platform list: 0.25, 3, 5, 18, 40 — to be confirmed by your CA) must be ticked to confirm.</li>
       <li><strong>Approve</strong> — under “Waiting for a decision”, a super_admin or finance_manager approves or rejects (with a reason). Never the person who made or sent the version, except an organisation's only Super Admin when nobody else could decide it (a colleague on leave does not count) (recorded as “self-approved (sole administrator)”). A version whose start date has already passed can only be rejected. One version per profile waits at a time. The 🧾 Tax settings badge counts these decisions too.</li>
@@ -970,7 +945,7 @@
 
     <h3 id="finance-gst-returns">6.1d 📑 GST returns (GSTR-1, GSTR-3B, composition, registers)</h3>
 
-    <p>Under <strong>Revenue Tracking → 📑 GST returns</strong> — for the super_admin, finance_manager and accountant (also as a second role). Read only: it reads the Tax Invoices, Bills of Supply and credit notes already issued and prepares the figures your CA files on the GST portal. Nothing is filed from here and no bill changes.</p>
+    <p>Under <strong>Tax &amp; GST › 📑 GST returns</strong> — for the super_admin, finance_manager and accountant (also as a second role). Read only: it reads the Tax Invoices, Bills of Supply and credit notes already issued and prepares the figures your CA files on the GST portal. Nothing is filed from here and no bill changes.</p>
     <ul>
       <li><strong>Period</strong> — a month (GSTR-1 / GSTR-3B), a quarter (QRMP, CMP-08), a financial year (GSTR-4) or any dates (at most 400 days), then <strong>Show</strong>. A document counts on its own date, a credit note on <em>its</em> date (a closed month never changes). Cancelled documents count only in “Documents issued”.</li>
       <li><strong>GSTR-1</strong> — 4A B2B (buyers with a GSTIN — none until buyer GSTINs are recorded), 7 B2C small (by place of supply and rate, less the credit notes of the period), “B2C large: check these” (inter-state invoices, if any), 9B credit notes to registered buyers, 8 nil-rated / exempt / non-GST (healthcare services are exempt), 12 the HSN / SAC summary in two tabs (B2B and B2C; goods in NOS, services NA), 13 documents issued (one line per series).</li>
@@ -985,12 +960,12 @@
       <li><strong>Filing frequency</strong> — monthly, or quarterly under QRMP; set by the super admin from the first day of a quarter, never back-dated (none set = monthly). Your CA confirms which.</li>
       <li><strong>Composition turnover</strong> — for a composition organisation, this year's turnover (every bill incl. exempt, tax excluded, less credit notes and returns) against the composition limits (platform values: ₹1.5 crore goods / ₹75 lakh in some states, ₹50 lakh services option), with a warning at 80 % and 90 % and when a limit is crossed (composition then ends from that day — CMP-04 within 7 days; the software never switches the registration type itself). Also shown in the GST readiness check (a warning, never a block).</li>
       <li><strong>Expenses &amp; Audits → GST</strong> — the old fixed-rate “GST Summary” estimate is gone; that tab now points here (<strong>Open 📑 GST returns</strong>).</li>
-      <li><strong>Cash refunds due</strong> — the GST returns screen shows how many cash credit-note refunds are still to be paid out; one waiting <strong>7 days or more</strong> also shows a reminder at the top of Finance (cashier, accountant, finance manager, dept admin, super admin). Pay it out from 🧾 Credit notes → “Cash refunds due”.</li>
+      <li><strong>Cash refunds due</strong> — the GST returns screen shows how many cash credit-note refunds are still to be paid out; one waiting <strong>7 days or more</strong> also shows a red card at the top of Finance (cashier, accountant, finance manager, dept admin, super admin). Pay it out from Collections › 🧾 Credit notes → “Cash refunds due”.</li>
     </ul>
 
     <h3 id="finance-access">6.1 Who Can Access</h3>
 
-    <p>finance.html uses role-based rendering. When the page loads, it checks the logged-in user's role and renders one of two modes:</p>
+    <p>What each role sees on finance.html:</p>
 
     <div class="table-wrap">
       <table>
@@ -999,27 +974,27 @@
           <tr>
             <td><span class="badge badge-receptionist">receptionist</span></td>
             <td>Insurance Operations Mode</td>
-            <td>Teal banner: "You are in Insurance Operations Mode." Only the Insurance Cycles group is shown. Revenue and expense data is hidden.</td>
+            <td>Info line under the title: "🏥 Insurance Operations Mode — Revenue and expense data is not accessible from this role." The menu holds only <strong>Claims register</strong> and <strong>Pre-auth tracking</strong>.</td>
           </tr>
           <tr>
             <td><span class="badge badge-cashier">cashier</span></td>
             <td>Billing Mode</td>
-            <td>Orange banner: "You are in Billing Mode." Revenue Tracking + Insurance Cycles visible. Expenses &amp; Audits tab hidden.</td>
+            <td>Info line: "🧾 Billing Mode — Expense and audit reports are not accessible from this role." Revenue Tracking + Insurance Cycles; no Expenses &amp; Audits, no Pharmacy returns, no Tax &amp; GST.</td>
           </tr>
           <tr>
             <td><span class="badge badge-accountant">accountant</span></td>
             <td>Full Finance Mode</td>
-            <td>Revenue Tracking, Insurance Cycles, Expenses &amp; Audits — all 3 groups visible.</td>
+            <td>All three groups and the whole menu.</td>
           </tr>
           <tr>
             <td><span class="badge badge-finance_manager">finance_manager</span></td>
             <td>Full Finance Mode</td>
-            <td>All 3 groups visible, plus sees write-off Approve/Reject buttons in the Aging &amp; Write-offs tab (same as super_admin).</td>
+            <td>All three groups; decides write-offs, waivers and tax approvals (never their own request).</td>
           </tr>
           <tr>
             <td><span class="badge badge-dept_admin">dept_admin</span> / <span class="badge badge-super_admin">super_admin</span></td>
             <td>Full Finance Mode</td>
-            <td>All groups visible. super_admin and finance_manager see write-off Approve/Reject buttons in the Aging tab.</td>
+            <td>All groups. Deposit waivers is shown to the Medical Superintendent and the Super Admin.</td>
           </tr>
         </tbody>
       </table>
@@ -1031,89 +1006,71 @@
 
     <p><strong>How returns and cancellations are counted (Gross / Returns / Net):</strong> every bill counts as a sale on the day it was made, at its original amount; a return, a credit note or a cancellation counts on the day it is completed. A day that is already closed or handed over therefore never changes. <strong>A cancelled IPD bill</strong> (since 17 Oct 2026) stays in its own day's gross and appears as a <strong>"Bill cancelled"</strong> row (− its full amount) on the day it was cancelled — on the same day, the two cancel out. The replacement bill, if one is made, is a sale of its own day. Cash collected and the shift handover are unaffected (a cancel records no receipt). The GST returns are different on purpose: they leave a cancelled document out of the values and list it as cancelled in Table 13.</p>
 
-    <h4>KPI Cards (top row)</h4>
+    <h4>The four figures</h4>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Card</th><th>What it Shows</th><th>Query Logic</th></tr></thead>
+        <thead><tr><th>Figure</th><th>What it shows</th></tr></thead>
         <tbody>
-          <tr><td>Revenue Today</td><td>Total final_amount of bills with status = 'paid' or 'partial', created today</td><td>Filter: <code>created_at &gt;= today_start AND status IN ('paid','partial')</code></td></tr>
-          <tr><td>This Month</td><td>Total collected this calendar month</td><td>Filter: <code>created_at &gt;= month_start</code></td></tr>
-          <tr><td>Self-Pay Pending</td><td>Sum of patient_due where payer_type = 'self_pay' and status = 'pending'</td><td>Outstanding OPD/pharmacy bills not yet collected from cash patients</td></tr>
-          <tr><td>Insurance Claims</td><td>Count of open insurance bills (status ≠ 'paid') across all payer types ≠ self_pay</td><td>Includes PMJAY, CGHS, ESI, corporate</td></tr>
-          <tr><td>Outstanding &gt;30d</td><td>Sum of patient_due for bills older than 30 days that are still pending or partial</td><td>Colour-coded red when count &gt; 0</td></tr>
+          <tr><td>Net revenue</td><td>The sales of the period minus the returns, credit notes and cancellations completed in it (Gross / Returns / Net).</td></tr>
+          <tr><td>Collected</td><td>Money received in the period minus refunds paid in it — the same rule as the shift handover. A write-off and a payment "from the deposit" are never counted as collected.</td></tr>
+          <tr><td>Outstanding</td><td>What is still owed now, with the number of bills; <strong>follow up →</strong> opens Outstanding.</td></tr>
+          <tr><td>Bills · expenses</td><td>The number of bills and the expenses of the period.</td></tr>
         </tbody>
       </table>
     </div>
 
-    <h4>Revenue Breakdown Table</h4>
-    <p>Below the KPI cards, a two-dimensional table breaks down revenue by care setting and payer type:</p>
+    <h4>Revenue by type</h4>
+    <p>Tiles for <strong>Registration Fees · Consultation Fees · Pharmacy / Dispensary · Lab / Investigations · Procedures · IPD / Package / Other · Returns / cancellations · Net sales</strong>.</p>
 
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th></th><th>Self-Pay Collected</th><th>Insurance Billed</th><th>Outstanding</th></tr>
-        </thead>
-        <tbody>
-          <tr><td><strong>OPD</strong></td><td>₹ sum of OPD self-pay paid bills</td><td>₹ sum of OPD insurance final_amount</td><td>₹ sum of OPD patient_due pending</td></tr>
-          <tr><td><strong>IPD</strong></td><td>₹ sum of IPD self-pay paid bills</td><td>₹ sum of IPD insurance final_amount</td><td>₹ sum of IPD patient_due pending</td></tr>
-          <tr><td><strong>Pharmacy</strong></td><td>₹ sum of pharmacy self-pay paid</td><td>₹ sum of pharmacy insurance</td><td>₹ sum of pharmacy outstanding</td></tr>
-        </tbody>
-      </table>
-    </div>
-
-    <h4>Pending Bills Table</h4>
-    <p>The third component is a paginated table of all pending bills. Columns:</p>
+    <h4>The lists (left menu)</h4>
     <ul style="margin: 8px 0 14px 20px; line-height: 2;">
-      <li><strong>Patient</strong> — name and UHID</li>
-      <li><strong>Payer Type</strong> — colour-coded chip: grey (self-pay), teal (insurance), green (pmjay), blue (cghs)</li>
-      <li><strong>Bill Total (₹)</strong> — final_amount</li>
-      <li><strong>Approved (₹)</strong> — insurance_approved_amount (blank for self-pay)</li>
-      <li><strong>Patient Due (₹)</strong> — generated column, highlighted in orange if &gt;0</li>
-      <li><strong>Claim Status</strong> — badge showing pre_auth_pending / submitted / partial_settled / rejected etc.</li>
-      <li><strong>Age (days)</strong> — days since bill was created. Green ≤15d, yellow 16–30d, orange 31–60d, red &gt;60d</li>
-      <li><strong>Edit</strong> — opens the Insurance Cycles Edit modal for that bill</li>
+      <li><strong>All receipts</strong> — every bill of the period (Date, Patient, Bill Type, Amount, Discount, Final, Payment, Status), with Gross sales / Returns / Net and its own Export.</li>
+      <li><strong>Outstanding</strong> — the pending and partly paid bills with their days pending, grouped by age (0–7 days, 8–30 days, 31+ days), and <strong>💰 Collect</strong> on each self-pay OPD / investigation row.</li>
+      <li><strong>Daily cash</strong> — collections by payment mode, with <strong>Sales (gross)</strong>, <strong>Returns</strong> and <strong>"Mode not recorded"</strong> ("—" when zero).</li>
+      <li><strong>Visits &amp; bills</strong> — find any visit, bill or receipt; a UHID, bill no. or receipt no. searches all dates.</li>
+      <li><strong>Credit notes</strong> (6.1b), <strong>Pharmacy returns</strong> (6.1a), <strong>Lab owed &amp; waived</strong>, <strong>Deposit waivers</strong>.</li>
     </ul>
 
     <h3 id="finance-ins">6.3 Insurance Cycles Group</h3>
 
-    <p>This group is visible to all roles (including receptionists in Insurance Operations Mode). It contains two sub-tabs.</p>
+    <p>Press <strong>🏥 Insurance Cycles</strong>. Every role that opens Finance sees it (the receptionist sees only this). It has two tabs: <strong>Claims Register</strong> and <strong>Pre-Auth Tracking</strong> (also in the receptionist's menu as Claims register / Pre-auth tracking).</p>
 
     <h4>Claims Register sub-tab</h4>
 
     <p>Shows all bills where <code>payer_type ≠ 'self_pay'</code>. This is the accountant's primary working view for managing insurance claims.</p>
 
-    <p>The <strong>Edit button</strong> for each bill opens a full 16-field modal covering:</p>
+    <p>The <strong>✏️ Edit</strong> button on each bill opens the claim form:</p>
     <ul style="margin: 8px 0 14px 20px; line-height: 2;">
       <li><strong>Provider &amp; TPA</strong>: Insurance company name, TPA name</li>
       <li><strong>Policy details</strong>: Policy number, member ID</li>
       <li><strong>Pre-auth</strong>: Pre-auth reference number, pre-auth status (not required / pending / approved / rejected), pre-auth amount</li>
-      <li><strong>Settlement</strong>: Approved amount, settlement date, settlement amount</li>
+      <li><strong>Settlement</strong>: Insurance Approved Amount ₹, settlement date, settlement amount</li>
       <li><strong>Cashless</strong>: Is cashless checkbox, non-payable amount, co-payment percentage</li>
       <li><strong>PMJAY-specific</strong>: Package code, MO approved checkbox</li>
-      <li><strong>Claim status</strong>: Dropdown with all valid states (see state machine in Section 8.2)</li>
+      <li><strong>Claim status</strong>: the claim's step (see Section 8.2)</li>
     </ul>
 
-    <h4>Pre-Auth Queue sub-tab</h4>
+    <h4>Pre-Auth Tracking tab</h4>
 
-    <p>Filtered view showing only bills with <code>insurance_claim_status IN ('pre_auth_pending', 'pre_auth_approved')</code>. This is the follow-up queue — bills waiting for TPA authorisation before treatment proceeds.</p>
+    <p>Only the bills whose claim is at <em>pre-auth pending</em> or <em>pre-auth approved</em> — the follow-up list of bills waiting for the TPA's authorisation.</p>
 
     <div class="box box-tip">
       <strong>Morning routine for accountants</strong>
-      Open finance.html → Insurance Cycles → Pre-Auth Queue. Review all claims that are more than 3 days old and have not yet received TPA approval. Call the TPA reference number for each and update the status after the call. Aim to have no claim in <em>pre_auth_pending</em> for more than 5 working days.
+      Open Finance → 🏥 Insurance Cycles → Pre-Auth Tracking. Review all claims that are more than 3 days old and have not yet received TPA approval. Call the TPA reference number for each and update the status after the call. Aim to have no claim at <em>pre-auth pending</em> for more than 5 working days.
     </div>
 
     <h3 id="finance-exp">6.4 Expenses &amp; Audits Group</h3>
 
-    <p>This group provides links and embedded views for expense management. The sub-tabs are:</p>
+    <p>Press <strong>📊 Expenses &amp; Audits</strong> (not shown to the cashier or the receptionist). Its tabs:</p>
 
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Sub-Tab</th><th>What It Shows</th><th>Full Page</th></tr></thead>
+        <thead><tr><th>Tab</th><th>What It Shows</th></tr></thead>
         <tbody>
-          <tr><td>Purchase Orders</td><td>Auto-generated POs from low stock medicines</td><td>purchase-order.html</td></tr>
-          <tr><td>GRN / Purchase</td><td>Goods Received Notes, supplier invoices, batch entry</td><td>purchase.html</td></tr>
-          <tr><td>Supplier Register</td><td>GMP-certified supplier list with certificate expiry tracking</td><td>suppliers.html</td></tr>
-          <tr><td>Disposal Register</td><td>Expired medicine disposal log (NCISM §6(5) compliance)</td><td>disposal-register.html</td></tr>
+          <tr><td>Expense Log</td><td>The organisation's expenses (Date, Category, Description, Vendor / Payee, Amount, Approved By) with <strong>+ Add Expense</strong> and Export.</td></tr>
+          <tr><td>Purchases</td><td>Quick links to the procurement pages: 📦 Purchase Orders, 🚚 GRN / Goods Received, 🏭 GMP Suppliers, ♻️ Disposal Register.</td></tr>
+          <tr><td>GST</td><td>Points to <strong>Tax &amp; GST › 📑 GST returns</strong> (6.1d).</td></tr>
+          <tr><td>CA Audit</td><td>The register of the annual audit by the chartered accountant (Year, CA Firm, Audit Date, Status, Report), with <strong>+ Add Audit</strong>.</td></tr>
         </tbody>
       </table>
     </div>
@@ -1227,37 +1184,33 @@
 
     <h4>Bad Debt Register — Write-off Workflow</h4>
 
-    <p>When a claim is unrecoverable (TPA has rejected it, or the patient has become unreachable), the accountant can request a write-off. This is a two-step process requiring super_admin approval.</p>
+    <p>When an amount cannot be recovered (the TPA has rejected the claim, or the patient cannot be reached), it can be written off. A write-off is always two separate steps by two different people: one person <strong>asks</strong>, another person <strong>approves</strong> or <strong>rejects</strong>. A write-off is never deleted.</p>
 
     <ol class="steps">
-      <li><span class="step-num">1</span><div class="step-body"><strong>Accountant clicks "Request Write-off" FAB</strong> (floating action button, bottom-right of the Aging tab). A modal opens.</div></li>
-      <li><span class="step-num">2</span><div class="step-body"><strong>Search patient by name</strong> — matching bills with outstanding patient_due appear in a results list. Select the bill to be written off.</div></li>
-      <li><span class="step-num">3</span><div class="step-body"><strong>Enter write-off details</strong>:
+      <li><span class="step-num">1</span><div class="step-body"><strong>Ask for the write-off</strong> — an <span class="badge badge-accountant">accountant</span>, a <span class="badge badge-finance_manager">finance manager</span> or a Dept Admin clicks <strong>+ Request Write-off</strong> (bottom-right of the Aging &amp; Write-offs tab), or <strong>Request Write-off</strong> on the bill's own row.</div></li>
+      <li><span class="step-num">2</span><div class="step-body"><strong>Find the bill</strong> — search by the patient's name and choose the bill.</div></li>
+      <li><span class="step-num">3</span><div class="step-body"><strong>Fill in the details</strong>:
         <ul style="margin-top: 6px; margin-left: 16px;">
-          <li><strong>Write-off amount</strong> — must be ≤ patient_due. Enter the exact amount to be written off.</li>
-          <li><strong>Reason</strong> — select from dropdown: TPA Dispute / Patient Deceased / Policy Expired / Claim Rejected / Bad Debt / Other</li>
-          <li><strong>Notes</strong> — free text for internal reference (e.g., TPA rejection letter reference number)</li>
+          <li><strong>Amount</strong> — no more than what is still owed on the bill.</li>
+          <li><strong>Reason</strong> — Bad Debt, Deceased Patient, Hardship Waiver, Billing Error, TPA Dispute or Other.</li>
+          <li><strong>Notes</strong> — e.g. the TPA's rejection letter number.</li>
         </ul>
       </div></li>
-      <li><span class="step-num">4</span><div class="step-body"><strong>Submit</strong> — a row is created in the <code>insurance_write_offs</code> table with <code>status = 'pending'</code>. The request appears in the Pending Approval sub-tab.</div></li>
-      <li><span class="step-num">5</span><div class="step-body"><span class="badge badge-super_admin">super_admin</span> <strong>opens the Pending Approval sub-tab</strong>, reviews the write-off details, and clicks <strong>Approve</strong> or <strong>Reject</strong>.
-      </div></li>
-      <li><span class="step-num">6</span><div class="step-body"><strong>On Approve</strong> — the database trigger <code>trg_write_off_approval</code> fires automatically:
+      <li><span class="step-num">4</span><div class="step-body"><strong>Submit</strong> — the request waits in the <strong>Pending Approval</strong> list.</div></li>
+      <li><span class="step-num">5</span><div class="step-body"><strong>Decide</strong> — a <span class="badge badge-finance_manager">finance manager</span> (as the main or the second role) or the <span class="badge badge-super_admin">Super Admin</span> opens Pending Approval, reads the request and clicks <strong>Approve</strong> or <strong>Reject</strong>. The person who asked can never decide their own request (the only exception: an organisation whose only active Super Admin is also the one who asked — this is recorded as "self-approved (sole administrator)").</div></li>
+      <li><span class="step-num">6</span><div class="step-body"><strong>What an approval does</strong>:
         <ul style="margin-top: 6px; margin-left: 16px;">
-          <li><code>insurance_approved_amount</code> increases by the write-off amount</li>
-          <li>Since <code>patient_due = final_amount − insurance_approved_amount</code>, <code>patient_due</code> reduces to 0</li>
-          <li><code>insurance_claim_status</code> → <code>'partial_settled'</code></li>
-          <li><code>bill.status</code> → <code>'paid'</code></li>
-          <li><code>insurance_write_offs.approved_at</code> gets a timestamp</li>
+          <li>An approved write-off clears the amount owed. It is recorded separately and never counted as money received.</li>
+          <li>The server checks the bill again at that moment: a write-off larger than what is still owed <em>now</em> is refused ("Reject it and ask again"), and a cancelled or draft bill cannot be written off.</li>
         </ul>
       </div></li>
     </ol>
 
-    <p>The Approved Write-offs sub-tab maintains a permanent audit trail: write-off amount, reason, requested by, approved by, and timestamps. This serves as the Bad Debt Register for audits.</p>
+    <p>The <strong>Approved</strong> list is the permanent record (the Bad Debt Register): amount, reason, who asked, who approved, and when.</p>
 
     <div class="box box-critical">
-      <strong>Write-off approval — super_admin and finance_manager only</strong>
-      Write-off approval is restricted to <span class="badge badge-super_admin">super_admin</span> and <span class="badge badge-finance_manager">finance_manager</span> roles. Accountants and dept_admins can view pending write-offs and submit requests but cannot approve them. This is a financial control measure — the finance_manager role exists specifically so a CFO/Finance Head can approve write-offs without having super_admin access to HR and system settings.
+      <strong>Who approves a write-off</strong>
+      Only an active <span class="badge badge-finance_manager">finance manager</span> (main or second role) or the <span class="badge badge-super_admin">Super Admin</span>. Accountants and Dept Admins can ask for a write-off and see the pending list, but cannot approve. This is a financial control: a CFO / Finance Head can approve write-offs without Super Admin access to HR and system settings.
     </div>
 
     <hr />
@@ -1265,230 +1218,40 @@
     <!-- ───────────────────────────────────────────────────────────────────── -->
     <!-- SECTION 8: TECHNICAL REFERENCE -->
     <!-- ───────────────────────────────────────────────────────────────────── -->
-    <h2 id="tech">8. Technical Reference</h2>
+    <h2 id="tech">8. How the money fields work</h2>
 
-    <h3 id="tech-schema">8.1 Database Schema — bills Table (Insurance Columns)</h3>
+    <p>This section explains, in plain words, the amounts and statuses you see on a bill. You never change these fields by hand: money, tax and claim fields change only through the screens described in this guide, and the server checks every change.</p>
 
-    <p>The <code>bills</code> table has 16 insurance-specific columns added in the Session 65 migration. All are nullable by default (self-pay bills leave them NULL). The 17th entry is the GENERATED column.</p>
+    <div class="box box-critical">
+      <strong>Never fix a bill in the database</strong>
+      This guide never asks you to run database commands. If an amount, a claim status or a write-off looks wrong, do not try to correct it outside the screens. Note the bill number and tell your Super Admin, who contacts AyurXpert support (support@ayurxpert.com).
+    </div>
 
+    <h3 id="tech-schema">8.1 What a bill shows</h3>
     <div class="table-wrap">
-      <table class="schema-table">
-        <thead>
-          <tr><th>Column</th><th>Type</th><th>Default</th><th>Description</th></tr>
-        </thead>
+      <table>
+        <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
         <tbody>
-          <tr><td>payer_type</td><td>text</td><td>'self_pay'</td><td>CHECK: self_pay / insurance / pmjay / cghs / echs / esi / corporate</td></tr>
-          <tr><td>insurance_provider</td><td>text</td><td>null</td><td>Insurance company name (e.g., "Star Health and Allied Insurance")</td></tr>
-          <tr><td>tpa_name</td><td>text</td><td>null</td><td>Third Party Administrator name (e.g., "Medi Assist India")</td></tr>
-          <tr><td>policy_number</td><td>text</td><td>null</td><td>Member ID or policy number on the insurance card</td></tr>
-          <tr><td>pre_auth_number</td><td>text</td><td>null</td><td>Pre-authorisation reference issued by TPA</td></tr>
-          <tr><td>pre_auth_status</td><td>text</td><td>null</td><td>not_required / pending / approved / rejected</td></tr>
-          <tr><td>pre_auth_amount</td><td>numeric(12,2)</td><td>null</td><td>Amount pre-authorised by TPA (₹)</td></tr>
-          <tr><td>insurance_approved_amount</td><td>numeric(12,2)</td><td>null</td><td>Amount TPA has formally approved for payment (₹)</td></tr>
-          <tr><td>insurance_settled_amount</td><td>numeric(12,2)</td><td>null</td><td>Amount TPA has actually wire-transferred to hospital (₹)</td></tr>
-          <tr><td>insurance_settlement_date</td><td>date</td><td>null</td><td>Date TPA wire transfer was received in hospital account</td></tr>
-          <tr><td>insurance_claim_status</td><td>text</td><td>'not_applicable'</td><td>Full state machine — see Section 8.2</td></tr>
-          <tr><td>non_payable_amount</td><td>numeric(12,2)</td><td>null</td><td>Amount TPA explicitly excluded from coverage (consumables, etc.) (₹)</td></tr>
-          <tr><td>co_payment_pct</td><td>numeric(5,2)</td><td>null</td><td>Patient's co-payment percentage (e.g., 10.00 = 10%). Patient pays this % of final_amount</td></tr>
-          <tr><td>pmjay_package_code</td><td>text</td><td>null</td><td>AYUSH HBP 2.0 package code (e.g., "AB-AYUSH-P02")</td></tr>
-          <tr><td>is_cashless</td><td>boolean</td><td>false</td><td>True if TPA pre-approved cashless treatment (no patient payment at discharge)</td></tr>
-          <tr><td>pmjay_mo_approved</td><td>boolean</td><td>false</td><td>Medical Officer approval tick for PMJAY scheme billing</td></tr>
-          <tr><td><strong>patient_due</strong></td><td>numeric GENERATED</td><td>ALWAYS AS STORED</td><td>= COALESCE(final_amount,0) − COALESCE(insurance_approved_amount,0) — READ ONLY. Do not attempt to UPDATE this column directly.</td></tr>
+          <tr><td><strong>Payer</strong></td><td>Self-pay, insurance, PMJAY, CGHS, ECHS, ESI or corporate.</td></tr>
+          <tr><td><strong>Final amount</strong></td><td>The bill total.</td></tr>
+          <tr><td><strong>Approved amount</strong></td><td>What the insurer / TPA has agreed to pay, plus any approved write-off.</td></tr>
+          <tr><td><strong>Settled amount</strong> and <strong>settlement date</strong></td><td>What the TPA has actually sent to the hospital's account, and when.</td></tr>
+          <tr><td><strong>Patient due</strong></td><td>Worked out by the server: final amount minus approved amount. You never type it.</td></tr>
+          <tr><td><strong>Still owed</strong></td><td>Patient due minus what has already been received — never below zero. A write-off can never be more than this.</td></tr>
         </tbody>
       </table>
     </div>
 
-    <h3 id="tech-state">8.2 insurance_claim_status State Machine</h3>
-
-    <p>The <code>insurance_claim_status</code> column follows a strict progression. Jumping states is allowed but discouraged — always follow the natural sequence below for clean audit trails.</p>
-
-    <pre><code class="code-block">
- [Reception creates insurance bill]
-           │
-           ▼
-   pre_auth_pending          ← Initial state for all non-self_pay bills
-           │
-           │  TPA issues pre-auth approval letter
-           ▼
-   pre_auth_approved         ← Pre-auth ref number entered by accountant
-           │
-           │  Accountant sends claim documents to TPA
-           ▼
-      submitted              ← After discharge, documents filed with TPA
-           │
-           │  TPA pays partial amount
-           ├──────────────────────────────────────────────────────┐
-           ▼                                                      │
-   partial_settled           ← Also set automatically when       │
-           │                    a write-off is approved           │
-           │  TPA pays full balance                               │
-           ▼                                                      │
-        settled   ◄──────────────────────────────────────────────┘
-                                (full payment received)
-
-   At any point → rejected   (TPA refuses the claim)
-   On rejection  → Request Write-off → partial_settled
-                                      (bad debt recorded)
-    </code></pre>
-
-    <div class="box box-tip">
-      <strong>not_applicable state</strong>
-      The value <code>not_applicable</code> is reserved exclusively for self-pay bills (<code>payer_type = 'self_pay'</code>). The constraint <code>chk_insurance_workflow_sync</code> enforces this pairing — see Section 8.7. Never set insurance_claim_status to not_applicable for any non-self_pay bill.
-    </div>
-
-    <h3 id="tech-generated">8.3 patient_due Generated Column</h3>
-
-    <p>The <code>patient_due</code> column is a PostgreSQL GENERATED ALWAYS AS STORED column. It is computed automatically by the database engine and cannot be written to directly. Any attempt to include it in an INSERT or UPDATE will result in an error.</p>
-
-    <pre><code class="code-block">-- Column definition (for reference — already applied in migration):
-patient_due NUMERIC GENERATED ALWAYS AS (
-    COALESCE(final_amount, 0) - COALESCE(insurance_approved_amount, 0)
-) STORED
-
--- Reading patient_due (normal SELECT — works fine):
-SELECT id, patient_due FROM bills WHERE id = '&lt;bill_id&gt;';
-
--- WRONG — this will throw: "column patient_due is a generated column"
-UPDATE bills SET patient_due = 0 WHERE id = '&lt;bill_id&gt;';
-
--- CORRECT — to reduce patient_due to zero (write-off scenario):
--- Increase insurance_approved_amount to equal final_amount
-UPDATE bills
-SET insurance_approved_amount = COALESCE(insurance_approved_amount, 0) + &lt;write_off_amount&gt;
-WHERE id = '&lt;bill_id&gt;';
--- patient_due will automatically recalculate to 0 (or lower if write_off > remaining due)
-
--- CORRECT — when TPA pays full approved amount:
-UPDATE bills
-SET
-    insurance_settled_amount   = &lt;wire_amount&gt;,
-    insurance_settlement_date  = CURRENT_DATE,
-    insurance_claim_status     = 'settled',
-    status                     = 'paid'
-WHERE id = '&lt;bill_id&gt;';</code></pre>
-
-    <h3 id="tech-writeoff-table">8.4 insurance_write_offs Table</h3>
-
-    <p>This table must be created via a SQL migration before the write-off features in insurance-claims.html become functional. If this table is missing, the Aging tab shows a migration banner prompting the super_admin to run the migration.</p>
-
-    <pre><code class="code-block">CREATE TABLE insurance_write_offs (
-    id             uuid        DEFAULT gen_random_uuid() PRIMARY KEY,
-    tenant_id      uuid        NOT NULL REFERENCES tenants(id),
-    bill_id        uuid        NOT NULL REFERENCES bills(id),
-    amount         numeric(12,2) NOT NULL CHECK (amount > 0),
-    reason         text        NOT NULL,
-    notes          text,
-    status         text        DEFAULT 'pending'
-                               CHECK (status IN ('pending','approved','rejected')),
-    requested_by   uuid        REFERENCES profiles(id),
-    approved_by    uuid        REFERENCES profiles(id),
-    requested_at   timestamptz DEFAULT now(),
-    approved_at    timestamptz
-);
-
-ALTER TABLE insurance_write_offs ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY "rls" ON insurance_write_offs
-    FOR ALL TO authenticated
-    USING (tenant_id = (SELECT tenant_id FROM profiles WHERE id = auth.uid()))
-    WITH CHECK (tenant_id = (SELECT tenant_id FROM profiles WHERE id = auth.uid()));
-
-GRANT ALL ON insurance_write_offs TO authenticated;
-
-CREATE INDEX idx_write_offs_bill
-    ON insurance_write_offs (bill_id);
-
-CREATE INDEX idx_write_offs_status
-    ON insurance_write_offs (tenant_id, status)
-    WHERE status = 'pending';</code></pre>
-
-    <h3 id="tech-trigger">8.5 Write-off Approval Trigger</h3>
-
-    <p>When a super_admin approves a write-off (sets <code>insurance_write_offs.status</code> to <code>'approved'</code>), this trigger fires automatically to update the linked bill.</p>
-
-    <pre><code class="code-block">CREATE OR REPLACE FUNCTION process_approved_write_off()
-RETURNS TRIGGER AS $$
-BEGIN
-    -- Only fires when status transitions from 'pending' to 'approved'
-    IF NEW.status = 'approved' AND OLD.status = 'pending' THEN
-        UPDATE bills
-        SET
-            -- Increase insurance_approved_amount → patient_due (GENERATED) reduces
-            insurance_approved_amount = COALESCE(insurance_approved_amount, 0) + NEW.amount,
-            -- Mark claim as partially settled (not full settlement — TPA rejected part)
-            insurance_claim_status    = 'partial_settled',
-            -- Close the bill — patient_due is now 0
-            status                    = 'paid'
-        WHERE id = NEW.bill_id;
-
-        -- Stamp the approval timestamp on the write-off record
-        NEW.approved_at := now();
-    END IF;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
-
-CREATE TRIGGER trg_write_off_approval
-    BEFORE UPDATE ON insurance_write_offs
-    FOR EACH ROW
-    EXECUTE FUNCTION process_approved_write_off();</code></pre>
-
-    <div class="box box-critical">
-      <strong>Critical — SECURITY DEFINER is required</strong>
-      The trigger function uses <code>SECURITY DEFINER</code> to run as the table owner, bypassing RLS. This is required because the trigger must UPDATE the <code>bills</code> table — which belongs to the authenticated user's tenant context — from within the trigger's execution context. Without SECURITY DEFINER, the RLS policy on <code>bills</code> blocks the UPDATE (the trigger runs in a different user context). Do not remove SECURITY DEFINER from this function.
-    </div>
-
-    <h3 id="tech-rls">8.6 RLS Policy Pattern</h3>
-
-    <p>All tables in AyurXpert follow the same RLS pattern. The tenant isolation is always resolved through the <code>profiles</code> table, never from JWT claims.</p>
-
-    <pre><code class="code-block">-- Standard RLS pattern used across ALL tables in this project:
-CREATE POLICY "rls" ON &lt;table_name&gt;
-    FOR ALL TO authenticated
-    USING (
-        tenant_id = (SELECT tenant_id FROM profiles WHERE id = auth.uid())
-    )
-    WITH CHECK (
-        tenant_id = (SELECT tenant_id FROM profiles WHERE id = auth.uid())
-    );</code></pre>
-
-    <div class="box box-critical">
-      <strong>Critical — Never use JWT app_metadata for tenant_id</strong>
-      Do NOT use <code>auth.jwt() -&gt; 'app_metadata' -&gt;&gt; 'tenant_id'</code> in any RLS policy. AyurXpert stores tenant_id in the <code>profiles</code> table, NOT in JWT app_metadata. Using the JWT expression returns NULL for all users, effectively making the table visible to no one (or to everyone, depending on how the policy is written). The subquery <code>(SELECT tenant_id FROM profiles WHERE id = auth.uid())</code> is the only correct pattern for this codebase.
-    </div>
-
-    <div class="box box-warn">
-      <strong>anon role access — special case</strong>
-      If a table needs to be readable by unauthenticated users (e.g., the <code>tenants</code> table for the registration page), two things are required together: (1) <code>GRANT SELECT ON &lt;table&gt; TO anon</code> AND (2) a separate RLS policy allowing anon access. Either one alone is insufficient. A missing GRANT returns HTTP 400 from PostgREST (not 403).
-    </div>
-
-    <h3 id="tech-constraint">8.7 Constraint: chk_insurance_workflow_sync</h3>
-
-    <p>This constraint enforces consistency between <code>payer_type</code> and <code>insurance_claim_status</code>. It prevents the common error of creating a bill with payer_type = 'insurance' but accidentally leaving claim_status as 'not_applicable'.</p>
-
-    <pre><code class="code-block">-- Applied to the bills table during Session 65 migration:
-CONSTRAINT chk_insurance_workflow_sync CHECK (
-    -- Self-pay bills MUST have 'not_applicable' claim status
-    (payer_type = 'self_pay' AND insurance_claim_status = 'not_applicable')
-    OR
-    -- All non-self-pay bills MUST NOT have 'not_applicable' claim status
-    (payer_type &lt;&gt; 'self_pay' AND insurance_claim_status &lt;&gt; 'not_applicable')
-)
-
--- This constraint will REJECT any of these combinations:
--- ✗ payer_type = 'insurance', insurance_claim_status = 'not_applicable'
--- ✗ payer_type = 'self_pay', insurance_claim_status = 'pre_auth_pending'
--- ✗ payer_type = 'pmjay', insurance_claim_status = 'not_applicable'
-
--- These combinations are ALLOWED:
--- ✓ payer_type = 'self_pay', insurance_claim_status = 'not_applicable'
--- ✓ payer_type = 'insurance', insurance_claim_status = 'pre_auth_pending'
--- ✓ payer_type = 'pmjay', insurance_claim_status = 'submitted'</code></pre>
-
-    <div class="box box-warn">
-      <strong>Constraint error at bill save?</strong>
-      If the application throws a constraint violation when saving a bill, check two things: (1) if <code>payer_type</code> is being set to a non-self_pay value without setting <code>insurance_claim_status</code> to something other than 'not_applicable'; (2) if an old bill's <code>payer_type</code> was changed from insurance to self_pay without also resetting <code>insurance_claim_status</code> to 'not_applicable'.
-    </div>
+    <h3 id="tech-state">8.2 Claim status, step by step</h3>
+    <p>A self-pay bill has no claim status ("not applicable"). An insurance / scheme bill moves through these steps:</p>
+    <ol>
+      <li><strong>Pre-auth pending</strong> — the bill is made; the pre-authorisation is awaited.</li>
+      <li><strong>Pre-auth approved</strong> — the TPA's pre-auth reference is entered.</li>
+      <li><strong>Submitted</strong> — the claim documents have gone to the TPA (usually after discharge).</li>
+      <li><strong>Partially settled</strong> — the TPA has paid part.</li>
+      <li><strong>Settled</strong> — the full amount has been received.</li>
+    </ol>
+    <p>At any point the TPA may <strong>reject</strong> the claim; the unrecoverable part can then be written off (Section 7.4). The bill's own status (pending, paid …) is shown beside the claim status — they are two different things.</p>
 
     <hr />
 
@@ -1503,11 +1266,11 @@ CONSTRAINT chk_insurance_workflow_sync CHECK (
       <ol style="margin: 8px 0 0 16px; line-height: 2.2; font-size: 0.85rem;">
         <li>Receptionist searches patient by phone number in reception.html.</li>
         <li>Patient found (or new patient form filled). OPD selected: General OPD. Doctor selected: Dr. Sharma.</li>
-        <li>Fees auto-fill: Registration ₹50 + Consultation ₹200 = Total ₹250.</li>
+        <li>The server chooses the fees and shows why: Registration ₹50 + Consultation ₹200 = Total ₹250.</li>
         <li>Payer Type: Self-Pay (default). Payment Mode: Cash. Status: Paid.</li>
         <li>Click "Register &amp; Create Visit" → Token #8 issued. Doctor's queue updated.</li>
         <li>Pharmacist receives prescription from doctor. Dispenses medicines. Collects ₹180 cash for medicines.</li>
-        <li>Finance dashboard shows: Revenue Today +₹430. No entries in Insurance Cycles.</li>
+        <li>Finance (period Today): Net revenue and Collected each +₹430. Nothing in Insurance Cycles.</li>
         <li>End of day: both bills (OPD + pharmacy) are status = 'paid'. Zero outstanding.</li>
       </ol>
     </div>
@@ -1522,26 +1285,27 @@ CONSTRAINT chk_insurance_workflow_sync CHECK (
         <li>Accountant changes insurance_claim_status → 'submitted' (documents submitted to TPA). Bill status remains 'pending'.</li>
         <li><strong>[TPA pays — 15 days later]</strong> TPA wire transfer of ₹320 received (covers consultation + partial medicines). Accountant opens finance.html → Insurance Cycles → Edit modal. Fills: insurance_approved_amount = ₹320, insurance_settled_amount = ₹320, insurance_settlement_date = today. insurance_claim_status → 'settled'. Bill status → 'paid'.</li>
         <li>patient_due recalculates: ₹430 − ₹320 = ₹110. Accountant contacts patient to collect the ₹110 co-payment (if applicable per policy).</li>
-        <li>Finance dashboard: Insurance Claims count decreases by 1. Revenue This Month increases.</li>
+        <li>Finance: the bill leaves Pre-Auth Tracking / the open claims; the ₹320 counts in Collected on the day it was received.</li>
       </ol>
     </div>
 
     <div class="scenario" id="scenario-c">
-      <h4>Scenario C — PMJAY Panchakarma IPD Patient (Most Complex)</h4>
-      <p>Patient is a PMJAY beneficiary admitted for Virechana Panchakarma therapy for 7 days. This is the most complex financial lifecycle in the system.</p>
+      <h4>Scenario C — PM-JAY Panchakarma IPD Patient (Most Complex)</h4>
+      <p>The patient is a PM-JAY beneficiary admitted for 7 days of Virechana. PM-JAY is cashless: the patient pays nothing and no deposit is taken.</p>
       <ol style="margin: 8px 0 0 16px; line-height: 2.2; font-size: 0.85rem;">
-        <li><strong>[Reception — reception.html]</strong> Verify patient's PMJAY e-card physically. Select 🟢 PMJAY payer type. Token issued. Bill: payer_type = 'pmjay', insurance_claim_status = 'pre_auth_pending'.</li>
-        <li><strong>[IPD admission — ipd.html]</strong> Doctor creates IPD admission. Selects ward and bed (2-step bed picker). Diagnosis entered. Panchakarma therapy sessions scheduled in therapist.html.</li>
-        <li><strong>[PMJAY package assignment — insurance-claims.html PMJAY Codes tab]</strong> Accountant finds package code: AB-AYUSH-P02 (Virechana Panchakarma, ₹6,000). Clicks "Assign to Claim" → searches patient → selects PMJAY bill → saves. pmjay_package_code updated in bills table.</li>
-        <li><strong>[MO approval]</strong> Treating doctor (Medical Officer) reviews the package assignment. Accountant ticks pmjay_mo_approved checkbox in Insurance Cycles Edit modal. insurance_claim_status → 'pre_auth_approved'.</li>
-        <li><strong>[Submit to NHA PMJAY portal]</strong> Accountant logs into the NHA PMJAY portal externally, submits claim with package code AB-AYUSH-P02. Claim reference obtained from NHA portal.</li>
-        <li><strong>[IPD discharge — ipd.html]</strong> Doctor fills discharge summary. Insurance Settlement Panel shows automatically (payer_type = 'pmjay'). Approved Amount: ₹6,000. Collect patient due now: unchecked (cashless). insurance_claim_status → 'submitted'. Bill status → 'partial'.</li>
-        <li><strong>[TPA settlement]</strong> NHA / State PMJAY agency processes payment. Accountant receives wire of ₹6,000. Finance → Insurance Cycles → Edit: insurance_settled_amount = ₹6,000, settlement_date = today. insurance_claim_status → 'settled'. Bill status → 'paid'.</li>
-        <li>patient_due = ₹6,000 − ₹6,000 = ₹0. Fully settled. No patient collection needed.</li>
+        <li><strong>[Reception]</strong> Check the patient's PM-JAY e-card in person. The doctor advises admission.</li>
+        <li><strong>[Admission counter — Reception › Admissions › Admission Requests]</strong> Choose the payer <strong>PM-JAY</strong> and admit (<strong>Collect deposit &amp; admit →</strong>). No deposit is asked for a government scheme, and the case is cashless automatically. The bed is given and the 🏥 Insurance case goes with the patient.</li>
+        <li><strong>[Package code]</strong> The accountant finds the package (e.g. Virechana, ₹6,000) in insurance-claims.html → <strong>PMJAY Codes</strong> and assigns it ("Assign PMJAY Package to Claim"), or types it in Finance › Insurance Cycles → <strong>✏️ Edit</strong> → PMJAY Package Code.</li>
+        <li><strong>[NHA portal — outside AyurXpert]</strong> The accountant submits the claim on the NHA PM-JAY portal and keeps its reference number and documents.</li>
+        <li><strong>[Treatment and discharge — ipd.html]</strong> Panchakarma sessions are charged as they are completed. The doctor orders the discharge; the charges are locked.</li>
+        <li><strong>[Final approval — 🏥 drawer]</strong> When PM-JAY approves, record the <strong>Final Approval</strong>: ₹6,000, the reference number and the approval document → <strong>Record Approved</strong>. PM-JAY needs no pre-auth step here; the approval also marks the package "MO Approved".</li>
+        <li><strong>[The bill]</strong> The billing clerk makes the bill with the 💰 button (Generate IPD Bill). Then Finance › Insurance Cycles → <strong>✏️ Edit</strong>: Insurance Approved Amount ₹6,000, claim status <em>Submitted to TPA</em> → <strong>Save Details</strong>.</li>
+        <li><strong>[What the patient pays — 💳 Account]</strong> Balance Due = ₹6,000 − ₹6,000 = ₹0: "Patient share settled. Awaiting insurance final approval". Nothing is collected from the patient.</li>
+        <li><strong>[When PM-JAY pays]</strong> Finance › Insurance Cycles → <strong>✏️ Edit</strong>: Settlement Amount ₹6,000, the settlement date, claim status <em>Settled</em> → <strong>Save Details</strong>.</li>
       </ol>
       <div class="box box-warn" style="margin-top: 12px;">
-        <strong>PMJAY cashless important note</strong>
-        When the is_cashless checkbox is ticked for a PMJAY bill, the system confirms that no patient payment will be collected at any stage. The total bill amount must match the approved package code amount. Any excess billing is prohibited under PMJAY scheme rules.
+        <strong>PM-JAY is cashless</strong>
+        No deposit and no payment are taken from a PM-JAY patient for the package. The amount billed must match the approved package; billing the patient for more is not allowed under PM-JAY rules.
       </div>
     </div>
 
@@ -1549,21 +1313,13 @@ CONSTRAINT chk_insurance_workflow_sync CHECK (
       <h4>Scenario D — Write-off / Bad Debt</h4>
       <p>Insurance claim submitted 100 days ago. TPA has rejected the claim. Patient is now unreachable. Accountant needs to write off the outstanding amount.</p>
       <ol style="margin: 8px 0 0 16px; line-height: 2.2; font-size: 0.85rem;">
-        <li><strong>[Identify the claim]</strong> Accountant opens insurance-claims.html → Aging &amp; Write-offs tab. The bill appears in the red bucket (&gt;90 days). insurance_claim_status = 'rejected'. patient_due = ₹4,500.</li>
-        <li><strong>[Request write-off]</strong> Accountant clicks the "Request Write-off" FAB. Searches patient name "Raman Pillai". Selects the rejected bill. Enters: amount = ₹4,500, reason = "TPA Dispute / Rejected", notes = "Rejection letter TPA-REF-2026-0341 received 10 June 2026. Patient unreachable after 3 attempts." Submits.</li>
-        <li>Write-off record created: status = 'pending'. Appears in Pending Approval sub-tab.</li>
-        <li><strong>[Super Admin reviews]</strong> Super Admin opens insurance-claims.html → Aging tab → Pending Approval sub-tab. Reviews the write-off details and rejection letter reference. Decides it is valid. Clicks "Approve".</li>
-        <li><strong>[Database trigger fires]</strong> <code>trg_write_off_approval</code> runs:
-          <ul style="margin: 4px 0 0 16px; font-size: 0.82rem;">
-            <li>bills.insurance_approved_amount += ₹4,500 → now = ₹4,500</li>
-            <li>patient_due (GENERATED) = ₹4,500 − ₹4,500 = ₹0</li>
-            <li>bills.insurance_claim_status = 'partial_settled'</li>
-            <li>bills.status = 'paid'</li>
-            <li>insurance_write_offs.approved_at = now()</li>
-          </ul>
-        </li>
-        <li>The Approved Register shows this write-off permanently with the ₹4,500 amount, reason, and both accountant + super_admin names with timestamps. Used for income tax write-off documentation in annual accounts.</li>
-        <li>Finance dashboard: Outstanding &gt;30d KPI card count decreases. Revenue dashboard reflects the bad debt adjustment.</li>
+        <li><strong>[Identify the claim]</strong> The accountant opens insurance-claims.html → Aging &amp; Write-offs. The bill is in the red bucket (&gt;90 days); its claim status is Rejected; ₹4,500 is still owed.</li>
+        <li><strong>[Ask for the write-off]</strong> The accountant clicks <strong>+ Request Write-off</strong>, searches "Raman Pillai", chooses the rejected bill and enters: amount ₹4,500, reason "TPA Dispute", notes "Rejection letter TPA-REF-2026-0341 received 10 June 2026. Patient unreachable after 3 attempts." Submits.</li>
+        <li>The request waits in <strong>Pending Approval</strong>.</li>
+        <li><strong>[A second person decides]</strong> The finance manager (or the Super Admin) opens Pending Approval, reads the details and the letter reference, and clicks <strong>Approve</strong>. The accountant who asked cannot approve it.</li>
+        <li><strong>[What changes]</strong> An approved write-off clears the amount owed (here ₹4,500). It is recorded separately and never counted as money received.</li>
+        <li>The <strong>Approved</strong> list keeps the write-off for good: ₹4,500, the reason, who asked, who approved, and when — the record used for the annual accounts.</li>
+        <li>The Outstanding figures go down by ₹4,500.</li>
       </ol>
     </div>
 
@@ -1585,39 +1341,14 @@ CONSTRAINT chk_insurance_workflow_sync CHECK (
         </thead>
         <tbody>
           <tr>
-            <td>Insurance claims not showing in Finance → Insurance Cycles tab</td>
-            <td><code>_insLoaded</code> flag cached from an earlier empty load. The tab data was fetched before the bill was created.</td>
-            <td>Click the Refresh button in the Insurance Cycles header, or hard-refresh the page with Ctrl+Shift+R.</td>
+            <td>A new insurance bill does not show in Finance → Insurance cycles</td>
+            <td>The list was loaded before the bill was made.</td>
+            <td>Reload the page (F5).</td>
           </tr>
           <tr>
-            <td><code>patient_due</code> shows the full bill amount even after TPA approved payment</td>
-            <td>The accountant has not yet entered the approved amount in the Insurance Cycles Edit modal.</td>
-            <td>Open finance.html → Insurance Cycles → find the bill → Edit → fill in <code>insurance_approved_amount</code> → Save. patient_due will recalculate automatically.</td>
-          </tr>
-          <tr>
-            <td>Write-off register shows a yellow migration banner and the "Request Write-off" FAB is disabled</td>
-            <td>The <code>insurance_write_offs</code> table has not been created yet (Phase 3 SQL migration not run).</td>
-            <td>Open Supabase Dashboard → SQL Editor → paste and run the Phase 3 migration SQL from Section 8.4 of this guide. Reload the page after the migration succeeds.</td>
-          </tr>
-          <tr>
-            <td>Receptionist cannot see the Finance link in the navbar</td>
-            <td>The navbar.js version deployed to the website repo is older and does not include the receptionist Finance link added in Session 65.</td>
-            <td>Re-sync navbar.js from the app repo to the website repo following the CLAUDE.md website sync workflow. Hard-refresh after deployment.</td>
-          </tr>
-          <tr>
-            <td>Negative <code>patient_due</code> on existing bills</td>
-            <td>Legacy data issue — <code>insurance_approved_amount</code> was set higher than <code>final_amount</code> before the validation guard was added.</td>
-            <td>Run: <code>UPDATE bills SET insurance_approved_amount = final_amount WHERE insurance_approved_amount &gt; final_amount AND final_amount IS NOT NULL;</code> in the Supabase SQL Editor. The IPD discharge panel now prevents this going forward.</td>
-          </tr>
-          <tr>
-            <td>Error: "violates check constraint chk_insurance_workflow_sync" when saving a bill</td>
-            <td><code>payer_type</code> and <code>insurance_claim_status</code> are inconsistent — e.g., payer_type = 'insurance' with insurance_claim_status = 'not_applicable', or payer_type = 'self_pay' with a real claim status.</td>
-            <td>Ensure both columns are set together: self_pay → not_applicable; all others → any valid status except not_applicable. Check the JS code that constructs the bill INSERT/UPDATE for missing insurance_claim_status assignment when payer_type changes.</td>
-          </tr>
-          <tr>
-            <td>Pharmacy queue shows no 🏥 badge for insurance patient</td>
-            <td><code>_rxPayerMap</code> not populated — page was reloaded mid-session, or <code>loadQueue()</code> ran before the OPD bill was fully created.</td>
-            <td>Reload dispensaryPOS.html to re-run <code>loadQueue()</code>, which rebuilds the payer map from fresh bill data. Ctrl+Shift+R if the service worker has cached an old version.</td>
+            <td>"Patient due" still shows the full bill after the TPA approved payment</td>
+            <td>The approved amount has not been entered yet.</td>
+            <td>Finance → Insurance cycles → find the bill → <strong>✏️ Edit</strong> → fill in <strong>Insurance Approved Amount ₹</strong> → Save. Patient due is recalculated by the server.</td>
           </tr>
           <tr>
             <td>Fee not appearing in the reception.html billing calculator</td>
@@ -1625,19 +1356,14 @@ CONSTRAINT chk_insurance_workflow_sync CHECK (
             <td>Check fee-admin.html — find the fee, verify its status and the OPD it is linked to. Ask super_admin to activate if needed. Confirm the OPD selected at reception matches the OPD in the fee record.</td>
           </tr>
           <tr>
-            <td>Insurance Settlement Panel not showing in IPD discharge drawer</td>
-            <td>The system could not find a bill linked to this admission with <code>payer_type ≠ 'self_pay'</code>. Either the bill was not linked to the visit, or payer_type was incorrectly saved as 'self_pay'.</td>
-            <td>Check the <code>bills</code> table for the patient: confirm <code>visit_id</code> or <code>patient_id</code> links to this admission, and confirm <code>payer_type</code> is set correctly. Update via Supabase Dashboard if needed.</td>
+            <td>Pharmacy queue shows no 🏥 badge for insurance patient</td>
+            <td><code>_rxPayerMap</code> not populated — page was reloaded mid-session, or <code>loadQueue()</code> ran before the OPD bill was fully created.</td>
+            <td>Reload dispensaryPOS.html to re-run <code>loadQueue()</code>, which rebuilds the payer map from fresh bill data. Ctrl+Shift+R if the service worker has cached an old version.</td>
           </tr>
           <tr>
-            <td>Write-off approved but <code>patient_due</code> did not change to 0</td>
-            <td>The trigger <code>trg_write_off_approval</code> may not have been created, or the write-off amount entered was less than the actual patient_due.</td>
-            <td>Check if the trigger exists: run <code>SELECT trigger_name FROM information_schema.triggers WHERE trigger_name = 'trg_write_off_approval';</code> in SQL Editor. If missing, re-run the Phase 3 migration. If amount was less than patient_due, a second write-off request may be needed for the remaining balance.</td>
-          </tr>
-          <tr>
-            <td>400 error (not 403) when loading patient bills on anon role pages</td>
-            <td>The <code>bills</code> table GRANT to <code>authenticated</code> may be missing, or the RLS policy has a syntax error.</td>
-            <td>Run: <code>GRANT ALL ON bills TO authenticated;</code> in SQL Editor. PostgREST returns HTTP 400 (not 403) when the table-level GRANT is missing — this is a known Supabase/PostgREST behaviour. 403 is returned only when the GRANT exists but RLS blocks the row.</td>
+            <td>An amount, a claim status or a write-off looks wrong</td>
+            <td>—</td>
+            <td><strong>Do not try to fix it outside the screens.</strong> Write down the bill number and what you expected, and tell your Super Admin, who contacts AyurXpert support (support@ayurxpert.com). Money, tax and claim fields change only through the screens, and the server checks every change.</td>
           </tr>
         </tbody>
       </table>
@@ -1648,7 +1374,7 @@ CONSTRAINT chk_insurance_workflow_sync CHECK (
 
 <!-- ═══ FOOTER ═══════════════════════════════════════════════════════════════ -->
 <footer>
-  Last updated: 15 Nov 2026 &mdash; AyurXpert HMS v3.0 &nbsp;|&nbsp;
+  Last updated: 9 Dec 2026 &mdash; AyurXpert HMS v3.0 &nbsp;|&nbsp;
   Financial Management User Guide &nbsp;|&nbsp;
   AyurXpert Technologies&#8482; &nbsp;|&nbsp;
   support@ayurxpert.com

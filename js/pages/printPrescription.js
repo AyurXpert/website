@@ -11,6 +11,7 @@ import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { requireAuth } from '../core/auth.js';
 import { ROLES } from '../config/constants.js';
 import { uhidOf } from '../utils/uhid.js';
+import { prescriberName } from '../utils/prescriberName.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { ensureSignedIn } from '../utils/signInGate.js';
 import { el } from '../modules/billing/invoiceLayout.js';
@@ -131,6 +132,8 @@ async function load() {
       hpr_id: presc.prescriber_hpr_id || live?.hpr_id || null,
     };
   }
+  // Dispensary B1 owner final round (9 Dec 2026): never a raw role code after the prescriber's name, e.g. "(doctor)"
+  if (signer?.name) signer = { ...signer, name: prescriberName(signer.name) || signer.name };
   const preparedName = presc.prepared_by_name && signer?.name && presc.prepared_by_name !== signer.name ? presc.prepared_by_name : '';
 
   const draw = () => {

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quick start — Super Admin | AyurXpert HMS</title>
+  <link rel="stylesheet" href="../css/fonts/pj-400-500-600-700-800.css"/>
+  <link rel="stylesheet" href="quickstart.css"/>
+<script src="../js/utils/printButton.js" defer></script>
+</head>
+<body>
+<header class="qs-top">
+  <div>
+    <h1>Quick start — Super Admin</h1>
+    <div class="qs-sub">Your home, your menu, your 5 daily tasks · also for the Dept Admin</div>
+  </div>
+  <div class="qs-actions">
+    <a class="qs-btn qs-btn-outline" href="tenant-admin.html">📖 Full admin guide</a>
+    <a class="qs-btn qs-btn-outline" href="../user-manual.html#moving-around">🧭 Moving around</a>
+    <button type="button" class="qs-btn qs-btn-apply" data-print>🖨 Print</button>
+  </div>
+</header>
+<main>
+
+  <section class="qs-card" aria-labelledby="home-h">
+    <h2 id="home-h">Your home: the Dashboard</h2>
+    <p>After sign-in you land on <span class="qs-ui">Dashboard</span> (admin.html), one screen for the whole hospital, top to bottom:</p>
+    <ul>
+      <li><strong>Banners</strong> — a data update waiting for you (<span class="qs-ui">Later</span> or apply it), and how many days your subscription has left.</li>
+      <li><strong>Needs my decision</strong> — one tile per kind of request, each showing how many are <em>waiting</em>: Staff sign-ups to approve, Requests waiting, Leave requests, Credentials to verify, Deposits due, Fees waiting for approval. A tile shows what is waiting in the hospital, not only what you personally may decide. Click a tile to go where it is decided.</li>
+      <li><strong>Two NCISM bands</strong> — NCISM OPD · HOSPITAL · TODAY (patients seen against the target, the 75 % line, this month's average) and NCISM IPD · HOSPITAL (beds occupied).</li>
+      <li><strong>Six figures</strong> — Revenue today (net of returns), Collected today (receipts − refunds), Patients seen today (NCISM), Outstanding (&gt; 30 days), Active staff (with how many are on leave today), Departments.</li>
+      <li><strong>Departments today</strong> — each department's OPD seen / target and its beds.</li>
+      <li><strong>Small cards</strong> — NCISM setup, NABH, Subscription.</li>
+    </ul>
+    <p class="qs-note">A figure that could not be read shows <strong>"could not load"</strong>, never 0. Press reload (F5) and look again; if it stays, tell AyurXpert support.</p>
+  </section>
+
+  <section class="qs-card" aria-labelledby="menu-h">
+    <h2 id="menu-h">Your menu (the dark column on the left)</h2>
+    <p>Items marked <strong>↗</strong> open another page; the others open a section of the Dashboard page.</p>
+    <div class="qs-menu">
+      <div class="qs-group"><p class="qs-group-h">Overview</p><ul><li>Dashboard</li><li>Needs my decision</li><li>Accounts</li><li>Finance ↗</li><li>Deposit waivers</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">People</p><ul><li>Staff &amp; HR</li><li>Organisation staff</li><li>Credentials ↗</li><li>Leave &amp; holidays</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Hospital</p><ul><li>Reception ↗</li><li>Departments</li><li>Dept &amp; beds ↗</li><li>OPD setup ↗</li><li>Fee structure ↗</li><li>Packages</li><li>Infrastructure</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Compliance &amp; reports</p><ul><li>NCISM compliance ↗</li><li>Monthly report</li><li>NCISM reports (shows "due 10th" when due)</li><li>NABH</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Settings</p><ul><li>Organisation profile</li><li>Feature modules</li><li>Subscription</li><li>ABDM (view only)</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">At the bottom</p><ul><li>Copy organisation code</li><li>User guide</li></ul></div>
+    </div>
+    <p class="qs-note"><strong>Staff &amp; HR</strong> holds the HR tabs (All Staff, Login Access, ⚖️ Approvals, Relieved Staff, Leave &amp; Holidays …). <strong>Feature modules</strong> also holds Tax &amp; Invoicing. On a narrow screen (below 1024 px) the menu is inside the <strong>☰</strong> button at the top.</p>
+    <p class="qs-note"><strong>Dept Admin:</strong> the same page and menu, without Deposit waivers; Leave &amp; holidays and the Credentials tile show only for the people allowed to decide them. A Dept Admin who is also the Medical Superintendent lands on the <a href="start-ms.html">MS desk</a>.</p>
+  </section>
+
+  <section class="qs-card" aria-labelledby="tasks-h">
+    <h2 id="tasks-h">Your 5 daily tasks</h2>
+    <ol class="qs-tasks">
+      <li><strong>Clear "Needs my decision"</strong>Each morning, open each tile with a number. Staff sign-ups → Staff &amp; HR › Login Access · Requests waiting → Staff &amp; HR › ⚖️ Approvals · Leave → HR › Leave · Credentials → HR › Credentials · Deposits due → Reception › Admissions · Fees → Fee structure. You never decide a request you made yourself while another person can decide it.</li>
+      <li><strong>Approve new staff</strong>Staff sign-ups → Login Access. Check the name, role and department, then <span class="qs-ui">Approve</span>. A row that joined by a clean invite can be ticked and approved with the others; every other row is checked and approved one by one.</li>
+      <li><strong>Watch the NCISM numbers</strong>Read the two bands and the Departments today table. A department under its target shows its % in amber or red (the % is always printed). For the full picture: <span class="qs-path">Compliance &amp; reports › NCISM compliance ↗</span>; send the NCISM reports by the 10th.</li>
+      <li><strong>Check the money</strong>Revenue today and Collected today on the Dashboard; the detail in <span class="qs-path">Overview › Accounts</span> or <span class="qs-path">Finance ↗</span>. Deposit waivers given are listed in Finance › Collections › Deposit waivers.</li>
+      <li><strong>Keep the settings right</strong>New staff by invite (Staff &amp; HR) · departments and beds (Hospital) · fees (Fee structure ↗) · modules and tax (Settings › Feature modules). <span class="qs-path">ABDM (view only)</span> shows your ABDM details; the Facility ID is set by AyurXpert — contact support to change it.</li>
+    </ol>
+  </section>
+
+</main>
+<footer>Last updated: 9 Dec 2026 · AyurXpert HMS · AyurXpert Technologies&#8482; · support@ayurxpert.com</footer>
+</body>
+</html>
