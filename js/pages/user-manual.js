@@ -44,13 +44,15 @@ const role = params.get('role') || sessionStorage.getItem('ayurxpert_role') || n
 // the full manual stays one click away (the quick starts link back here without ?role=, and ?role=…&full=1 shows the manual itself).
 // The target is always one of the literal addresses below, never built from the URL text (a switch on the role, not a lookup, so
 // nothing from ?role= reaches location). MS / Deputy MS arrive with their ROLE (doctor / dept_admin): the MS quick start is linked
-// from the Doctor and Super Admin quick starts and from the manual (owner decision b: navbar.js after the demo).
+// from the Doctor and Super Admin quick starts and from the manual (owner decision b: navbar.js after the demo). The pharmacist lands on
+// start-pharmacist.html (user guide item 7, 10 Dec 2026); a cashier keeps the Finance quick start (Finance is the cashier's home).
 function quickStartUrl(r) {
   switch (r) {
     case 'super_admin': case 'dept_admin': return 'user-guide/start-super-admin.html';
     case 'receptionist': return 'user-guide/start-reception.html';
     case 'doctor': case 'trainee_doctor': return 'user-guide/start-doctor.html';
     case 'accountant': case 'finance_manager': case 'cashier': return 'user-guide/start-finance.html';
+    case 'pharmacist': return 'user-guide/start-pharmacist.html';
     default: return null;
   }
 }
@@ -98,6 +100,7 @@ function goToQuickStart(r) {
     case 'receptionist': location.replace('user-guide/start-reception.html'); return true;
     case 'doctor': case 'trainee_doctor': location.replace('user-guide/start-doctor.html'); return true;
     case 'accountant': case 'finance_manager': case 'cashier': location.replace('user-guide/start-finance.html'); return true;
+    case 'pharmacist': location.replace('user-guide/start-pharmacist.html'); return true;
     default: return false;
   }
 }

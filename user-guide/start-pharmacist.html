@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quick start — Pharmacist | AyurXpert HMS</title>
+  <link rel="stylesheet" href="../css/fonts/pj-400-500-600-700-800.css"/>
+  <link rel="stylesheet" href="quickstart.css"/>
+<script src="../js/utils/printButton.js" defer></script>
+</head>
+<body>
+<header class="qs-top">
+  <div>
+    <h1>Quick start — Pharmacist</h1>
+    <div class="qs-sub">Your home, your menu, your 5 daily tasks · pharmacist (a cashier sells at the counter from the Finance quick start)</div>
+  </div>
+  <div class="qs-actions">
+    <a class="qs-btn qs-btn-outline" href="../user-manual.html#dispensary">📖 Full guide: Dispensary</a>
+    <a class="qs-btn qs-btn-outline" href="../user-manual.html#moving-around">🧭 Moving around</a>
+    <button type="button" class="qs-btn qs-btn-apply" data-print>🖨 Print</button>
+  </div>
+</header>
+<main>
+
+  <section class="qs-card" aria-labelledby="home-h">
+    <h2 id="home-h">Your home: the Dispensary</h2>
+    <p>The page has three parts:</p>
+    <ul>
+      <li><strong>Left — Prescriptions waiting</strong>: the tabs <span class="qs-ui">OPD</span>, <span class="qs-ui">IPD indents</span> and <span class="qs-ui">Done today</span>, a search box and <span class="qs-ui">＋ Counter sale</span>. Each prescription is one line; pills show only the exceptions: <strong>H1</strong>, <strong>NDPS</strong>, <strong>IPD</strong>, <strong>🏥 Insurance</strong>, <strong>↩ Returned — re-dispense</strong>.</li>
+      <li><strong>Middle — the prescription you opened</strong>: one header row (name, UHID, allergy, <strong>Rx by</strong> the doctor · <strong>Reg.</strong> · <strong>Dx</strong>; <span class="qs-ui">▾ More</span> for the Rx no. and the phone; <span class="qs-ui">📄 View Rx</span>) and the lines: batch · expiry, stock, prescribed, dispense, MRP, amount.</li>
+      <li><strong>Bottom — the total bar and the buttons</strong>: Items · Gross · Discount % · Round-off · Total payable, the payment (Cash / UPI / Card / Credit / Due) and the <span class="qs-ui">ⓘ</span>; then <span class="qs-ui">✓ Dispense &amp; bill (F9)</span>, <span class="qs-ui">Next prescription ›</span>, <span class="qs-ui">🖨 Bill + labels</span>, <span class="qs-ui">✕ Close</span>.</li>
+    </ul>
+    <p class="qs-note"><strong>Keys:</strong> F9 = the main button, F2 = the medicine search. <strong>On most laptops press Fn + F9 / Fn + F2.</strong></p>
+  </section>
+
+  <section class="qs-card" aria-labelledby="menu-h">
+    <h2 id="menu-h">Your menu (the dark column on the left)</h2>
+    <p>Numbers on the items are what is waiting. The <span class="qs-ui">‹ ›</span> handle pulls the menu in and out; on the other pharmacy pages it stays as the first column.</p>
+    <div class="qs-menu">
+      <div class="qs-group"><p class="qs-group-h">Dashboard</p><ul><li>📊 Dashboard</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Dispense</p><ul><li>💊 Prescriptions</li><li>🛒 Counter sale</li><li>🛏️ IPD indents</li><li>↩️ Returns</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Registers</p><ul><li>📕 NDPS register</li><li>📘 Schedule H1</li><li>📋 Dispensing register</li><li>🧾 Bills &amp; receipts</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Stock</p><ul><li>📦 Inventory</li><li>📉 Low stock</li><li>⏳ Expiring ≤ 90 d</li><li>📥 Purchase / GRN</li><li>📝 Purchase orders</li><li>🏭 Suppliers</li><li>🗑️ Disposal</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Manufacture</p><ul><li>⚗️ Aushadha Nirman</li></ul></div>
+      <div class="qs-group"><p class="qs-group-h">Shift</p><ul><li>🤝 Close my shift</li></ul></div>
+    </div>
+    <p class="qs-note">On a phone the menus and <strong>Help</strong> (My Duties, User Guide …) are in the <span class="qs-ui">☰</span> drawer at the top.</p>
+  </section>
+
+  <section class="qs-card" aria-labelledby="tasks-h">
+    <h2 id="tasks-h">Your 5 daily tasks</h2>
+    <ol class="qs-tasks">
+      <li><strong>Dispense a prescription</strong>Click the line → check each line's quantity. If a line shows <span class="qs-ui">— Choose the stock item —</span>, the prescribed name has no exact match: choose the right item yourself, or remove the line. <span class="qs-ui">✓ Dispense &amp; bill (F9)</span> → <span class="qs-ui">Review bill</span> → <span class="qs-ui">Confirm &amp; Dispense</span> → <span class="qs-ui">🖨 Print Bill</span>. The batch is the earliest-expiry one, chosen by the server.</li>
+      <li><strong>Print the labels</strong><span class="qs-ui">🏷</span> on a line, <span class="qs-ui">🏷 Print all labels</span>, or <span class="qs-ui">🖨 Bill + labels</span> to do both. Choose the Paper once: <strong>75 × 50 mm</strong> (default), 50 × 25 mm, 100 × 50 mm or A4 · 8 per sheet.</li>
+      <li><strong>Sell at the counter</strong><span class="qs-ui">＋ Counter sale</span> → a hospital patient, a name and phone, or <span class="qs-ui">Walk-in (no details)</span> → F2 or <span class="qs-ui">Quick add</span> → <span class="qs-ui">−</span> / <span class="qs-ui">+</span> → cash in <span class="qs-ui">Received</span> (the bar shows the <span class="qs-ui">Return</span>) → <span class="qs-ui">✓ Sell &amp; print bill (F9)</span> → Review → <strong>Enter</strong> to confirm. <span class="qs-ui">⏸ Hold sale</span> / <span class="qs-ui">Recall</span> / <span class="qs-ui">Discard</span> serve another customer meanwhile — <strong>a held sale is lost if the page is reloaded</strong>. NDPS, H1 and Schedule H medicines need a prescription.</li>
+      <li><strong>Find a bill, reprint, return</strong><span class="qs-path">Registers › 🧾 Bills &amp; receipts</span>: one search (bill, receipt or return no. or UHID = all dates; name or phone = <span class="qs-ui">Today</span> / <span class="qs-ui">This week</span> / <span class="qs-ui">Custom</span>), <span class="qs-ui">Rx</span> / <span class="qs-ui">Counter</span>. On the bill: <span class="qs-ui">🖨 Reprint (COPY)</span>, and the return per line — the refund is in the mode it was paid; if your organisation needs approval it is <span class="qs-ui">Send for approval</span>.</li>
+      <li><strong>Registers and the shift</strong>Clear the red <strong>⚠ Dispensed — not in register</strong> card with <span class="qs-ui">Record now</span> the same day. At the end: <span class="qs-path">Shift › 🤝 Close my shift</span> to hand over the cash.</li>
+    </ol>
+    <p class="qs-note"><strong>Not available yet:</strong> choosing the batch, part payment / owing part of a bill, substituting a medicine, barcode scanning, labels in Kannada.</p>
+  </section>
+
+</main>
+<footer>Last updated: 10 Dec 2026 · AyurXpert HMS · AyurXpert Technologies&#8482; · support@ayurxpert.com</footer>
+</body>
+</html>
