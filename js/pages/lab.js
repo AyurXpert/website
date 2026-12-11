@@ -17,6 +17,8 @@ import { loadLabCatalogue, findTest, SECTION_LABELS } from '../modules/lab/catal
 import { flagFor, itemFlag, itemRangeText, FLAG_TEXT, NOTE_TEXT } from '../modules/lab/ranges.js';
 import { initCatalogueTab } from '../modules/lab/catalogueTab.js';
 import { abdmOn } from '../modules/abdm/comingSoon.js';   // Session 379a
+import { staffName } from '../utils/prescriberName.js';
+import { DESIG_MAP } from '../config/designations.js';
 
 // Session 113 -- receptionist added so front-desk staff can check whether a patient's
 // report is ready when they call in (Dr. Venkatesh's ask). Deliberately read-only and
@@ -380,7 +382,7 @@ function renderOrderDetail() {
   document.getElementById('ph-pt').textContent  = p.name || '—';
   document.getElementById('ph-age').textContent = `${p.age||'—'} / ${(p.gender||'').charAt(0).toUpperCase()}`;
   document.getElementById('ph-doctor-lbl').textContent = referralText(o) ? 'Referred by:' : 'Ordered by:';
-  document.getElementById('ph-doctor').textContent = referralText(o) || `Dr. ${o.profiles?.full_name||'—'}`;
+  document.getElementById('ph-doctor').textContent = referralText(o) || `Dr. ${staffName(o.profiles?.full_name)||'—'}`;
   document.getElementById('ph-collect').textContent= o.collected_at ? new Date(o.collected_at).toLocaleString('en-IN') : '—';
   document.getElementById('ph-rdate').textContent  = new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
 
@@ -764,13 +766,13 @@ window.printReport = async function() {
 
   const aiText  = document.getElementById('lab-ayurveda').value.trim();
   const sigId   = document.getElementById('lab-signed-by').value;
-  const sigName = sigId ? (_signatories.find(p => p.id === sigId)?.full_name || '—') : '—';
+  const sigName = sigId ? (staffName(_signatories.find(p => p.id === sigId)?.full_name) || '—') : '—';
   document.getElementById('ph-ayurveda').textContent         = aiText || '(Not entered)';
   document.getElementById('ph-ayurveda-wrap').style.display  = aiText ? 'block' : 'none';
   document.getElementById('ph-signatory').textContent        = sigName;
   const ref = referralText(o, sig);
   document.getElementById('ph-doctor-lbl').textContent = ref ? 'Referred by:' : 'Ordered by:';
-  document.getElementById('ph-doctor').textContent = ref || `Dr. ${o.profiles?.full_name || '—'}`;
+  document.getElementById('ph-doctor').textContent = ref || `Dr. ${staffName(o.profiles?.full_name) || '—'}`;
   const top = document.getElementById('print-header').cloneNode(true);
   top.removeAttribute('id');
   top.style.display = 'block';
@@ -818,12 +820,12 @@ window.printReport = async function() {
   });
   const techs = [...new Set((sig.items || []).map(it => it.entered_by).filter(Boolean))];
   const block = _el('div', { class: 'lab-signatories', style: 'display:flex;flex-wrap:wrap;gap:18px;justify-content:flex-end;margin-top:14px;border-top:1px dashed #ccc;padding-top:10px;font-size:11px' });
-  if (techs.length) block.append(_el('div', { style: 'min-width:180px' }, _el('div', { style: 'height:30px' }), _el('div', { style: 'font-weight:600' }, techs.join(', ')),
+  if (techs.length) block.append(_el('div', { style: 'min-width:180px' }, _el('div', { style: 'height:30px' }), _el('div', { style: 'font-weight:600' }, techs.map(staffName).join(', ')),
     _el('div', { style: 'color:#666' }, 'Laboratory technician (results entered)')));
   if (!signers.size) block.append(_el('div', { class: 'lab-signer-none', style: 'min-width:220px;color:#7a4a00;font-weight:600' }, 'Not yet signed off by the pathologist / lab in-charge'));
   signers.forEach(sg => block.append(_el('div', { class: 'lab-signer', style: 'min-width:220px;text-align:right' },
     _el('div', { style: 'height:30px;border-bottom:1px solid #333' }),
-    _el('div', { style: 'font-weight:700;color:#1a4a2e;margin-top:3px' }, sg.name),
+    _el('div', { style: 'font-weight:700;color:#1a4a2e;margin-top:3px' }, staffName(sg.name)),
     sg.credentials_verified
       ? [sg.qualification ? _el('div', null, sg.qualification) : null,
          sg.registration_number ? _el('div', null, 'Reg. No. ' + sg.registration_number + (sg.registration_council ? ' — ' + sg.registration_council : '')) : null]
@@ -1269,10 +1271,10 @@ window.saveImaging = async function(status) {
 // Original / DUPLICATE COPY · No. N, the same marking in the header and the footer); it fails closed when the print cannot be recorded.
 function _reportedByText(o) {
   const r = o?.reporter_identity || {};
-  const name = r.name || o?.radiologist_name;
+  const name = staffName(r.name || o?.radiologist_name);
   if (!name) return '';
   const bits = [name];
-  if (r.designation) bits.push(String(r.designation).replace(/_/g, ' '));
+  if (r.designation) bits.push(DESIG_MAP[r.designation]?.l || String(r.designation).replace(/_/g, ' '));   // plain words (owner, 11 Dec 2026)
   if (r.registration_number) bits.push('Reg. No. ' + r.registration_number + (r.registration_council ? ' — ' + r.registration_council : ''));
   return 'Reported by: ' + bits.join(', ') + (o?.report_released_at ? ' · released ' + _dt(o.report_released_at) : '');
 }

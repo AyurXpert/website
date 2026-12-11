@@ -11,6 +11,7 @@ import { ensureSignedIn } from '../utils/signInGate.js'
 import { copyMarking } from '../modules/billing/copyMarking.js'
 import { getPaperSize, applyPaperSize, mountPaperSizeSelect, renderDocument, watchPrintPageSize } from '../modules/billing/paperSize.js'
 import { DEMO_TEXT } from '../modules/billing/demoBanner.js'
+import { staffName } from '../utils/prescriberName.js'
 
 wireDelegatedEvents()
 applyPaperSize(getPaperSize())
@@ -43,7 +44,7 @@ export function buildScheduleModel(d, copy) {
     meta: [
       { label: 'Procedure', value: `${d.procedure || '—'}${d.side ? ' (' + (SIDE[d.side] || d.side) + ')' : ''}` },
       { label: 'Department', value: d.department || '—' },
-      { label: 'Ordered by', value: d.doctor || '—', sub: fmtDT(d.ordered_at) },
+      { label: 'Ordered by', value: staffName(d.doctor) || '—', sub: fmtDT(d.ordered_at) },
     ],
     party: { title: 'Patient Details', fields: [
       { label: 'Patient Name', value: pt.name || '—', wide: true }, { label: 'UHID', value: uhidOf(pt) },

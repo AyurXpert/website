@@ -12,6 +12,7 @@ import { uhidOf } from '../utils/uhid.js'
 import { el } from '../modules/billing/invoiceLayout.js'
 import { ensureSignedIn } from '../utils/signInGate.js'
 import { getPaperSize, applyPaperSize, mountPaperSizeSelect, renderDocument, watchPrintPageSize } from '../modules/billing/paperSize.js'
+import { staffName } from '../utils/prescriberName.js'
 
 wireDelegatedEvents()
 applyPaperSize(getPaperSize())
@@ -116,8 +117,8 @@ export function buildModel(d, copy) {
   }
 
   const footer = []
-  if (isDup) footer.push(`Duplicate copy no. ${copyNo}. The original was first printed ${fmtDT(copy.first_printed_at)}${copy.first_printed_by ? ' by ' + copy.first_printed_by : ''}.`)
-  footer.push(`Recorded by ${r.completed_by || '—'}. Keep this slip with the original bill.`)
+  if (isDup) footer.push(`Duplicate copy no. ${copyNo}. The original was first printed ${fmtDT(copy.first_printed_at)}${copy.first_printed_by ? ' by ' + staffName(copy.first_printed_by) : ''}.`)
+  footer.push(`Recorded by ${staffName(r.completed_by) || '—'}. Keep this slip with the original bill.`)
   if (cn) footer.push(`The tax document for this return is credit note ${cn.document_number} dated ${fmtDay(cn.document_date)}.`)
   footer.push('Computer-generated return slip — not a tax invoice or credit note. · Powered by AyurXpert')
 

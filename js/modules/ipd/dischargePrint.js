@@ -6,6 +6,7 @@
 
 import { printDocument } from '../../utils/printDocument.js';
 import { identityLines, identityOrLive } from '../../utils/signerIdentity.js';
+import { staffName } from '../../utils/prescriberName.js';
 
 // Session 338: the signer of an admission's discharge summary -- the identity STAMPED when it was signed
 // (ipd_discharge_summaries.signer_identity), else (signed before 338) the signer's current verified values.
@@ -120,7 +121,7 @@ export function buildDischargeSummaryHtml({ adm, admId, tenant, homeChart, esc, 
       <div style="display:grid;grid-template-columns:auto 1fr;gap:2px 10px">
         <span style="font-weight:600">IPD No:</span><span>${esc(String(admId).slice(0, 8).toUpperCase())}</span>
         <span style="font-weight:600">Ward / Bed:</span><span>${esc(bed.ward_name || dept.name || '—')} / Bed ${esc(bed.bed_number || '—')}</span>
-        <span style="font-weight:600">Doctor:</span><span>${esc(doc.full_name || '—')}</span>
+        <span style="font-weight:600">Doctor:</span><span>${esc(staffName(doc.full_name) || '—')}</span>
         <span style="font-weight:600">Department:</span><span>${esc(dept.name || '—')}</span>
       </div>
     </div>
@@ -181,7 +182,7 @@ export function buildDischargeSummaryHtml({ adm, admId, tenant, homeChart, esc, 
     <div style="font-size:11px;color:#6a8070">Printed: ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
     <div style="text-align:center">
       <div style="width:160px;border-top:1px solid #aaa;padding-top:5px;font-size:11px;color:#6a8070">
-        ${esc(signer?.name || signerName || doc.full_name || '—')}<br>
+        ${esc(staffName(signer?.name || signerName || doc.full_name) || '—')}<br>
         ${identityLines(signer).map(l => `<span style="font-size:10px;display:block">${esc(l)}</span>`).join('')}
         <span style="font-size:10px">${esc(dept.name || '')}</span>
       </div>

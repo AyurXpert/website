@@ -15,6 +15,7 @@ import { el } from '../modules/billing/invoiceLayout.js';
 import { demoBannerEl } from '../modules/billing/demoBanner.js';
 import { applyPaperSize, getPaperSizeFrom, mountPaperSizeSelect, watchPrintPageSize } from '../modules/billing/paperSize.js';
 import { identityLines } from '../utils/signerIdentity.js';
+import { staffName } from '../utils/prescriberName.js';
 
 const SIZES = ['a4', 'a5'];
 applyPaperSize(getPaperSizeFrom(SIZES));
@@ -109,14 +110,14 @@ function render(d, copy) {
   nodes.push(el('div', { class: 'mc-foot' },
     el('div', { class: 'mc-meta' }, el('div', null, `Date: ${issued}`), el('div', null, `Certificate No.: ${c.certificate_no || '—'}`)),
     el('div', { class: 'sig-line' },
-      el('div', { class: 'sig-name' }, signer.name || '—'),
+      el('div', { class: 'sig-name' }, staffName(signer.name) || '—'),
       ...identityLines(signer).map(l => el('div', { class: 'sig-cred' }, l)),
       el('div', { class: 'sig-caption' }, 'Signature & Stamp'))));
 
   if (isDup) {
     nodes.push(el('div', { class: 'copy-foot' }, `${c.certificate_no} · Duplicate copy no. ${copyNo}. ` + (copy.legacy
       ? 'Issued before print tracking began; the original was printed at issue.'
-      : `The original was first printed ${fmtDateTime(copy.first_printed_at)}${copy.first_printed_by ? ' by ' + copy.first_printed_by : ''}.`)));
+      : `The original was first printed ${fmtDateTime(copy.first_printed_at)}${copy.first_printed_by ? ' by ' + staffName(copy.first_printed_by) : ''}.`)));
   }
   nodes.push(el('div', { class: 'mc-powered' }, 'Powered by AyurXpert HMS · ayurxpert.com'));
   card.replaceChildren(...nodes);

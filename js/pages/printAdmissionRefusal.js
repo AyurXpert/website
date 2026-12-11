@@ -13,6 +13,7 @@ import { ensureSignedIn } from '../utils/signInGate.js';
 import { el } from '../modules/billing/invoiceLayout.js';
 import { demoBannerEl } from '../modules/billing/demoBanner.js';
 import { applyPaperSize, getPaperSizeFrom, mountPaperSizeSelect, watchPrintPageSize } from '../modules/billing/paperSize.js';
+import { staffName } from '../utils/prescriberName.js';
 
 const SIZES = ['a4', 'letter'];
 applyPaperSize(getPaperSizeFrom(SIZES));
@@ -81,7 +82,7 @@ function render(d, copy) {
   const body = el('div', { class: 'mc-body' },
     el('dl', { class: 'rf-grid' },
       ...row('Patient', pt.name), ...row('UHID', uhidOf(pt)), ...row('Age / Sex', ageSex), ...row('Phone', pt.phone),
-      ...row('Advised by', a.doctor_name), ...row('Department', a.department), ...row('Advised on', fmtDate(a.advised_at)),
+      ...row('Advised by', staffName(a.doctor_name) || a.doctor_name), ...row('Department', a.department), ...row('Advised on', fmtDate(a.advised_at)),
       ...row('Reason for admission', a.clinical_indication),
       ...row('Expected stay', a.expected_duration_days ? `${a.expected_duration_days} day${a.expected_duration_days > 1 ? 's' : ''}` : ''),
       ...row('Reason for refusal', a.refusal_reason), ...row('Recorded', `${fmtDateTime(a.refused_at)}${a.recorded_by ? ' by ' + a.recorded_by : ''}`)),
@@ -99,7 +100,7 @@ function render(d, copy) {
     sig('Hospital staff', `Name: ${a.recorded_by || ''}`, 'Date / time:')));
 
   nodes.push(el('div', { class: 'copy-foot' }, isDup
-    ? `${copyText}. The original was first printed ${fmtDateTime(copy.first_printed_at)}${copy.first_printed_by ? ' by ' + copy.first_printed_by : ''}.`
+    ? `${copyText}. The original was first printed ${fmtDateTime(copy.first_printed_at)}${copy.first_printed_by ? ' by ' + staffName(copy.first_printed_by) : ''}.`
     : copyText));
   nodes.push(el('div', { class: 'mc-powered' }, 'Powered by AyurXpert HMS · ayurxpert.com'));
   card.replaceChildren(...nodes);

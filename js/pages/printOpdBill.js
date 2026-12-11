@@ -17,6 +17,7 @@ import { isDemoTenant } from '../modules/billing/demoBanner.js'
 import { ensureSignedIn } from '../utils/signInGate.js'
 import { copyMarking, isSupplierCopy, canPrintSupplierCopy, openSupplierCopy } from '../modules/billing/copyMarking.js'
 import { creditNoteExclusions } from '../modules/billing/creditNotePrint.js'
+import { staffName } from '../utils/prescriberName.js'
 
 wireDelegatedEvents()
 
@@ -290,7 +291,7 @@ async function load() {
     ids.length ? supabase.from('profiles').select('id, full_name').in('id', ids) : { data: [] },
     v?.opd_id ? supabase.from('opds').select('name').eq('id', v.opd_id).maybeSingle() : { data: null },
   ])
-  const names = Object.fromEntries((profs.data || []).map(p => [p.id, p.full_name]))
+  const names = Object.fromEntries((profs.data || []).map(p => [p.id, staffName(p.full_name)]))   // never a raw role code (owner, 11 Dec 2026)
   const d = {
     bill, isDemo, items: items.data || [], patient: patient.data, visit: v, payments: billPays, tax: taxS.data || {},
     names, doctor: v?.doctor_id ? names[v.doctor_id] || null : null, opd: opd.data?.name || null,

@@ -15,6 +15,7 @@ import { ensureSignedIn } from '../utils/signInGate.js'
 import { copyMarking, isSupplierCopy, canPrintSupplierCopy, openSupplierCopy } from '../modules/billing/copyMarking.js'
 import { creditNoteExclusions, balanceBeforeCreditNotes } from '../modules/billing/creditNotePrint.js'
 import { applyPaperSize, mountPaperSizeSelect, watchPrintPageSize } from '../modules/billing/paperSize.js'
+import { staffName } from '../utils/prescriberName.js'
 
 wireDelegatedEvents()
 // Session 345q (owner, 17 Oct 2026): paper size on the page -- A4 every time the page opens, Letter on request (no A5: the shared A5
@@ -192,7 +193,7 @@ function buildModel(d, copy) {
     { label: 'Length of Stay', value: los || '—' },
     { label: 'Bed / Ward', value: bed },
     { label: 'Department', value: d.department },
-    { label: 'Treating Doctor', value: d.doctor },
+    { label: 'Treating Doctor', value: staffName(d.doctor) || null },
     { label: 'Payer', value: payer.type === 'self_pay' ? 'Self-pay' : `${payer.label}${payer.mode ? ' — ' + payer.mode : ''}` },
   ];
   if (payer.type !== 'self_pay') {
@@ -308,7 +309,7 @@ function buildModel(d, copy) {
   else if (bal > 0) wordsLines.push(`Balance due: ${amountInWords(bal)}.`);
   else wordsLines.push(`Refundable: ${amountInWords(-bal)}.`);
 
-  const preparedBy = b.created_by_name || b.finalized_by_name;
+  const preparedBy = staffName(b.created_by_name || b.finalized_by_name);
   const left = [`Prepared by: ${preparedBy || '____________________'}`];
   if (isGst && b.finalized_at) left.push(`Finalised ${fmtDT(b.finalized_at)}`);
 

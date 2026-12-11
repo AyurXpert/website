@@ -15,3 +15,9 @@ export function prescriberLabel(raw, department) {
   const dept = String(department ?? '').trim();
   return dept ? `${name} (${dept})` : name;
 }
+
+// Any staff member's name on a printed page (owner, 11 Dec 2026): the same rule for every print -- "Prepared by", "Treating doctor",
+// "Received by", "first printed by", signatories ... -- a trailing role code such as "(super_admin)" is dropped, the name is kept.
+export function staffName(raw) {
+  return prescriberName(raw);
+}

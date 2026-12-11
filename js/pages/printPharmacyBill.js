@@ -8,7 +8,7 @@ import { wireDelegatedEvents } from '../utils/domEvents.js'
 import { amountInWords } from '../utils/amountInWords.js'
 import { safeErrorMessage } from '../utils/errors.js'
 import { uhidOf } from '../utils/uhid.js'
-import { prescriberLabel } from '../utils/prescriberName.js'
+import { prescriberLabel, staffName } from '../utils/prescriberName.js'
 import { isCombinedPayment } from '../modules/billing/opdPayments.js'
 import { el } from '../modules/billing/invoiceLayout.js'
 import { ensureSignedIn } from '../utils/signInGate.js'
@@ -169,7 +169,7 @@ function buildModel(d, copy) {
   const payRows = (d.payments || []).map(p => ({
     receiptNo: p.receipt_no, date: fmtDT(p.received_at), type: p.kind === 'refund' ? 'Refund' : 'Payment',
     mode: [MODE_LABEL[p.mode] || p.mode, p.mode !== 'cash' ? p.reference : null].filter(Boolean).join(' · '),
-    by: p.received_by || '—', amount: (p.kind === 'refund' ? '−' : '') + money(p.amount),
+    by: staffName(p.received_by) || '—', amount: (p.kind === 'refund' ? '−' : '') + money(p.amount),
     voided: !!p.voided, voidReason: p.void_reason }))
   const payments = payRows.length ? { title: combined ? 'Payment Received' : 'Payments Received', rows: payRows, totalLabel: 'Total received', total: money(paid) } : null
 
@@ -204,7 +204,7 @@ function buildModel(d, copy) {
   else words.push(`Balance due: ${amountInWords(due)}.`)
 
   // ── Signatures: the pharmacist who dispensed it (name, qualification, registration no.) ──
-  const left = [`Dispensed by: ${ph?.name || '____________________'}`]
+  const left = [`Dispensed by: ${staffName(ph?.name) || '____________________'}`]
   if (ph?.qualification) left.push(ph.qualification)
   // Session 338: the identity frozen on the bill at sale (get_pharmacy_bill_print; older bills: current verified values)
   left.push(ph?.registration_number

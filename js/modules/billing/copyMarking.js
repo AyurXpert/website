@@ -7,6 +7,8 @@
 //   * every other document: "Original", then "DUPLICATE COPY · No. N" (watermark "DUPLICATE COPY") -- unchanged
 // No transporter copy exists.
 
+import { staffName } from '../../utils/prescriberName.js'
+
 // ?copy=supplier on a bill print page = the supplier copy of that bill
 export function isSupplierCopy(search = window.location.search) {
   return new URLSearchParams(search).get('copy') === 'supplier'
@@ -40,7 +42,7 @@ export function copyMarking(copy, { supplier = false, fmtDT }) {
   const isDup  = copy.copy !== 'ORIGINAL'
   // ONE copy number for header and footer: a pre-tracking document's assumed original is copy 1
   const copyNo = (Number(copy.print_no) || 1) + (copy.legacy ? 1 : 0)
-  const first  = `${fmtDT(copy.first_printed_at) || '—'}${copy.first_printed_by ? ' by ' + copy.first_printed_by : ''}`
+  const first  = `${fmtDT(copy.first_printed_at) || '—'}${copy.first_printed_by ? ' by ' + staffName(copy.first_printed_by) : ''}`
   if (copy.label) {
     return {
       isDup, copyNo, mark: copy.label,

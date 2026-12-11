@@ -11,7 +11,7 @@ import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { requireAuth } from '../core/auth.js';
 import { ROLES } from '../config/constants.js';
 import { uhidOf } from '../utils/uhid.js';
-import { prescriberName } from '../utils/prescriberName.js';
+import { prescriberName, staffName } from '../utils/prescriberName.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { ensureSignedIn } from '../utils/signInGate.js';
 import { el } from '../modules/billing/invoiceLayout.js';
@@ -134,7 +134,8 @@ async function load() {
   }
   // Dispensary B1 owner final round (9 Dec 2026): never a raw role code after the prescriber's name, e.g. "(doctor)"
   if (signer?.name) signer = { ...signer, name: prescriberName(signer.name) || signer.name };
-  const preparedName = presc.prepared_by_name && signer?.name && presc.prepared_by_name !== signer.name ? presc.prepared_by_name : '';
+  const preparedRaw = staffName(presc.prepared_by_name);   // never a raw role code (owner, 11 Dec 2026)
+  const preparedName = preparedRaw && signer?.name && preparedRaw !== signer.name ? preparedRaw : '';
 
   const draw = () => {
     render({ presc, visit, org: org || {}, notes: notesRows?.[0] || {}, items: items || [], orders, ordersFailed, admitted, signer, preparedName, isDraft, copy });
@@ -315,7 +316,7 @@ function render({ presc, visit, org, notes, items, orders = [], ordersFailed = f
   if (isDup) {
     nodes.push(el('div', { class: 'copy-foot' }, `Duplicate copy no. ${copyNo}. ` + (copy.legacy
       ? 'Written before print tracking began; the original was printed at the time.'
-      : `The original was first printed ${fmtDateTime(copy.first_printed_at)}${copy.first_printed_by ? ' by ' + copy.first_printed_by : ''}.`)));
+      : `The original was first printed ${fmtDateTime(copy.first_printed_at)}${copy.first_printed_by ? ' by ' + staffName(copy.first_printed_by) : ''}.`)));
   }
   nodes.push(el('div', { class: 'rx-powered' }, 'Powered by AyurXpert HMS · ayurxpert.com'));
 

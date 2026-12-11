@@ -3,6 +3,7 @@
 // (a jsonb stamp: name, registration_number, registration_council, qualification, hpr_id -- see
 // sql/session338_identity_stamps_hpr_rx_reprint.sql). A document made before that stamp existed falls back to the
 // signer's CURRENT verified values (profiles holds verified values only since Session 337). Nothing new is labelled.
+import { staffName } from './prescriberName.js'
 
 const fmtHpr = v => {
   const d = String(v || '').replace(/\D/g, '')
@@ -43,7 +44,7 @@ export function signatureBlock(id, { nameFallback = '—', caption = 'Signature 
   box.className = className
   const name = document.createElement('div')
   name.className = 'sig-name'
-  name.textContent = id?.name || nameFallback
+  name.textContent = staffName(id?.name) || nameFallback
   box.appendChild(name)
   for (const line of identityLines(id)) {
     const d = document.createElement('div')

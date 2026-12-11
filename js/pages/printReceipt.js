@@ -8,6 +8,7 @@ import { isDemoTenant, demoBannerEl } from '../modules/billing/demoBanner.js'
 import { ensureSignedIn } from '../utils/signInGate.js'
 import { creditNoteExclusions, balanceBeforeCreditNotes, creditNoteOfPayment } from '../modules/billing/creditNotePrint.js'
 import { getPaperSize, applyPaperSize, mountPaperSizeSelect, watchPrintPageSize, refreshPrintPageSize } from '../modules/billing/paperSize.js'
+import { staffName } from '../utils/prescriberName.js'
 
 // Session 336: A4 / A5 / thermal 80 / 58 mm (css/paper-size.css), remembered per device. Changing it only re-lays
 // out the page -- it never records another print. The printed page size follows it (thermal height measured).
@@ -99,7 +100,7 @@ async function loadReceipt() {
     note.className = 'text-xs text-gray-600 italic mb-2';
     note.textContent = `Duplicate copy no. ${copyNo}. ${copy.legacy
       ? 'Issued before print tracking began — an original may already have been given to the patient.'
-      : `The original was first printed ${_fmtDateTime(copy.first_printed_at)}${copy.first_printed_by ? ' by ' + copy.first_printed_by : ''}.`}`;
+      : `The original was first printed ${_fmtDateTime(copy.first_printed_at)}${copy.first_printed_by ? ' by ' + staffName(copy.first_printed_by) : ''}.`}`;
     document.getElementById('amountWords').after(note);
   }
 
@@ -161,7 +162,7 @@ async function loadReceipt() {
 
   if (pp.received_by) {
     const { data: staff } = await supabase.from('profiles').select('full_name').eq('id', pp.received_by).maybeSingle();
-    document.getElementById('receivedByLine').textContent = `${isTransfer ? 'Recorded by' : isRefund ? 'Paid by' : 'Received by'}: ${staff?.full_name || '—'}`;
+    document.getElementById('receivedByLine').textContent = `${isTransfer ? 'Recorded by' : isRefund ? 'Paid by' : 'Received by'}: ${staffName(staff?.full_name) || '—'}`;
   }
 
   if (pp.voided_at) {

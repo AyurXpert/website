@@ -17,6 +17,7 @@ import { istDateStr, istDayStartUTC } from '../../utils/dateUtils.js'
 import { isDemoTenant, demoBannerEl } from './demoBanner.js'
 import { getPaperSize } from './paperSize.js'
 import { isSignedIn, showSignInInline } from '../../utils/signInGate.js'
+import { staffName } from '../../utils/prescriberName.js'
 
 const MODE_LABEL = { cash: 'Cash', upi: 'UPI', card: 'Card', cheque: 'Cheque', neft: 'NEFT' }
 const KIND_LABEL = { payment: 'Payment', advance: 'Advance', deposit: 'Deposit', refund: 'Refund' }
@@ -156,9 +157,9 @@ function buildSlip(d, copy, info, demo = false) {
           el('td', { style: td }, MODE_LABEL[i.mode] || i.mode),
           el('td', { style: tdr }, (i.kind === 'refund' ? '−' : '') + inr(i.amount))))))) : null,
     el('div', { style: 'display:flex;gap:28px;flex-wrap:wrap;margin-top:34px' },
-      sigLine('Handed over by (signature)', d.user_name), sigLine('Received by — Accounts (signature)', d.decided_by_name || '')),
+      sigLine('Handed over by (signature)', staffName(d.user_name)), sigLine('Received by — Accounts (signature)', staffName(d.decided_by_name))),
     el('div', { style: 'font-size:10px;color:#555;margin-top:12px' },
-      isDup ? `Duplicate copy no. ${copy.print_no}. The original was first printed ${when(copy.first_printed_at)}${copy.first_printed_by ? ' by ' + copy.first_printed_by : ''}. ` : '',
+      isDup ? `Duplicate copy no. ${copy.print_no}. The original was first printed ${when(copy.first_printed_at)}${copy.first_printed_by ? ' by ' + staffName(copy.first_printed_by) : ''}. ` : '',
       'Computer-generated handover slip · Powered by AyurXpert'))
 }
 

@@ -11,6 +11,7 @@ import { el } from '../modules/billing/invoiceLayout.js'
 import { ensureSignedIn } from '../utils/signInGate.js'
 import { getPaperSize, applyPaperSize, mountPaperSizeSelect, renderDocument, watchPrintPageSize } from '../modules/billing/paperSize.js'
 import { STATES } from '../modules/tax/gstReturnsExport.js'
+import { staffName } from '../utils/prescriberName.js'
 
 wireDelegatedEvents()
 applyPaperSize(getPaperSize())
@@ -87,14 +88,14 @@ export function buildModel(d, copy) {
   const balance = { label: h.itc_eligible ? `Input tax credit (GSTR-3B ${fmtMonth(h.itc_period)})` : 'Input tax credit', value: rupee(h.itc_amount) }
 
   const footer = []
-  if (cancelled) footer.push(`CANCELLED on ${fmtDT(h.cancelled_at)} by ${h.cancelled_by_name || '—'}: ${h.cancel_reason || ''}${h.cancel_self_approved ? ' (self-approved: sole administrator)' : ''}. The stock was taken out again.`)
-  if (isDup) footer.push(`Duplicate copy no. ${copyNo}. The original was first printed ${fmtDT(copy.first_printed_at)}${copy.first_printed_by ? ' by ' + copy.first_printed_by : ''}.`)
+  if (cancelled) footer.push(`CANCELLED on ${fmtDT(h.cancelled_at)} by ${staffName(h.cancelled_by_name) || '—'}: ${h.cancel_reason || ''}${h.cancel_self_approved ? ' (self-approved: sole administrator)' : ''}. The stock was taken out again.`)
+  if (isDup) footer.push(`Duplicate copy no. ${copyNo}. The original was first printed ${fmtDT(copy.first_printed_at)}${copy.first_printed_by ? ' by ' + staffName(copy.first_printed_by) : ''}.`)
   footer.push(h.itc_reason || '')
   if (h.itc_eligible && num(h.itc_amount) > 0) footer.push('ITC apportionment for exempt supplies (Rule 42 / 43): CA to confirm; nothing is reversed automatically.')
   if (h.itc_deadline_passed) footer.push(`Past the Section 16(4) date for claiming ITC (${fmtDay(h.itc_deadline)}) -- CA to confirm before claiming.`)
   if (h.gmp_override) footer.push(`GMP block overridden by the Super Admin: ${h.gmp_override_reason || ''}.`)
   if (h.remarks) footer.push(`Remarks: ${h.remarks}`)
-  footer.push(`Recorded by ${h.posted_by_name || '—'}. Keep this GRN with the supplier's invoice.`)
+  footer.push(`Recorded by ${staffName(h.posted_by_name) || '—'}. Keep this GRN with the supplier's invoice.`)
   footer.push('Computer-generated goods receipt — not a tax invoice. · Powered by AyurXpert')
 
   return {
@@ -105,7 +106,7 @@ export function buildModel(d, copy) {
     sections, emptyNote: rows.length ? null : 'No lines on this goods receipt.', taxNote: null, taxSummary: null, payments: null,
     summary: { rows: summary, balance },
     words: { label: 'Invoice total in words', lines: [`${amountInWords(h.invoice_total)}.`] },
-    signatures: { left: ['Received and checked by', h.posted_by_name || '____________________'], right: ['Pharmacy in-charge / Authorised signatory', `for ${orgName}`] },
+    signatures: { left: ['Received and checked by', staffName(h.posted_by_name) || '____________________'], right: ['Pharmacy in-charge / Authorised signatory', `for ${orgName}`] },
     footer: footer.filter(Boolean),
   }
 }

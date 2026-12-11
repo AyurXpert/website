@@ -19,6 +19,7 @@ import { ensureSignedIn } from '../utils/signInGate.js'
 import { copyMarking, isSupplierCopy, openSupplierCopy } from '../modules/billing/copyMarking.js'
 import { getPaperSize, applyPaperSize, mountPaperSizeSelect, renderDocument, watchPrintPageSize } from '../modules/billing/paperSize.js'
 import { DEMO_TEXT } from '../modules/billing/demoBanner.js'
+import { staffName } from '../utils/prescriberName.js'
 
 wireDelegatedEvents()
 applyPaperSize(getPaperSize())
@@ -171,7 +172,7 @@ export function buildCreditNoteModel(d, copy, { supplierCopy = false, origTotals
     sections, emptyNote: rows.length ? null : 'No lines on this credit note.', taxNote, taxSummary, payments: null,
     summary: { rows: summary, balance },
     words: { label: 'Amount in words (credit note total)', lines: [`${amountInWords(n.total_amount)}.`] },
-    signatures: { left: [`Issued by: ${n.issued_by || '____________________'}`, n.requested_by ? `Requested by: ${n.requested_by}` : null].filter(Boolean),
+    signatures: { left: [`Issued by: ${staffName(n.issued_by) || '____________________'}`, n.requested_by ? `Requested by: ${staffName(n.requested_by)}` : null].filter(Boolean),
                   right: ['Authorised Signatory', `for ${org.name}`] },
     footer,
   }
@@ -193,7 +194,7 @@ export function buildVoucherModel(d, copy) {
       { label: d.patient || String(n.bill_type || '').toLowerCase() !== 'pharmacy' ? 'Patient Name' : 'Customer', value: n.recipient_name || pt.name || (d.patient ? '—' : 'Walk-in customer'), wide: true },
       { label: 'UHID', value: uhidOf(pt) },
       { label: 'Mode', value: MODE_LABEL[r.mode] || r.mode || '—' },
-      { label: 'Paid by', value: r.paid_by || '—' },
+      { label: 'Paid by', value: staffName(r.paid_by) || '—' },
       { label: 'Against', value: `Credit note ${n.document_number || '—'} of ${fmtD(n.document_date) || '—'} · ${DOC[n.original_document_type] || 'Bill'} ${n.original_document_number || '—'} dated ${fmtD(n.original_document_date) || '—'}`, full: true },
     ] },
     gst: false, descLabel: 'Description', noCode: true,
@@ -203,7 +204,7 @@ export function buildVoucherModel(d, copy) {
     summary: { rows: [{ label: 'Refund paid (cash)', value: rupee(r.amount), grand: true }], balance: { label: 'Paid in cash', value: rupee(r.amount) } },
     words: { label: 'Refund in words', lines: [`${amountInWords(r.amount)}.`] },
     signatures: { left: [`Received the refund of ${rupee(r.amount)} (${MODE_LABEL[r.mode] || r.mode || '—'})`, 'Received by (patient / attendant): ____________________ signature'],
-                  right: [`Paid by: ${r.paid_by || '____________________'}`, `for ${org.name}`] },
+                  right: [`Paid by: ${staffName(r.paid_by) || '____________________'}`, `for ${org.name}`] },
     footer: [mk.footer, 'Computer-generated refund voucher — not a tax invoice or credit note. · Powered by AyurXpert'].filter(Boolean),
   }
 }
