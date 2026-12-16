@@ -3,6 +3,7 @@ import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
 import { escapeHtml as _esc } from '../utils/validators.js';
 import { genderLabel } from '../utils/gender.js';   // Session 371B
+import { SWASTHYA_NAMC, swasthyaIcd10ForAge } from '../config/healthyVisit.js';   // Session 807 (TODO §807)
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { showPlanCalendar, holdPlan, renderScheduleCard } from '../modules/scheduler/planCalendar.js';   // Session 388s1
@@ -5833,7 +5834,12 @@ function _initNamaste() {
   _dxSearch(
     'd-namc-search', 'd-namc-dropdown', 'd-namc-badge',
     'namaste_codes', 'namc_code', 'namc_term', 'name_english',
-    row => {
+    _pickNamc
+  );
+}
+
+// Session 807: one path for a NAMC pick (the search list and the Swasthya Rakshana choice)
+function _pickNamc(row) {
       document.getElementById('d-namc-code').value  = row.namc_code || '';
       document.getElementById('d-namc-label').value = row.namc_term || '';
       document.getElementById('d-icd11-code').value = row.name_english || '';
@@ -5852,8 +5858,6 @@ function _initNamaste() {
         <span class="dx-badge-icd11">${_esc(icd11)}</span>
         <button class="dx-badge-clear" title="Clear" data-onclick="_clearNamaste">×</button>
       </div>`;
-    }
-  );
 }
 
 window._clearNamaste = function() {
@@ -5925,7 +5929,12 @@ function _initIcd10() {
   _dxSearch(
     'd-icd10-search', 'd-icd10-dropdown', 'd-icd10-badge',
     'icd10_codes', 'icd10_code', 'icd10_term', 'chapter_name',
-    row => {
+    _pickIcd10
+  );
+}
+
+// Session 807: one path for an ICD-10 pick (the search list and the Swasthya Rakshana choice)
+function _pickIcd10(row) {
       document.getElementById('d-icd10-code').value  = row.icd10_code || '';
       document.getElementById('d-icd10-label').value = row.icd10_term || '';
       document.getElementById('d-icd').value         = row.icd10_code || '';
@@ -5939,9 +5948,33 @@ function _initIcd10() {
         <span class="dx-badge-icd11">${_esc(row.chapter_name || '')}</span>
         <button class="dx-badge-clear" title="Clear" data-onclick="_clearIcd10">×</button>
       </div>`;
-    }
-  );
 }
+
+// Session 807 (TODO §807, owner 12 Dec 2026): one-click "Swasthya Rakshana (healthy person)" = NAMASTE VH-5 svastha (primary) + ICD-10
+// Z00.0 (adult) / Z00.1 (child, under 18), both read from the platform master lists and filled through the same path as a search pick
+// (badges, × clear, the doctor may change or add codes). Never overwrites a chosen code (choice (b)); unknown age = VH-5 only and the
+// doctor picks Z00.0 / Z00.1 (choice (c)); a code the master list does not return fills NOTHING. A patient switch during the read
+// drops the answer (the 399c-P carry-over rule).
+window._swasthyaRakshana = async function() {
+  const v = id => (document.getElementById(id)?.value || '').trim();
+  if (v('d-namc-code') || v('d-icd10-code')) { _toast('Clear the chosen diagnosis first', 'error'); return; }
+  const seq = _openSeq;
+  const icdCode = swasthyaIcd10ForAge(_pkPatientAgeYears());
+  const [namcRes, icdRes] = await Promise.all([
+    supabase.from('namaste_codes').select('*').eq('namc_code', SWASTHYA_NAMC).limit(1),
+    icdCode ? supabase.from('icd10_codes').select('*').eq('icd10_code', icdCode).limit(1) : Promise.resolve({ data: null, error: null }),
+  ]);
+  if (_stale(seq)) return;
+  const namcRow = namcRes?.data?.[0], icdRow = icdRes?.data?.[0];
+  if (namcRes?.error || !namcRow || (icdCode && (icdRes?.error || !icdRow))) {
+    _toast(`Could not read ${!namcRow || namcRes?.error ? 'NAMASTE ' + SWASTHYA_NAMC : 'ICD-10 ' + icdCode} from the code list -- nothing was filled. Search the codes instead.`, 'error');
+    return;
+  }
+  if (v('d-namc-code') || v('d-icd10-code')) { _toast('Clear the chosen diagnosis first', 'error'); return; }
+  _pickNamc(namcRow);
+  if (icdRow) { _pickIcd10(icdRow); _toast(`Swasthya Rakshana: ${namcRow.namc_code} ${namcRow.namc_term} + ICD-10 ${icdRow.icd10_code} filled -- change or add codes if needed.`, 'success'); }
+  else _toast(`${namcRow.namc_code} ${namcRow.namc_term} filled. The patient's age is not recorded: pick ICD-10 Z00.0 (adult) or Z00.1 (child) yourself.`, 'warning');
+};
 
 window._clearIcd10 = function() {
   ['d-icd10-code','d-icd10-label','d-icd10-search','d-icd'].forEach(id => {

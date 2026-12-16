@@ -420,6 +420,7 @@ export const PAGE_ACTIONS = Object.freeze({
     "_selectPkOptFromAttr",
     "_stopProp",
     "_submitConsentRequest",
+    "_swasthyaRakshana",
     "_switchTab",
     "_syncVishaDiag",
     "_toggleClass",

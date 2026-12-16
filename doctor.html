@@ -3455,6 +3455,12 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
               <div class="dx-hint">Type at least 2 characters — searches Sanskrit transliteration, English name and NAMC code</div>
             </div>
 
+            <!-- Session 807 (TODO §807): one-click healthy-person diagnosis -- NAMASTE VH-5 + ICD-10 Z00.0 / Z00.1 by age -->
+            <div class="field" id="swasthya-dx-row" style="margin-top:8px">
+              <button type="button" class="d3-btn-outline" id="btn-swasthya-dx" data-onclick="_swasthyaRakshana">🌿 Swasthya Rakshana (healthy person)</button>
+              <div class="dx-hint">Fills NAMASTE VH-5 svastha + ICD-10 Z00.0 (adult) or Z00.1 (child under 18). Change or add codes afterwards if needed.</div>
+            </div>
+
             <!-- hidden bound values -->
             <input type="hidden" id="d-namc-code"/>
             <input type="hidden" id="d-namc-label"/>

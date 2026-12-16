@@ -12,6 +12,7 @@ import { notify } from '../components/notify.js';
 import { canCorrectPatient, openCorrectPatientDetails } from '../modules/patient/correctPatientDetails.js';
 import { genderCode, genderLabel } from '../utils/gender.js';   // Session 371B
 import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
+import { isNonDiseaseCode, NON_DISEASE_LABEL } from '../config/healthyVisit.js';   // Session 807 (TODO §807)
 
 const ALLOWED = ['super_admin','dept_admin','mrd_staff'];
 await requireAuth(ALLOWED);
@@ -384,17 +385,22 @@ window.loadDiagnosis = async function() {
 
   if (error) { _toast(safeErrorMessage(error, 'Could not load records.'),'error'); return; }
 
+  // Session 807 (TODO §807, owner 12 Dec 2026): a check-up / counselling / normal-state code (ICD-10 Z, NAMASTE VA-VH) is never ranked
+  // as a diagnosis -- per CODE of the chosen coding, so a visit's disease code still counts in its own coding
   const countMap = {};
+  let nonDisease = 0;
   (data||[]).forEach(r => {
     const label = r[labelCol];
     const code  = r[codeCol] || '';
     if (!label) return;
+    if (isNonDiseaseCode(coding === 'namc' ? 'namc' : 'icd10', code)) { nonDisease++; return; }
     const key = label + '||' + code;
     if (!countMap[key]) countMap[key] = { label, code, count: 0 };
     countMap[key].count++;
   });
 
   _diagData = Object.values(countMap).sort((a,b)=>b.count-a.count);
+  document.getElementById('diag-nondisease').textContent = `${NON_DISEASE_LABEL}: ${nonDisease} (not counted as diagnoses)`;
   const total = _diagData.reduce((s,d)=>s+d.count, 0) || 1;
   const maxC  = _diagData[0]?.count || 1;
 

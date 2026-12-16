@@ -21,6 +21,7 @@ import {
   _renderComplianceLegend, _designationRollup, _collectStaffClassification, _collectOrganisationStaff,
 } from '../config/ncismStaffCompliance.js';
 import { notify } from '../components/notify.js';
+import { isNonDiseaseNamc, NON_DISEASE_LABEL } from '../config/healthyVisit.js';   // Session 807 (TODO §807)
 import { mountItemTaxApprovals } from '../modules/pharmacy/itemTax.js';
 import { mountTaxSettings } from '../modules/tax/taxSettings.js';
 import { mountTaxProfiles } from '../modules/tax/taxProfiles.js';
@@ -7980,11 +7981,15 @@ window.generateNAMSTE = async function() {
     .eq('tenant_id',tenantId).gte('created_at',from+'T00:00:00+05:30').lte('created_at',to+'T23:59:59.999+05:30')
     .not('diagnosis_namc_code','is',null));
   if (error) { el.innerHTML = `<div style="color:#c0392b">${_esc(safeErrorMessage(error, 'Could not load data.'))}</div>`; return; }
+  // Session 807 (TODO §807, owner 12 Dec 2026): a NAMASTE normal-state code (VA-VH, e.g. VH-5 svastha) is not morbidity -- kept out of
+  // the condition list and the CSV, counted on its own line
   const counts = {};
-  (data||[]).forEach(cn => { const k = cn.diagnosis_namc_code; if (!k) return; if (!counts[k]) counts[k]={code:k,label:cn.diagnosis_namc_label||k,count:0}; counts[k].count++; });
+  let nonDisease = 0;
+  (data||[]).forEach(cn => { const k = cn.diagnosis_namc_code; if (!k) return; if (isNonDiseaseNamc(k)) { nonDisease++; return; } if (!counts[k]) counts[k]={code:k,label:cn.diagnosis_namc_label||k,count:0}; counts[k].count++; });
   _namsteData = Object.values(counts).sort((a,b)=>b.count-a.count);
-  if (!_namsteData.length) { el.innerHTML = '<div style="color:var(--text-muted)">No NAMASTE-coded diagnoses found. Ensure doctors are using dual-coding in consultations.</div>'; return; }
-  el.innerHTML = `<div style="font-weight:600;font-size:14px;color:var(--green-deep);margin-bottom:10px">NAMSTE Morbidity — ${month} (${_namsteData.length} conditions)</div>
+  const ndLine = `<div id="namste-nondisease" style="font-size:12px;color:var(--text-mid);margin-bottom:10px">${_esc(NON_DISEASE_LABEL)}: ${nonDisease} (not counted as morbidity, not in the CSV)</div>`;
+  if (!_namsteData.length) { el.innerHTML = `<div style="color:var(--text-muted)">No NAMASTE-coded disease diagnoses found. Ensure doctors are using dual-coding in consultations.</div>${ndLine}`; return; }
+  el.innerHTML = `${ndLine}<div style="font-weight:600;font-size:14px;color:var(--green-deep);margin-bottom:10px">NAMSTE Morbidity — ${month} (${_namsteData.length} conditions)</div>
     <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px">
       <thead><tr style="background:#f5faf7"><th style="padding:6px 10px;text-align:left;border-bottom:1.5px solid var(--border)">NAMC Code</th><th style="padding:6px 10px;text-align:left;border-bottom:1.5px solid var(--border)">Condition</th><th style="padding:6px 10px;text-align:right;border-bottom:1.5px solid var(--border)">Cases</th></tr></thead>
       <tbody>${_namsteData.slice(0,20).map(d=>`<tr><td style="padding:6px 10px;border-bottom:1px solid #f0f4f2;font-weight:600;color:var(--green-deep)">${_esc(d.code)}</td><td style="padding:6px 10px;border-bottom:1px solid #f0f4f2">${_esc(d.label)}</td><td style="padding:6px 10px;border-bottom:1px solid #f0f4f2;text-align:right;font-weight:600">${d.count}</td></tr>`).join('')}</tbody>
