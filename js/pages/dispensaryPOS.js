@@ -166,7 +166,7 @@ const _stockLabel = i => [i.medicine.name, i.medicine.strength, i.medicine.dosag
 // ── Load prescription queue ───────────────────────
 const _QUEUE_SELECT = `
       id, created_at, status, patient_type, prescriber_display_name, prescriber_identity,
-      visit:visits(id, token_number, chief_complaint, doctor_id, bills(payer_type), opd:opds(name)),
+      visit:visits(id, token_number, chief_complaint, doctor_id, opd:opds(name)),
       patient:patients(id, uhid, name, phone, address, abha_number, abha_address),
       items:prescription_items(id, medicine_name, medicine_id, dosage, frequency, duration)
     `;
@@ -204,8 +204,18 @@ async function loadQueue() {
     if (odErr) console.error('pharmacy returned prescriptions load error:', odErr.message);
     older = (od || []).filter(r => r.status !== 'dispensed');
   }
+  // Session 401 (TODO §782, owner Q1): the pharmacist reads pharmacy bills only -- the visit's payer type comes from the server
+  // (visit_payer_types: the visit's latest non-cancelled non-pharmacy bill, else its Screening visit's; no bill = self pay)
+  const rows = [...older, ...(data || [])];
+  const visitIds = [...new Set(rows.map(r => r.visit?.id).filter(Boolean))];
+  const payer = {};
+  if (visitIds.length) {
+    const { data: pt, error: ptErr } = await supabase.rpc('visit_payer_types', { p_visits: visitIds });
+    if (ptErr) console.error('pharmacy payer types error:', ptErr.message);
+    for (const r of ptErr ? [] : pt || []) payer[r.visit_id] = r.payer_type;
+  }
   if (!live()) return;
-  _qRows = [...older, ...(data || [])];
+  _qRows = rows;
   _qStart = start;
   // the first answer of the page: nothing waiting in OPD but IPD indents are -> open on the IPD indents tab (never later: the
   // pharmacist's own tab choice is kept)
@@ -217,7 +227,7 @@ async function loadQueue() {
       document.querySelectorAll('.q-filter').forEach(b => { const on = b.dataset.filter === 'ipd'; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
     }
   }
-  for (const rx of _qRows) _rxPayerMap[rx.id] = rx.visit?.bills?.[0]?.payer_type || 'self_pay';
+  for (const rx of _qRows) _rxPayerMap[rx.id] = payer[rx.visit?.id] || 'self_pay';
   _renderQueue();
 }
 

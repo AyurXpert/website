@@ -7,6 +7,7 @@ import { logAudit } from '../core/auditLogger.js';
 import { escapeHtml as _esc } from '../utils/validators.js';
 import { canRecordClinical } from '../utils/clinicalWriters.js';   // Session 385a (§497, owner Q4)
 import { safeErrorMessage } from '../utils/errors.js';
+import { pendingBalanceLabel } from '../utils/billReadScope.js';   // Session 401 (§782): what the pending total covers
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { getEffectivePrice } from '../modules/billing/effectivePrice.js';
 import { computeLabBillingLines, labItemsToSelection, labCollectGate } from '../modules/billing/labBilling.js';
@@ -1362,6 +1363,8 @@ async function _selectPatient(patient, chosenCombo) {
   _refreshCorrectAllowed(patient);
   document.getElementById('pt-visits').textContent = count || 0;
   document.getElementById('pt-lastvisit').textContent = lastVisit;
+  // Session 401 (§782, owner 10 Dec 2026): the server lets each role read only some bills -- the label says what this total covers
+  document.getElementById('pt-balance-label').textContent = pendingBalanceLabel(getCurrentProfile(), getCurrentTenant());
   document.getElementById('pt-balance').textContent = balance > 0 ? `₹${balance.toLocaleString('en-IN')}` : '₹0';
   const gLabel = genderLabel(patient.gender);   // Session 371B (§309): 'male' / 'M' both read
   document.getElementById('pt-demog').textContent =

@@ -884,7 +884,9 @@ async function _queueExtras(visits) {
   const billIds = [...new Set([...ids, ...visits.map(v => v.screening_visit_id).filter(Boolean)])];
   const [f, b] = await Promise.all([
     supabase.from('screening_findings').select('specialty_visit_id,triage,emergency').in('specialty_visit_id', ids),
-    supabase.from('bills').select('visit_id,status,created_at').eq('tenant_id', tenantId).in('visit_id', billIds).order('created_at', { ascending: true }),
+    // Session 401 (TODO §782, owner Q3): doctors read no bill rows -- the server gives the visits' bills (id, status, date; never an amount;
+    // no pharmacy bill), oldest first. A trainee is refused there as before (bills were already closed to trainees): the badges just drop.
+    supabase.rpc('doctor_visit_bills', { p_visits: billIds }),
   ]);
   const findings = {}, bills = {};
   (f.data || []).forEach(r => { findings[r.specialty_visit_id] = r; });
@@ -9728,9 +9730,11 @@ async function _billLabOrder(labSelected, labOrderId) {
   try {
     // Session 374B (plan B5): a patient routed from Screening was billed on the Screening visit -- that bill is this visit's bill
     const billVisits = [_activeVisitId, _activeVisit?.screening_visit_id].filter(Boolean);
-    const { data: billRows } = await supabase.from('bills').select('id,visit_id')
-      .in('visit_id', billVisits).eq('tenant_id', tenantId).order('created_at', { ascending: false });
-    const bill = (billRows || []).find(b => b.visit_id === _activeVisitId) || (billRows || [])[0] || null;
+    // Session 401 (§782, Q3): the visit's bills from the server (no bill row read by the doctor); newest first, as before
+    const { data: billAns } = await supabase.rpc('doctor_visit_bills', { p_visits: billVisits });
+    const billRows = (billAns || []).map(b => ({ id: b.bill_id, visit_id: b.visit_id, created_at: b.created_at }))
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    const bill = billRows.find(b => b.visit_id === _activeVisitId) || billRows[0] || null;
     if (!bill) return { billed: [], unmatched: [], noBill: true };
 
     const { data: feeRows } = await supabase.from('fee_structures')

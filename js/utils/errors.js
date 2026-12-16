@@ -788,6 +788,12 @@ export function safeErrorMessage(error, fallback = 'Something went wrong. Please
   if (['P0001','42501','22023','P0002'].includes(error?.code) && S394_MSGS.some(m => error?.message?.startsWith(m))) {
     return error.message;
   }
+  // Session 401 (TODO §782, owner Q6): a print of a bill / receipt the role may not read; the two server answers of the doctor page and the POS
+  const S401_MSGS = ['Your role cannot print this bill.', 'Your role cannot print this receipt.', 'Only a doctor sees the bill status of a visit here.',
+    "Only the pharmacy counter sees a visit's payer type here."];
+  if (['P0001','42501','22023'].includes(error?.code) && S401_MSGS.some(m => error?.message?.startsWith(m))) {
+    return error.message;
+  }
   // Session 357 (TODO §265-C / §275): the admission counter, the deposit rule and the waiver
   const COUNTER_MSGS = ['Choose a room type preference', 'Only the admission counter can set the payer', 'This admission advice is already',
     'Choose the payer', 'Cashless or reimbursement must be chosen', 'Enter the insurance company', 'Enter the policy number', 'The co-pay must be',
