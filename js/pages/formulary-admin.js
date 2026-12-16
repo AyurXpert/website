@@ -75,7 +75,7 @@ window.renderTable = function() {
       <td style="font-size:12px">${_esc(e.dosage_form||'—')}</td>
       <td style="font-size:12px;max-width:140px">${_esc(e.standard_dose||'—')}</td>
       <td style="font-size:12px;max-width:200px;color:var(--text-mid)">${_esc((e.approved_indications||'—').slice(0,80))}${(e.approved_indications||'').length>80?'…':''}</td>
-      <td><span class="review-dot ${_reviewClass(e.last_reviewed_at)}"></span>${e.last_reviewed_at ? new Date(e.last_reviewed_at+'T00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : 'Not reviewed'}</td>
+      <td><span class="review-dot ${_reviewClass(e.last_reviewed_at)}"></span>${e.last_reviewed_at ? new Date(e.last_reviewed_at+'T00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) /* ist-ok: local calendar date, same day everywhere */ : 'Not reviewed'}</td>
       <td><span class="${e.is_active?'status-active':'status-inactive'}">${e.is_active?'Active':'Inactive'}</span></td>
       <td>
         <div class="row-actions">

@@ -4,7 +4,7 @@ import { initNavbar } from '../components/navbar.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { escapeHtml as _esc } from '../utils/validators.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
-import { todayLocalStr } from '../utils/dateUtils.js';
+import { todayLocalStr, istDateOf, istHourMinute } from '../utils/dateUtils.js';
 import { notify } from '../components/notify.js';
 
 const ALLOWED = ['super_admin','dept_admin'];
@@ -245,7 +245,7 @@ function renderIncTrend() {
   const maxM = Math.max(...months.map(m=>monthMap[m])) || 1;
   document.getElementById('inc-trend-chart').innerHTML =
     months.map(m => `<div class="bar-row">
-      <div class="bar-label">${new Date(m+'-01').toLocaleDateString('en-IN',{month:'short',year:'numeric'})}</div>
+      <div class="bar-label">${new Date(m+'-01').toLocaleDateString('en-IN',{month:'short',year:'numeric',timeZone:'UTC'})}</div>
       <div class="bar-track"><div class="bar-fill red" style="width:${Math.round(monthMap[m]/maxM*100)}%"></div></div>
       <div class="bar-count">${monthMap[m]}</div></div>`).join('') ||
     '<div style="color:var(--text-muted);font-size:12px;padding:8px 0">No incidents recorded yet</div>';
@@ -256,7 +256,7 @@ window.openIncModal = function() {
   _editingIncId = null;
   document.getElementById('inc-modal-title').textContent = 'Report Incident';
   document.getElementById('im-date').value    = today;
-  document.getElementById('im-time').value    = new Date().toTimeString().slice(0,5);
+  document.getElementById('im-time').value    = istHourMinute().hhmm;
   document.getElementById('im-type').value    = 'adverse_event';
   document.getElementById('im-severity').value= 'minor';
   document.getElementById('im-desc').value    = '';
@@ -381,7 +381,7 @@ function _populateFbMonthFilter() {
   const months = [...new Set(_feedback.map(f=>f.submitted_at?.slice(0,7)).filter(Boolean))].sort().reverse();
   document.getElementById('fb-filter-month').innerHTML =
     '<option value="">All Time</option>' +
-    months.map(m => `<option value="${m}">${new Date(m+'-01').toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</option>`).join('');
+    months.map(m => `<option value="${m}">${new Date(m+'-01').toLocaleDateString('en-IN',{month:'long',year:'numeric',timeZone:'UTC'})}</option>`).join('');
 }
 
 window.filterFeedback = function() {
@@ -401,7 +401,7 @@ function renderFbList(list) {
       <div class="fb-top">
         <div>
           <div style="font-size:13px;font-weight:600;color:var(--green-deep)">${_esc(f.patients?.name || 'Anonymous')}</div>
-          <div style="font-size:11px;color:var(--text-muted)">${_fmtD(f.submitted_at?.slice(0,10))}</div>
+          <div style="font-size:11px;color:var(--text-muted)">${_fmtD(f.submitted_at)}</div>
         </div>
         <div style="text-align:right">
           <div style="font-size:18px;color:#f5a623">${f.overall_rating ? '★'.repeat(f.overall_rating)+'☆'.repeat(5-f.overall_rating) : '—'}</div>
@@ -432,7 +432,7 @@ function renderFbTrend() {
     months.map(m => {
       const avg = monthMap[m].cnt ? (monthMap[m].sum/monthMap[m].cnt).toFixed(1) : 0;
       return `<div class="bar-row">
-        <div class="bar-label">${new Date(m+'-01').toLocaleDateString('en-IN',{month:'short',year:'numeric'})}</div>
+        <div class="bar-label">${new Date(m+'-01').toLocaleDateString('en-IN',{month:'short',year:'numeric',timeZone:'UTC'})}</div>
         <div class="bar-track"><div class="bar-fill gold" style="width:${Math.round(avg/maxM*100)}%"></div></div>
         <div class="bar-count">${avg||'—'}</div>
       </div>`;
@@ -510,7 +510,7 @@ window.saveFeedback = async function() {
 
 window.exportFbCSV = function() {
   _csvDownload(_feedback.map(f=>({
-    Date:f.submitted_at?.slice(0,10), Patient:f.patients?.name,
+    Date:istDateOf(f.submitted_at), Patient:f.patients?.name,
     Overall:f.overall_rating, Doctor:f.doctor_rating, Staff:f.staff_rating,
     Facility:f.facility_rating, WaitTime:f.wait_time_rating,
     WouldRecommend:f.would_recommend, Comments:f.comments,
@@ -524,7 +524,8 @@ function _typeLabel(t) {
 }
 function _fmtD(s) {
   if (!s) return '—';
-  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  s = istDateOf(s);   // A2a (item 45): a timestamp (submitted_at) is shown as its IST day; a calendar date as itself
+  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); // ist-ok: local calendar date, same day everywhere
 }
 function _toast(msg, type='success') { notify(msg, type); }   // Session 323: shared top-layer notify()
 function _csvDownload(rows, name) {

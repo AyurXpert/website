@@ -82,3 +82,45 @@ export function istInputToISO(value) {
   if (!value) return null;
   return new Date(`${value.length === 16 ? value + ':00' : value}+05:30`).toISOString();
 }
+
+// ── IST display (A2a, owner decision 22, 16 Dec 2026; Pilot Launch Checklist item 45) ──
+// Every date / time a page SHOWS is in IST, whatever the device's own zone. Timestamps (timestamptz values, Date objects, "now")
+// are formatted with timeZone Asia/Kolkata. A pure calendar date 'YYYY-MM-DD' (a `date` column) is shown as exactly that day on
+// every device (formatted as a UTC calendar day, never shifted). Options and locale are the caller's, as toLocale*String takes them.
+const _CAL_DAY = /^\d{4}-\d{2}-\d{2}$/;
+function _istFormat(value, kind, opts = {}, locale = 'en-IN') {
+  if (value === null || value === undefined || value === '') return '';
+  if (typeof value === 'string' && _CAL_DAY.test(value)) {
+    const d = new Date(`${value}T00:00:00Z`);
+    if (isNaN(d)) return '';
+    return kind === 'time' ? '' : d[kind === 'date' ? 'toLocaleDateString' : 'toLocaleString'](locale, { ...opts, timeZone: 'UTC' });
+  }
+  const d = value instanceof Date ? value : new Date(value);
+  if (isNaN(d)) return '';
+  const fn = kind === 'date' ? 'toLocaleDateString' : kind === 'time' ? 'toLocaleTimeString' : 'toLocaleString';
+  return d[fn](locale, { ...opts, timeZone: IST_TZ });
+}
+// Date part in IST, e.g. fmtISTDate(row.created_at, { day: '2-digit', month: 'short', year: 'numeric' }) -> "16 Dec 2026".
+export function fmtISTDate(value, opts = {}, locale = 'en-IN') { return _istFormat(value, 'date', opts, locale); }
+// Time part in IST, e.g. fmtISTTime(row.created_at, { hour: '2-digit', minute: '2-digit' }) -> "09:41 am". '' for a bare date.
+export function fmtISTTime(value, opts = {}, locale = 'en-IN') { return _istFormat(value, 'time', opts, locale); }
+// Date and time in IST (toLocaleString), e.g. fmtISTDateTime(row.released_at) -> "16/12/2026, 9:41:07 am".
+export function fmtISTDateTime(value, opts = {}, locale = 'en-IN') { return _istFormat(value, 'datetime', opts, locale); }
+
+// The IST calendar day ('YYYY-MM-DD') of a timestamp, or the value itself when it is already a calendar date; '' when empty.
+// Replaces ts.slice(0, 10), which is the UTC day (yesterday between 00:00 and 05:30 IST). Unlike istDateStr(), an empty value
+// is NOT "today".
+export function istDateOf(value) {
+  if (value === null || value === undefined || value === '') return '';
+  const s = String(value);
+  if (_CAL_DAY.test(s)) return s;
+  const d = value instanceof Date ? value : new Date(value);
+  return isNaN(d) ? '' : istDateStr(d);
+}
+
+// The IST wall-clock hour and minute of a moment (default: now), whatever the device's zone -- for shift / greeting / "now" boxes
+// that used date.getHours() (the device's own clock).
+export function istHourMinute(date = new Date()) {
+  const t = istDateTimeLocalStr(date);
+  return { h: Number(t.slice(11, 13)), m: Number(t.slice(14, 16)), hhmm: t.slice(11, 16) };
+}

@@ -27,9 +27,10 @@ import { fetchMyDuty, renderMyDutyHtml, renderTodayHtml } from '../modules/roste
 import { shiftTimes, shiftNames } from '../config/ncism.js';
 import { IPD_MEDICAL_BED_CODES, IPD_SURGICAL_BED_CODES } from '../config/ncismStaffCompliance.js';
 import { computeNurseBedSlice } from '../modules/roster/realBedSlicing.js';
-import { todayLocalStr } from '../utils/dateUtils.js';
+import { todayLocalStr, istDateOf, istHourMinute, fmtISTDate } from '../utils/dateUtils.js';
 import { notify } from '../components/notify.js';
 import { printDocument, docHeader } from '../utils/printDocument.js';
+import { stayDays } from '../modules/ipd/stayDays.js';
 import { abdmOn } from '../modules/abdm/comingSoon.js';   // Session 379a
 import { mountQuickSittingsToday } from '../modules/billing/treatmentAccounts.js';   // Session 392 T1b (D19-c; replaces the 386d-1 list)
 import { renderPatientSittings } from '../modules/scheduler/patientSittings.js';      // Session 391 T1a-2
@@ -77,7 +78,7 @@ let _mySliceLabel   = '';
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 document.getElementById('nursing-date').value = todayLocalStr();
-document.getElementById('io-date-label').textContent = new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+document.getElementById('io-date-label').textContent = new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Kolkata'});
 renderPromoBanner('promo-banner', { supabase, tenantId });
 
 // Session 167: "your schedule changed" indicator -- plain `nurse` role only (nurse_manager/
@@ -489,7 +490,7 @@ window.loadWardPatients = async function() {
   // create the DischargeSummary ABDM care context without a second round-trip —
   // see that function for why it needs them.
   let query = supabase.from('ipd_admissions')
-    .select('id,department_id,admission_date,diagnosis_primary,status,disposition,discharged_at,patients(id,uhid,name,age,gender,phone,abha_number,abha_address),beds(id,bed_number,ward_name)')
+    .select('id,department_id,admission_date,diagnosis_primary,status,disposition,discharged_at,clinically_discharged_at,charges_locked_at,patients(id,uhid,name,age,gender,phone,abha_number,abha_address),beds(id,bed_number,ward_name)')
     .eq('tenant_id', tenantId);
   if (isMySlice) {
     query = query.in('department_id', (_mySliceDeptIds && _mySliceDeptIds.length) ? _mySliceDeptIds : ['00000000-0000-0000-0000-000000000000']);
@@ -541,7 +542,7 @@ window.loadWardPatients = async function() {
     <div class="pt-list-item${_activeAdm?.id===a.id?' active':''}" data-onclick="selectPatient" data-onclick-a0="${a.id}">
       <div class="pt-li-name">${_esc(a.patients?.name)||'—'}${a.status==='clinically_discharged' ? ' <span style="font-size:9px;font-weight:700;color:#8a5000;background:#fff3e0;border-radius:6px;padding:1px 6px">DISCHARGE ORDERED</span>' : ''}</div>
       <div class="pt-li-meta">
-        Bed ${_esc(a.beds?.bed_number)||'?'} · ${_esc(a.patients?.age)||'?'}/${_esc((a.patients?.gender||'').charAt(0).toUpperCase())||'?'} · Day ${_daysSince(a.admission_date)}${wardTag}
+        Bed ${_esc(a.beds?.bed_number)||'?'} · ${_esc(a.patients?.age)||'?'}/${_esc((a.patients?.gender||'').charAt(0).toUpperCase())||'?'} · Day ${stayDays(a) + 1}${wardTag}
       </div>
       <div style="font-size:10px;color:var(--text-muted);margin-top:2px;font-style:italic">${_esc(a.diagnosis_primary)||'—'}</div>
     </div>`;
@@ -568,8 +569,82 @@ window.selectPatient = function(id) {
   // means switching tabs later can never resurrect a stale value either.
   _clearEntryForms();
   renderPatientSittings({ supabase, container: document.getElementById('rp-proc-sittings'), patientId: _activeAdm.patient_id || _activeAdm.patients?.id });   // Session 391 T1a-2
+  _loadNurseAllergies();   // A2a §516
   loadWardPatients(); // refresh active state
   loadTabData(_activeTab);
+};
+
+// ── A2a §516 (16 Dec 2026): the patient's allergies on the nursing view -- list (active first, then resolved) + Add. A nurse is an
+// allergy writer (385a, _clinical_writer_ok('allergy')); the server sets who recorded it; marking one resolved stays with the
+// consultant / PG scholar (doctor.html). DOM nodes + textContent only; a refused save shows the server's words (no false "saved").
+let _nurseAllergySeq = 0;
+const _ALLERGY_SEV = { mild: 'Mild', moderate: 'Moderate', severe: 'Severe', anaphylaxis: 'Anaphylaxis' };
+async function _loadNurseAllergies() {
+  const my = ++_nurseAllergySeq;
+  const list = document.getElementById('rp-allergy-list');
+  const sum = document.getElementById('rp-allergy-summary');
+  if (!list || !sum) return;
+  list.replaceChildren(); sum.textContent = 'Loading…';
+  document.getElementById('rp-allergy-form').hidden = true;
+  const pid = _activeAdm?.patient_id || _activeAdm?.patients?.id;
+  if (!pid) { sum.textContent = '—'; return; }
+  const { data, error } = await supabase.from('patient_allergies')
+    .select('id, allergen, allergen_type, severity, reaction, status, created_at')
+    .eq('tenant_id', tenantId).eq('patient_id', pid).order('created_at', { ascending: false });
+  if (my !== _nurseAllergySeq) return;
+  if (error) { sum.textContent = "Could not load this patient's allergies — ask the patient and check the record before any medicine."; return; }
+  const rows = (data || []).sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1));
+  const active = rows.filter(r => r.status === 'active');
+  sum.textContent = active.length ? active.map(a => a.allergen + (a.severity ? ` (${_ALLERGY_SEV[a.severity] || a.severity})` : '')).join(' · ') : 'No known allergies recorded';
+  for (const a of rows) {
+    const line = document.createElement('div');
+    line.style.cssText = 'padding:3px 0;border-top:1px solid #f0f4f2' + (a.status === 'active' ? '' : ';color:var(--text-muted)');
+    const name = document.createElement('strong'); name.textContent = a.allergen;
+    const meta = document.createElement('span');   // text only (never markup): every part through textContent
+    meta.textContent = ` (${a.allergen_type || 'other'})` + (a.severity ? ` · ${_ALLERGY_SEV[a.severity] || a.severity}` : '') + (a.reaction ? ` — ${a.reaction}` : '') + ` · recorded ${fmtISTDate(a.created_at, { day: '2-digit', month: 'short', year: 'numeric' })}` + (a.status === 'active' ? '' : ' · Resolved');
+    line.append(name, meta);
+    list.append(line);
+  }
+}
+window.nurseAllergyOpen = function() {
+  if (!_activeAdm) return;
+  const f = document.getElementById('rp-allergy-form');
+  f.hidden = false;
+  ['rp-allergen', 'rp-allergy-reaction'].forEach(id => { document.getElementById(id).value = ''; });
+  document.getElementById('rp-allergen-type').value = 'drug';
+  document.getElementById('rp-allergy-severity').value = '';
+  document.getElementById('rp-allergen').focus();
+};
+window.nurseAllergyCancel = function() { document.getElementById('rp-allergy-form').hidden = true; };
+let _nurseAllergySaving = false;
+window.nurseAllergySave = async function() {
+  if (_nurseAllergySaving) return;   // A2a security review: a double click never records the allergy twice (rows cannot be deleted)
+  const adm = _activeAdm;
+  const pid = adm?.patient_id || adm?.patients?.id;
+  if (!pid) { _alert('error', 'Choose the patient first — the allergy was not saved.'); return; }
+  const allergen = document.getElementById('rp-allergen').value.trim();
+  if (!allergen) { _alert('error', 'Write the allergen (e.g. the medicine or food).'); document.getElementById('rp-allergen').focus(); return; }
+  _nurseAllergySaving = true;
+  const saveBtn = document.querySelector('[data-onclick="nurseAllergySave"]');
+  if (saveBtn) saveBtn.disabled = true;
+  try {
+  const { error } = await supabase.from('patient_allergies').insert({
+    tenant_id: tenantId, patient_id: pid, allergen,   // the same columns as reception / doctor (the table has no admission link)
+    allergen_type: document.getElementById('rp-allergen-type').value,
+    severity: document.getElementById('rp-allergy-severity').value || null,
+    reaction: document.getElementById('rp-allergy-reaction').value.trim() || null,
+  });
+  if (error) { _alert('error', safeErrorMessage(error, 'Could not save the allergy.')); return; }
+  // the patient's allergy flag (a nurse may set it, never clear it -- _patients_column_guard); a refusal is reported, the allergy stays saved
+  const { data: flagRows, error: flagErr } = await supabase.from('patients').update({ has_allergies: true }).eq('id', pid).eq('tenant_id', tenantId).select('id');
+  const flagOk = !flagErr && (flagRows || []).length > 0;   // 0 rows = refused by the row rules (353A: never a false "done")
+  _alert(flagOk ? 'success' : 'warning', flagOk ? 'Allergy saved.'
+    : 'Allergy saved. The patient\'s allergy flag could not be updated' + (flagErr ? ': ' + safeErrorMessage(flagErr, 'error') : ' (your role cannot change it) — ask the doctor or reception.'));
+  if (_activeAdm?.id === adm.id) await _loadNurseAllergies();
+  } finally {
+    _nurseAllergySaving = false;
+    if (saveBtn) saveBtn.disabled = false;
+  }
 };
 
 // Session 205: resets every tab's "new entry" input fields (never their read-side history/list --
@@ -717,7 +792,7 @@ async function loadVitals() {
   const tbody = document.getElementById('vitals-tbody');
   if (!data?.length) { tbody.innerHTML='<tr><td colspan="8" style="text-align:center;padding:16px;color:var(--text-muted)">No vitals recorded yet</td></tr>'; return; }
   tbody.innerHTML = data.map(v => `<tr>
-    <td>${new Date(v.recorded_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short'})} ${new Date(v.recorded_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</td>
+    <td>${new Date(v.recorded_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',timeZone:'Asia/Kolkata'})} ${new Date(v.recorded_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})}</td>
     <td>${v.temperature||'—'}</td>
     <td class="${v.pulse&&(v.pulse<40||v.pulse>130)?'alert-val':''}">${v.pulse||'—'}</td>
     <td class="${v.respiratory_rate&&(v.respiratory_rate<8||v.respiratory_rate>30)?'alert-val':''}">${v.respiratory_rate||'—'}</td>
@@ -931,7 +1006,7 @@ window.saveNote = async function() {
   if (!_activeAdm) return;
   const note = document.getElementById('note-text').value.trim();
   if (!note) { alert('Enter a note.'); return; }
-  const time = document.getElementById('note-time').value || new Date().toTimeString().slice(0,5);
+  const time = document.getElementById('note-time').value || istHourMinute().hhmm;
   const { error } = await supabase.from('nursing_notes').insert({
     tenant_id:    tenantId,
     admission_id: _activeAdm.id,
@@ -1239,7 +1314,7 @@ async function _abdmCareContextDischarge(adm, admId) {
     const ABDM_HIP_FN = 'https://xvlvifiebafvgzlixdee.supabase.co/functions/v1/abdm-hip';
     const headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` };
     const ccRef   = `IPD-${admId}`;
-    const dateStr = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+    const dateStr = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric', timeZone: 'Asia/Kolkata' });
     // Plain hyphen, not an em-dash — ABDM rejects an em-dash in careContexts[].display
     // ("ABDM-9999: Invalid display") — see ipd.js's own copy of this function.
     const display = `IPD Discharge - ${dateStr}`;
@@ -1265,7 +1340,7 @@ async function _abdmCareContextDischarge(adm, admId) {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function _fmtDate(d) { if(!d)return'—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); }
+function _fmtDate(d) { if(!d)return'—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); } // ist-ok: local calendar date, same day everywhere
 // A timestamptz comes back from Supabase as a UTC ISO string -- .slice(11,16) on it
 // shows raw UTC, not the IST wall-clock time a nurse actually entered (real bug found
 // live, Session 259: a Virechana Vega logged at 08:20 IST displayed as its UTC value
@@ -1273,8 +1348,7 @@ function _fmtDate(d) { if(!d)return'—'; return new Date(d+'T00:00:00').toLocal
 // uses the browser's own zone, which is safe here since every AyurXpert user is
 // physically in India -- same pattern already relied on elsewhere in this file (the
 // Ward Procedures log, line ~699).
-function _toIST(iso) { return iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '—'; }
-function _daysSince(d) { if(!d)return'?'; return Math.floor((Date.now()-new Date(d+'T00:00'))/86400000)+1; }
+function _toIST(iso) { return iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }) : '—'; }
 function _alert(type,msg) { notify(msg, type); }   // Session 322: shared top-layer notify()
 
 // ── NABH Risk Assessments ──────────────────────────────────────────────────────
@@ -1368,7 +1442,7 @@ async function loadRiskHistory() {
       <td style="padding:6px 10px;border-bottom:1px solid #f0f4f2;text-align:center;font-weight:600">${r.morse_total ?? r.braden_total ?? '—'}</td>
       <td style="padding:6px 10px;border-bottom:1px solid #f0f4f2;text-align:center"><span style="font-size:11px;font-weight:600;color:${riskColor[r.risk_level]||'#333'};background:${riskColor[r.risk_level]||'#333'}15;padding:2px 8px;border-radius:10px">${riskLabel[r.risk_level] || r.risk_level || '—'}</span></td>
       <td style="padding:6px 10px;border-bottom:1px solid #f0f4f2">${_esc(r.profiles?.full_name)||'—'}</td>
-      <td style="padding:6px 10px;border-bottom:1px solid #f0f4f2;color:var(--text-muted)">${new Date(r.assessment_datetime).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'})}</td></tr>`).join('')}
+      <td style="padding:6px 10px;border-bottom:1px solid #f0f4f2;color:var(--text-muted)">${new Date(r.assessment_datetime).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Kolkata'})}</td></tr>`).join('')}
     </tbody></table>`;
 }
 
@@ -1509,7 +1583,7 @@ async function loadPkCarePlan() {
     return `<div style="border:1.5px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:14px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
         <div style="font-weight:700;font-size:13px;color:var(--green-deep)">Plan — ${_esc(p.status)}</div>
-        <div style="font-size:11px;color:var(--text-muted)">Created ${_fmtDate((p.created_at || '').slice(0, 10))}</div>
+        <div style="font-size:11px;color:var(--text-muted)">Created ${_fmtDate(istDateOf(p.created_at))}</div>
       </div>
       <div style="overflow-x:auto">
       <table style="width:100%;font-size:12px;border-collapse:collapse">
@@ -1651,7 +1725,7 @@ window.openSnehaSignsModal = function(doseId) {
   fill('sneha-ayoga-list', PK_AYOGA_SIGNS, d.ayoga_signs);
   document.getElementById('sneha-notes').value = d.notes || '';
   document.getElementById('sneha-jeerna-observed').textContent = d.jeerna_observed_at
-    ? `Jeerna first recorded ${_fmtDate(d.jeerna_observed_at.slice(0, 10))} ${_toIST(d.jeerna_observed_at)}` : '';
+    ? `Jeerna first recorded ${_fmtDate(istDateOf(d.jeerna_observed_at))} ${_toIST(d.jeerna_observed_at)}` : '';
   document.getElementById('sneha-signs-modal-overlay').style.display = 'flex';
 };
 window.closeSnehaSignsModal = function() { document.getElementById('sneha-signs-modal-overlay').style.display = 'none'; };
@@ -1805,9 +1879,9 @@ window.startVireAssessment = async function(assessmentId) {
 function _istISO(dateStr, timeStr) {
   return timeStr ? `${dateStr}T${timeStr}:00+05:30` : null;
 }
+// A2a (item 45): "now" as IST HH:MM -- saved back with +05:30 (_istISO), so the device's own clock must not leak in
 function _nowHHMM() {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return istHourMinute().hhmm;
 }
 
 // ── Add Vega modal (single, rare bedside case) ──────────────────────────────────────

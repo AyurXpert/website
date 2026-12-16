@@ -363,7 +363,7 @@ window.exportEnrolCSV = function() {
 // ── Helpers ───────────────────────────────────────────
 function _fmtDate(d) {
   if (!d) return '—';
-  return new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+  return new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' }); // ist-ok: local calendar date, same day everywhere
 }
 function _seasonLabel(s) {
   return {vasanta:'Vasanta',sharad:'Sharad',hemanta:'Hemanta',shishira:'Shishira',grishma:'Grishma',varsha:'Varsha',custom:'Custom'}[s] || _esc(s);

@@ -275,5 +275,5 @@ window.cancelSession = async function(id) {
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); }
+function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); } // ist-ok: local calendar date, same day everywhere
 function _alert(type, msg) { notify(msg, type); }   // Session 323: shared top-layer notify()

@@ -88,7 +88,7 @@ async function loadProtocolList() {
       <td><strong>${_esc(p.display_name)}</strong><div style="font-size:11px;color:var(--text-muted)">${_esc(p.procedure_key)}</div></td>
       <td><span class="status-badge status-${_esc(p.status)}">${_esc(STATUS_LABEL[p.status] || p.status)}</span></td>
       <td>${p.price_amount != null ? '₹' + _esc(String(p.price_amount)) : '—'}</td>
-      <td style="font-size:12px;color:var(--text-muted)">${new Date(p.updated_at).toLocaleDateString('en-IN')}</td>
+      <td style="font-size:12px;color:var(--text-muted)">${new Date(p.updated_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
       <td>
         ${canEdit ? `<button class="act-btn act-edit" data-onclick="editProtocol" data-onclick-a0="${_esc(p.id)}">✏️ Edit</button>` : ''}
         ${canEdit ? `<button class="act-btn act-delete" data-onclick="deleteProtocol" data-onclick-a0="${_esc(p.id)}">🗑 Delete</button>` : ''}

@@ -546,7 +546,7 @@ function _amountText(f) {
     return `${money(Math.min(...a))}–${money(Math.max(...a))} (by bed category)`;
   }
   return money(base) + (_hasActivePromo(f)
-    ? ` · 🎁 ₹${parseFloat(f.promo_price).toLocaleString('en-IN')} until ${new Date(f.promo_valid_until).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}` : '');
+    ? ` · 🎁 ₹${parseFloat(f.promo_price).toLocaleString('en-IN')} until ${new Date(f.promo_valid_until).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' })}` : '');
 }
 // Session 386b-2b (F7): the grouped list (js/modules/billing/feeStructureList.js) -- mounted again after every load of the fees
 function _mountFeeList() {
@@ -1478,7 +1478,7 @@ window.exportPdf = function() {   // 386b-2b (F7): the whole list
   const scopeLabel = 'All Departments';
   const _tenantCache = JSON.parse(sessionStorage.getItem('ayurxpert_tenant') || '{}');
   const orgName = document.querySelector('.ax-name')?.textContent?.trim() || _tenantCache.name || 'Hospital';
-  const now = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+  const now = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric', timeZone: 'Asia/Kolkata' });
   const statusLabels = { pending:'Pending', dept_approved:'Dept. Approved', active:'Active', rejected:'Rejected' };
 
   const bodyRows = rows.map((f, i) => `<tr class="${i % 2 === 0 ? '' : 'alt'}">

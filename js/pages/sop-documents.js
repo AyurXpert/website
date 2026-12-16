@@ -264,8 +264,8 @@ window.printDoc = function(docId) {
   if (tenant?.logo_url) { const img = document.getElementById('clinic-logo'); img.src = tenant.logo_url; img.style.display = ''; }
 
   document.getElementById('print-doc-title').textContent = doc.display_name;
-  document.getElementById('print-doc-meta').textContent = `Department: ${_department.charAt(0).toUpperCase() + _department.slice(1)} · Finalized ${doc.reviewed_at ? new Date(doc.reviewed_at).toLocaleDateString('en-IN') : ''}`;
-  document.getElementById('print-doc-footer-date').textContent = `Printed ${new Date().toLocaleDateString('en-IN')}`;
+  document.getElementById('print-doc-meta').textContent = `Department: ${_department.charAt(0).toUpperCase() + _department.slice(1)} · Finalized ${doc.reviewed_at ? new Date(doc.reviewed_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : ''}`;
+  document.getElementById('print-doc-footer-date').textContent = `Printed ${new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}`;
 
   const section = (label, val) => val ? `<div class="print-section"><div class="print-section-label">${_esc(label)}</div><div class="print-section-body">${_esc(val)}</div></div>` : '';
   document.getElementById('print-doc-body').innerHTML = [

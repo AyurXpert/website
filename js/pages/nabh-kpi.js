@@ -25,7 +25,7 @@ for (let i = 0; i < 12; i++) {
   // Built from d's own year/month: d is local midnight on the 1st, and toISOString() (UTC) turned
   // it into the previous day — every option's value was the month BEFORE its label (TODO §59).
   const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  const lbl = d.toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+  const lbl = d.toLocaleDateString('en-IN',{month:'long',year:'numeric'}); // ist-ok: local calendar date, same day everywhere
   const opt = new Option(lbl, val);
   if (i === 1) opt.selected = true; // default: last month
   monthSel.append(opt);

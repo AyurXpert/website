@@ -21,7 +21,7 @@ import { computeRoomTariff } from '../modules/billing/roomTariff.js';
 import { renderPromoBanner } from '../components/promoBanner.js';
 import { renderD3Menu, setD3Active, setD3Count, d3MenuToggle } from '../components/d3Menu.js';   // D3 (spec §2.3)
 import { openTimePicker, formatTime12 } from '../components/timePicker.js';
-import { localDateStr, todayLocalStr, istDateStr, todayISTStr, istDayStartUTC, istMonthStr } from '../utils/dateUtils.js';
+import { localDateStr, todayLocalStr, istDateStr, todayISTStr, istDayStartUTC, istMonthStr, istHourMinute } from '../utils/dateUtils.js';
 import { loadVisitTimeline, resetVisitTimeline, getProgressData, setProgressData, isProgressMissing } from '../modules/patient/visitTimeline.js';
 import { loadMyPatients, resetMyPatients } from '../modules/patient/myPatients.js';
 import { uhidOf } from '../utils/uhid.js';
@@ -35,6 +35,7 @@ import { loadLabCatalogue, namesBySection } from '../modules/lab/catalogue.js';
 import { loadMyPkSessions, resetMyPkSessions } from '../modules/panchakarma/myPkSessions.js';
 import { initAlertBell } from '../components/alertBell.js';
 import { loadAwaitingDeposit, loadDepositWaivers } from '../modules/ipd/admissionCounter.js';
+import { namasteLabelText, attachNamasteLabels } from '../utils/namasteLabel.js';
 import { findingsLines, vitalsPrefill, queueOrder, payState, triageLabel } from '../modules/screening/findings.js';   // Session 374B
 import { abhaText, loadLinkProblems, renderLinkProblems } from '../modules/abdm/linkStatus.js';   // Session 375 (§410 / §411)
 import { abdmOn, soonBox, closeAbdmPanel } from '../modules/abdm/comingSoon.js';   // Session 379a
@@ -169,6 +170,7 @@ let _pendingDraftNotes = null;  // fetched draft's form_data, held while the res
 let _finalMode = false;
 let _awaitHasRx = false;
 let _progressRemindOk = false;   // the progress reminder panel's "Complete anyway"
+let _noRxConfirmOk = false;      // A2a §817: the "no prescription" panel's "Complete without a prescription"
 
 // Session 399c-P (doctor inventory T6 / T10 / T11): ONE load token per opened patient. Every open / close moves it on; an answer that
 // arrives for an older open (allergies, the procedure box, lab results, a Care Plan banner, the draft offer ...) is dropped, never drawn
@@ -234,7 +236,7 @@ function _d3FormSnapshot() {
   const d = { chief_complaint: val('h-complaint'), prescription_json: _getRxData(), disposition: document.querySelector('input[name=disposition]:checked')?.value || 'opd',
     opd_outcome: _opdOutcome(), outcome_chosen: _d3OutcomeChosen,
     provisional_modern: val('as-provisional-modern'), provisional_ayurveda: val('as-provisional-ayurveda'), modern_diagnosis: val('d-modern'),
-    ayurveda_diagnosis: val('d-ayurveda') || val('d-namc-label') };
+    ayurveda_diagnosis: val('d-ayurveda') || _namcFallbackText() };
   const ids = { bp_systolic: 'v-bp-s', bp_diastolic: 'v-bp-d', pulse_rate: 'v-pulse', temperature: 'v-temp', weight: 'v-weight', spo2: 'v-spo2', resp_rate: 'v-rr',
     sys_cvs: 'sys-cvs', sys_rs: 'sys-rs', sys_cns: 'sys-cns', sys_pa: 'sys-pa', sys_msk: 'sys-msk', sys_skin: 'sys-skin', exam_modern_notes: 'exam-modern-notes',
     nadi: 'a-nadi', mala: 'a-mala', mutra: 'a-mutra', jihwa: 'a-jihwa', shabda: 'a-shabda', sparsha: 'a-sparsha', druk: 'a-druk', akriti: 'a-akriti',
@@ -434,7 +436,7 @@ async function _checkForConsultationDraft(visitId) {
     if (data) {
       _pendingDraftNotes = data.form_data;
       document.getElementById('draft-resume-when').textContent =
-        new Date(data.updated_at).toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
+        new Date(data.updated_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
       banner.style.display = 'flex';
     }
   } catch (err) {
@@ -549,11 +551,11 @@ let _activeReferralId = null;
 let _vishaCurrentId = null;   // Session 386e (owner Q3): the Visha register entry of the open visit that is not yet corrected
 
 // ── Date label ────────────────────────────────────
-document.getElementById('q-date').textContent = new Date().toLocaleDateString('en-IN', {
+document.getElementById('q-date').textContent = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata',
   weekday: 'long', day: 'numeric', month: 'long'
 });
 
-function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); }
+function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); } // ist-ok: local calendar date, same day everywhere
 
 // ── Wait time ─────────────────────────────────────
 // Semgrep coverage review (26 Oct 2026): visits.meeting_url is free text -- only an https: link is used, else the generated Jitsi room
@@ -799,7 +801,7 @@ async function _loadAbdmRequests(filter = _abdmReqFilter, silent = false) {
   const cards = rows.map(c => {
     const s = norm(c);
     const col = stColor[s] || '#888';
-    const d = new Date(c.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    const d = new Date(c.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
     const types = (c.requested_hi_types || c.hi_types || []).map(t => HI_SHORT[t] || t).join(' · ');
     return `<div class="q-card" style="cursor:pointer" data-onclick="_openAbdmRequestRow" data-onclick-a0="${_esc(c.id)}" data-onclick-a1="${_esc(s)}" data-onclick-a2="${_esc(c.patient_id || '')}">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
@@ -1173,7 +1175,7 @@ function _ipdCard(a, f) {
   // periods, which showed "Day 1" the morning after an evening admission.
   const _ld = d => (String(d).length === 10 ? String(d) : istDateStr(d));
   const day = Math.max(1, Math.round((new Date(_ld(new Date()) + 'T00:00:00') - new Date(_ld(a.admission_date || a.admitted_at) + 'T00:00:00')) / 86400000) + 1);
-  const admDate = new Date(a.admission_date || a.admitted_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  const admDate = new Date(a.admission_date || a.admitted_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' });
   const planned = a.advice?.expected_duration_days;
   const ipdUrl = `ipd.html?admission_id=${encodeURIComponent(a.id)}`;
   const chips = [];
@@ -1340,7 +1342,7 @@ async function searchPastPatients(query) {
 
   list.innerHTML = patients.map(p => {
     const lv = visitMap[p.id];
-    const lastDate = lv ? new Date(lv.created_at).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' }) : null;
+    const lastDate = lv ? new Date(lv.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day:'2-digit', month:'short', year:'numeric' }) : null;
     return `<div class="q-card" data-onclick="openPatientHistory" data-onclick-a0="${_esc(p.id)}">
       <div class="q-card-top">
         <div class="q-token" style="background:#f3f4f6;color:#6b7280;font-size:9px;font-weight:700;min-width:36px">HIST</div>
@@ -1384,11 +1386,12 @@ window.openPatientHistory = _switchGuard(async function(patientId) {
 
   // Step 2: consultation notes + prescriptions (separate queries — avoids deep-nest join failures)
   const { data: allNotes } = visitIds.length
-    ? await supabase.from('consultation_notes').select('visit_id, diagnosis_namc_label, diagnosis_icd10_label, provisional_ayurveda, clinical_notes').in('visit_id', visitIds)
+    ? await supabase.from('consultation_notes').select('visit_id, diagnosis_namc_label, diagnosis_namc_code, diagnosis_icd10_label, provisional_ayurveda, clinical_notes').in('visit_id', visitIds)
     : { data: [] };
 
   const notesMap = {};
   (allNotes || []).forEach(n => { notesMap[n.visit_id] = n; });
+  await attachNamasteLabels(supabase, allNotes || []);   // A2a §840
 
   // Prescriptions: two steps (prescriptions → prescription_items)
   const { data: rxHeaders } = visitIds.length
@@ -1432,10 +1435,10 @@ window.openPatientHistory = _switchGuard(async function(patientId) {
   const catLabel = { opd:'OPD', followup:'Follow-up', panchakarma:'Panchakarma', emergency:'Emergency', teleconsultation:'Teleconsult', camp:'Camp' };
 
   const visitsHtml = (visits || []).map(v => {
-    const date    = new Date(v.created_at).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+    const date    = new Date(v.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day:'2-digit', month:'short', year:'numeric' });
     const notes   = notesMap[v.id] || null;
     const rxItems = rxMap[v.id] || [];
-    const diag    = notes?.diagnosis_namc_label || notes?.diagnosis_icd10_label || null;
+    const diag    = notes?._namc?.text || notes?.diagnosis_namc_label || notes?.diagnosis_icd10_label || null;
     const rxHtml  = rxItems.length
       ? rxItems.map(r => `<div style="padding:5px 0;border-bottom:1px solid #f0ede5;font-size:13px">
           <strong>${_esc(r.medicine_name)}</strong>
@@ -1655,7 +1658,7 @@ async function loadAwaitingReports() {
     name.textContent = `${r.patient_name || '—'} · ${r.uhid || '—'}${r.doctor_id !== userId ? ' · ' + (r.doctor_name || '—') : ''}`;
     const meta = document.createElement('div');
     meta.style.color = 'var(--text-mid)';
-    meta.textContent = `Since ${day(r.awaiting_since)} · reports ready ${r.orders_ready} of ${r.orders_ready + r.orders_open} · closes ${new Date(r.closes_on + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} if not back`;
+    meta.textContent = `Since ${day(r.awaiting_since)} · reports ready ${r.orders_ready} of ${r.orders_ready + r.orders_open} · closes ${new Date(r.closes_on + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} if not back`; // ist-ok: local calendar date, same day everywhere
     row.append(name, meta);
     const tags = document.createElement('div');
     const tag = (txt, css) => { const t = document.createElement('span'); t.className = 'badge'; t.style.cssText = css + ';margin-right:4px'; t.textContent = txt; tags.append(t); };
@@ -1772,7 +1775,7 @@ async function loadIncomingReferrals() {
         <span class="ref-card-name">${_esc(r.patients?.name || '—')}</span>
         <span class="ref-urg ${r.urgency}">${_esc(urgLabel[r.urgency] || r.urgency)}</span>
       </div>
-      <div class="ref-card-meta">From: ${_esc(r.referring_doctor?.full_name || '—')} · ${_esc(r.source_opd?.name || '—')} · ${new Date(r.referred_at).toLocaleDateString('en-IN')}</div>
+      <div class="ref-card-meta">From: ${_esc(r.referring_doctor?.full_name || '—')} · ${_esc(r.source_opd?.name || '—')} · ${new Date(r.referred_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}</div>
       <div class="ref-card-reason">${_esc(r.reason)}</div>
     </div>`).join('');
 }
@@ -2087,7 +2090,7 @@ async function _startConsultation(visitId) {
         const prev = prevVisits?.[0];
         if (!prev) { followupInfo.style.display = 'none'; return; }
         document.getElementById('pt-last-visit-date').textContent =
-          new Date(prev.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+          new Date(prev.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
         document.getElementById('pt-last-diagnosis').textContent = prev.diagnosis || 'Not recorded';
         followupInfo.style.display = '';
       });
@@ -3038,9 +3041,9 @@ function _pkRenderPediatricVirechanaPanel(p, pi) {
           ⚠ No Growth Record on file for this patient. Per the document, weight-for-age determines dose tier and SAM/MAM is an outright contraindication — record a Growth Record (History tab) before finalizing this plan.
         </div>` : samMam ? `
         <div style="background:#fff3f3;border:2px solid var(--red);border-radius:5px;padding:8px 10px;font-size:11.5px;color:#7a1a1a;margin-bottom:8px;font-weight:600">
-          🚫 CONTRAINDICATED: this patient's latest Growth Record (${new Date(growth.recorded_at+'T00:00').toLocaleDateString('en-IN')}) shows ${_esc(growth.weight_percentile_band)} weight-for-age — ${growth.weight_percentile_band === '<3rd' ? 'Severe Acute Malnutrition (SAM)' : 'Moderate Acute Malnutrition (MAM)'}. The document contraindicates Virechana outright for SAM/MAM children, not just a reduced dose. This plan cannot be saved while Virechana is selected for this patient.
+          🚫 CONTRAINDICATED: this patient's latest Growth Record (${new Date(growth.recorded_at+'T00:00').toLocaleDateString('en-IN') /* // ist-ok: local calendar date, same day everywhere */}) shows ${_esc(growth.weight_percentile_band)} weight-for-age — ${growth.weight_percentile_band === '<3rd' ? 'Severe Acute Malnutrition (SAM)' : 'Moderate Acute Malnutrition (MAM)'}. The document contraindicates Virechana outright for SAM/MAM children, not just a reduced dose. This plan cannot be saved while Virechana is selected for this patient.
         </div>` : `
-        <div style="font-size:11px;color:var(--text-dark);margin-bottom:8px">✓ Latest Growth Record (${new Date(growth.recorded_at+'T00:00').toLocaleDateString('en-IN')}): weight-for-age ${_esc(growth.weight_percentile_band || '—')} — not SAM/MAM, Virechana not weight-contraindicated.</div>`}
+        <div style="font-size:11px;color:var(--text-dark);margin-bottom:8px">✓ Latest Growth Record (${new Date(growth.recorded_at+'T00:00').toLocaleDateString('en-IN') /* // ist-ok: local calendar date, same day everywhere */}): weight-for-age ${_esc(growth.weight_percentile_band || '—')} — not SAM/MAM, Virechana not weight-contraindicated.</div>`}
 
         <div class="field" style="width:220px;margin-bottom:8px">
           <label style="font-size:11px">Shuddhi dose tier (weight-for-age)</label>
@@ -3180,9 +3183,9 @@ function _pkRenderPediatricVamanaPanel(p, pi) {
           ⚠ No Growth Record on file. A poorly-nourished (SAM/MAM) child is contraindicated for Vamana per the document — record a Growth Record (History tab) before finalizing this plan.
         </div>` : samMam ? `
         <div style="background:#fff3f3;border:2px solid var(--red);border-radius:5px;padding:8px 10px;font-size:11.5px;color:#7a1a1a;margin-bottom:8px;font-weight:600">
-          🚫 CONTRAINDICATED: this patient's latest Growth Record (${new Date(growth.recorded_at+'T00:00').toLocaleDateString('en-IN')}) shows ${_esc(growth.weight_percentile_band)} weight-for-age — ${growth.weight_percentile_band === '<3rd' ? 'Severe Acute Malnutrition (SAM)' : 'Moderate Acute Malnutrition (MAM)'}. A poorly-nourished child is contraindicated for Vamana. This plan cannot be saved while Vamana is selected for this patient.
+          🚫 CONTRAINDICATED: this patient's latest Growth Record (${new Date(growth.recorded_at+'T00:00').toLocaleDateString('en-IN') /* // ist-ok: local calendar date, same day everywhere */}) shows ${_esc(growth.weight_percentile_band)} weight-for-age — ${growth.weight_percentile_band === '<3rd' ? 'Severe Acute Malnutrition (SAM)' : 'Moderate Acute Malnutrition (MAM)'}. A poorly-nourished child is contraindicated for Vamana. This plan cannot be saved while Vamana is selected for this patient.
         </div>` : `
-        <div style="font-size:11px;color:var(--text-dark);margin-bottom:8px">✓ Latest Growth Record (${new Date(growth.recorded_at+'T00:00').toLocaleDateString('en-IN')}): weight-for-age ${_esc(growth.weight_percentile_band || '—')} — not SAM/MAM.</div>`}
+        <div style="font-size:11px;color:var(--text-dark);margin-bottom:8px">✓ Latest Growth Record (${new Date(growth.recorded_at+'T00:00').toLocaleDateString('en-IN') /* // ist-ok: local calendar date, same day everywhere */}): weight-for-age ${_esc(growth.weight_percentile_band || '—')} — not SAM/MAM.</div>`}
 
         ${dravyaOptions.length ? `
         <details style="margin-bottom:8px" open>
@@ -3280,9 +3283,9 @@ function _pkRenderPediatricNasyaPanel(p, pi) {
           ⚠ No Growth Record on file. Severe malnutrition (Apatarpita/SAM/MAM) is a Nasya contraindication per the document — record a Growth Record (History tab) before finalizing this plan.
         </div>` : samMam ? `
         <div style="background:#fff3f3;border:2px solid var(--red);border-radius:5px;padding:8px 10px;font-size:11.5px;color:#7a1a1a;margin-bottom:8px;font-weight:600">
-          🚫 CONTRAINDICATED: this patient's latest Growth Record (${new Date(growth.recorded_at+'T00:00').toLocaleDateString('en-IN')}) shows ${_esc(growth.weight_percentile_band)} weight-for-age — ${growth.weight_percentile_band === '<3rd' ? 'Severe Acute Malnutrition (SAM)' : 'Moderate Acute Malnutrition (MAM)'}. Nasya is contraindicated for a severely malnourished child. This plan cannot be saved while Nasya is selected for this patient.
+          🚫 CONTRAINDICATED: this patient's latest Growth Record (${new Date(growth.recorded_at+'T00:00').toLocaleDateString('en-IN') /* // ist-ok: local calendar date, same day everywhere */}) shows ${_esc(growth.weight_percentile_band)} weight-for-age — ${growth.weight_percentile_band === '<3rd' ? 'Severe Acute Malnutrition (SAM)' : 'Moderate Acute Malnutrition (MAM)'}. Nasya is contraindicated for a severely malnourished child. This plan cannot be saved while Nasya is selected for this patient.
         </div>` : `
-        <div style="font-size:11px;color:var(--text-dark);margin-bottom:8px">✓ Latest Growth Record (${new Date(growth.recorded_at+'T00:00').toLocaleDateString('en-IN')}): weight-for-age ${_esc(growth.weight_percentile_band || '—')} — not SAM/MAM.</div>`}
+        <div style="font-size:11px;color:var(--text-dark);margin-bottom:8px">✓ Latest Growth Record (${new Date(growth.recorded_at+'T00:00').toLocaleDateString('en-IN') /* // ist-ok: local calendar date, same day everywhere */}): weight-for-age ${_esc(growth.weight_percentile_band || '—')} — not SAM/MAM.</div>`}
 
         ${binduCounts.length ? `
         <details style="margin-bottom:8px">
@@ -4488,7 +4491,7 @@ window._pkOpenCalendarView = function() {
     const rows = [];
     for (let i = 0; i < cells.length; i += 7) rows.push(`<tr>${cells.slice(i, i + 7).join('')}</tr>`);
     return `
-      <div style="font-weight:700;font-size:13px;color:var(--green-deep);margin:14px 0 6px">${m.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</div>
+      <div style="font-weight:700;font-size:13px;color:var(--green-deep);margin:14px 0 6px">${m.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) /* // ist-ok: local calendar date, same day everywhere */}</div>
       <table style="width:100%;border-collapse:collapse;table-layout:fixed">
         <thead><tr>${_PK_CAL_DOW.map(d => `<th style="font-size:10px;color:var(--text-mid);padding:3px;border:1px solid var(--border);background:var(--green-light)">${d}</th>`).join('')}</tr></thead>
         <tbody>${rows.join('')}</tbody>
@@ -4598,7 +4601,7 @@ function _pkRenderDatePicker(pi) {
     <div style="border:1px solid var(--green-mid);border-radius:6px;padding:10px 12px;margin-top:8px;background:#fafff7">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
         <button type="button" data-onclick="_pkDatePickerNav" data-onclick-a0="${pi}" data-onclick-a1="-1" style="width:26px;height:26px;border:1px solid var(--border);border-radius:5px;background:#fff;cursor:pointer">‹</button>
-        <div style="font-weight:700;font-size:12.5px;color:var(--green-deep)">${new Date(y, mo, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</div>
+        <div style="font-weight:700;font-size:12.5px;color:var(--green-deep)">${new Date(y, mo, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) /* // ist-ok: local calendar date, same day everywhere */}</div>
         <button type="button" data-onclick="_pkDatePickerNav" data-onclick-a0="${pi}" data-onclick-a1="1" style="width:26px;height:26px;border:1px solid var(--border);border-radius:5px;background:#fff;cursor:pointer">›</button>
       </div>
       <table style="width:100%;border-collapse:collapse;table-layout:fixed">
@@ -5325,8 +5328,8 @@ async function _pkCheckExistingDraft(patientId, seq) {
   const names = (data.pk_care_plan_protocols || []).map(p => p.protocol_label).join(', ') || 'no protocols yet';
   document.getElementById('pk-existing-draft-text').textContent =
     data.status === 'draft'
-      ? `Draft by an intern / PG scholar, ${new Date(data.created_at).toLocaleDateString('en-IN')} — ${names}. Continue it and save it to finalize.`
-      : `Created ${new Date(data.created_at).toLocaleDateString('en-IN')} — ${names}. Not yet activated by Reception.`;
+      ? `Draft by an intern / PG scholar, ${new Date(data.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })} — ${names}. Continue it and save it to finalize.`
+      : `Created ${new Date(data.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })} — ${names}. Not yet activated by Reception.`;
   banner.style.display = '';
 }
 
@@ -5807,7 +5810,8 @@ function _dxSearch(inputId, dropdownId, badgeId, table, codeField, termField, su
       }
       dd.innerHTML = data.map(r => {
         const code  = r[codeField] || '';
-        const term  = r[termField] || '';
+        // A2a §840: a NAMASTE result is shown as Devanagari · readable letters, never the raw transliteration
+        const term  = table === 'namaste_codes' ? namasteLabelText(r).replace(/\s*\([^()]*\)$/, '') : (r[termField] || '');
         const sub   = subField ? (r[subField] || '') : '';
         return `<div class="dx-item" data-code="${_esc(code)}" data-term="${_esc(term)}" data-row='${_esc(JSON.stringify(r))}'>
           <span class="dx-item-code">${_esc(code)}</span><span class="dx-item-term">${_esc(term)}</span>
@@ -5838,10 +5842,25 @@ function _initNamaste() {
   );
 }
 
+// A2a §840: when no Ayurveda diagnosis is written, the NAMASTE pick fills it -- in its readable form (Devanagari · letters (code))
+// when picked in this browser, else the stored term (a restored draft)
+function _namcFallbackText() {
+  const el = document.getElementById('d-namc-label');
+  if (!el) return '';
+  const v = el.value.trim();
+  const code = document.getElementById('d-namc-code')?.value.trim() || '';
+  return v ? (el.dataset.readableFor === `${code}|${v}` && el.dataset.readable ? el.dataset.readable : v) : '';
+}
+
 // Session 807: one path for a NAMC pick (the search list and the Swasthya Rakshana choice)
 function _pickNamc(row) {
       document.getElementById('d-namc-code').value  = row.namc_code || '';
-      document.getElementById('d-namc-label').value = row.namc_term || '';
+      // the stored label stays the OFFICIAL NAMASTE term (it is the coding's display text in the ABDM health record, fhirBuild.ts);
+      // A2a §840: the readable form "सन्धिगतवातः · Sandhigata Vata (SP12)" is kept beside it for the screen and the printed fallback
+      const _lbl = document.getElementById('d-namc-label');
+      _lbl.value = row.namc_term || '';
+      _lbl.dataset.readable = namasteLabelText(row) || '';
+      _lbl.dataset.readableFor = `${row.namc_code || ''}|${_lbl.value}`;   // used only while the boxes still hold THIS code + term (a restore / reset never inherits it)
       document.getElementById('d-icd11-code').value = row.name_english || '';
       // Auto-fill modern diagnosis with English name (if empty)
       const modEl = document.getElementById('d-modern');
@@ -5854,13 +5873,14 @@ function _pickNamc(row) {
       badge.style.display = '';
       badge.innerHTML = `<div class="dx-badge">
         <span class="dx-badge-code">${_esc(row.namc_code)}</span>
-        <span class="dx-badge-label">${_esc(row.namc_term)}</span>
+        <span class="dx-badge-label">${_esc(namasteLabelText(row).replace(/\s*\([^()]*\)$/, '') || row.namc_term)}</span>
         <span class="dx-badge-icd11">${_esc(icd11)}</span>
         <button class="dx-badge-clear" title="Clear" data-onclick="_clearNamaste">×</button>
       </div>`;
 }
 
 window._clearNamaste = function() {
+  { const l = document.getElementById('d-namc-label'); if (l) { delete l.dataset.readable; delete l.dataset.readableFor; } }   // A2a §840
   ['d-namc-code','d-namc-label','d-icd11-code','d-namc-search'].forEach(id => {
     document.getElementById(id).value = '';
   });
@@ -6472,7 +6492,7 @@ async function _collectConsultationFields() {
       clinical_reasoning:  document.getElementById('as-reasoning').value.trim(),
       // Diagnosis
       modern_diagnosis:      document.getElementById('d-modern').value.trim(),
-      ayurveda_diagnosis:    document.getElementById('d-ayurveda').value.trim() || document.getElementById('d-namc-label').value.trim(),
+      ayurveda_diagnosis:    document.getElementById('d-ayurveda').value.trim() || _namcFallbackText(),
       diagnosis_namc_code:   document.getElementById('d-namc-code').value.trim(),
       diagnosis_namc_label:  document.getElementById('d-namc-label').value.trim(),
       diagnosis_icd10_code:  document.getElementById('d-icd10-code').value.trim(),
@@ -6529,6 +6549,17 @@ document.getElementById('btn-complete').addEventListener('click', () => {
     return;
   }
   _progressRemindOk = false;
+  // A2a §817 (owner decision 7, 16 Dec 2026): completing with NO medicine -- the "without prescription" outcome, an admission, a
+  // referral, or a consultant finalising a trainee's draft -- is confirmed in an in-page panel first (never a native confirm()).
+  const noRxText = _noRxConfirmOk ? '' : _noRxConfirmText();
+  if (noRxText) {
+    const panel = document.getElementById('norx-confirm-panel');
+    document.getElementById('norx-confirm-text').textContent = noRxText;
+    panel.hidden = false;
+    panel.querySelector('button')?.focus();
+    return;
+  }
+  _noRxConfirmOk = false;
   // Session 127 -- a trainee never has finalize authority, regardless of
   // whether this visit came from their own department queue or (in principle)
   // anywhere else; everyone else keeps the exact existing behaviour.
@@ -6538,6 +6569,33 @@ window.progressRemindAnyway = function() {
   document.getElementById('progress-remind-panel').hidden = true;
   _progressRemindOk = true;
   document.getElementById('btn-complete').click();
+};
+// A2a §817: the panel's sentence ('' = no panel). A trainee submits for review (the consultant confirms when finalising); a visit
+// waiting for reports and a final note after an earlier prescription are not "no prescription" completions.
+function _noRxConfirmText() {
+  if (_isTrainee || !_activeVisitId) return '';
+  if (_getRxData().length) return '';
+  const disp = document.querySelector('input[name=disposition]:checked')?.value || 'opd';
+  const outcome = disp === 'opd' ? _opdOutcome() : disp;
+  if (outcome === 'awaiting_reports' || outcome === 'awaiting_today') return '';
+  if (_finalMode && _awaitHasRx) return '';
+  const note = document.getElementById('opd-outcome-note')?.value.trim() || '';
+  const draft = _activeDraftId ? 'You are finalising a trainee\'s draft. ' : '';
+  // the reason is asked for first (completeConsultation names it); the panel then confirms the written reason
+  if (outcome === 'no_prescription') return note.length < 5 ? '' : `${draft}No prescription — complete this consultation anyway? Reason recorded: "${note}"`;
+  if (disp === 'admission') return `${draft}No prescription — send the admission advice and complete without a prescription?`;
+  if (disp === 'referral') return `${draft}No prescription — complete the referral without a prescription?`;
+  if (_activeDraftId && outcome !== 'prescription') return `${draft}No prescription — complete it anyway?`;
+  return '';
+}
+window.norxConfirmAnyway = function() {
+  document.getElementById('norx-confirm-panel').hidden = true;
+  _noRxConfirmOk = true;
+  document.getElementById('btn-complete').click();
+};
+window.norxConfirmBack = function() {
+  document.getElementById('norx-confirm-panel').hidden = true;
+  _switchTab('rx');
 };
 window.progressRemindRecord = function() {
   document.getElementById('progress-remind-panel').hidden = true;
@@ -6775,7 +6833,7 @@ async function _abdmCreateCareContext(visitId, patient, notes, disposition, hasR
     const h = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` };
 
     const hiType = disposition === 'admission' ? 'DischargeSummary' : 'OPConsultation';
-    const dateStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    const dateStr = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });   // A2a (owner Q2, 16 Dec 2026): the IST day
     const careContextRef = `VISIT-${visitId}`;
     const display        = `OPD Consultation - ${dateStr}`;
 
@@ -7033,7 +7091,7 @@ function _renderConsentList(consents) {
     const erasePassed  = effStatus === 'expired' && c.status === 'granted';
 
     const col   = statusColor[effStatus] || '#888';
-    const date  = new Date(c.created_at).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+    const date  = new Date(c.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day:'2-digit', month:'short', year:'numeric' });
     const note  = erasePassed
       ? '⏱ This consent has reached its data-retention (erase) date. Health records are no longer available for viewing.'
       : (complianceNote[c.status] || null);
@@ -7231,7 +7289,7 @@ window._openEraseTimePicker = _openEraseTimePicker;
 function _fmtD(x) {
   if (!x) return '';
   const d = new Date(x);
-  return isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
 }
 function _fhirResolve(byRef, ref) {
   if (!ref) return null;
@@ -7622,7 +7680,7 @@ async function _loadReceivedRecords(consentId, consentStatus) {
 
   const timelineHtml = sortedDates.map(dk => {
     const dateLabel = dk === 'z_unknown' ? 'Date Unknown'
-      : new Date(dk + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
+      : new Date(dk + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' }); // ist-ok: local calendar date, same day everywhere
 
     const cards = byDate[dk].map(r => {
       const src   = r.source_display || r.hip_id || 'Unknown Facility';
@@ -7830,11 +7888,11 @@ function _renderImmHistory(data) {
   histEl.innerHTML = `<table class="imm-history-tbl">
     <thead><tr><th>Date</th><th>Vaccine</th><th>Dose</th><th>Batch</th><th>Next Due</th></tr></thead>
     <tbody>${data.map(r => `<tr>
-      <td>${new Date(r.given_date+'T00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}</td>
+      <td>${new Date(r.given_date+'T00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) /* // ist-ok: local calendar date, same day everywhere */}</td>
       <td style="font-weight:600">${_esc(r.vaccine_name)}</td>
       <td>${_esc(r.dose_number||'—')}</td>
       <td style="color:var(--text-muted)">${_esc(r.batch_number||'—')}</td>
-      <td>${r.next_due_date ? new Date(r.next_due_date+'T00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—'}</td>
+      <td>${r.next_due_date ? new Date(r.next_due_date+'T00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) /* // ist-ok: local calendar date, same day everywhere */ : '—'}</td>
     </tr>`).join('')}</tbody>
   </table>`;
 }
@@ -7918,7 +7976,7 @@ async function _abdmCareContextImmunization(patient) {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) return;
     const h = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` };
-    const dateStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    const dateStr = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
     const ccRef   = `IMM-${patient.id}`;
     const display = `Immunization Record - ${dateStr}`;
 
@@ -8069,7 +8127,7 @@ async function _loadGrowthHistory(patientId) {
       <tbody>${data.map(r => {
         const yrn = Math.floor(r.age_months/12), mon = r.age_months%12;
         return `<tr>
-          <td>${new Date(r.recorded_at+'T00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}</td>
+          <td>${new Date(r.recorded_at+'T00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) /* // ist-ok: local calendar date, same day everywhere */}</td>
           <td>${yrn>0?yrn+'y ':''}${mon}m</td>
           <td>${r.weight_kg ? r.weight_kg+' kg' : '—'}</td>
           <td>${r.height_cm ? r.height_cm+' cm' : '—'}</td>
@@ -8463,7 +8521,7 @@ window.printSwasthyaCard = function() {
   if (!_activePatient) return;
 
   const tenant  = JSON.parse(sessionStorage.getItem('ayurxpert_tenant') || '{}');
-  const date    = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+  const date    = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day:'2-digit', month:'short', year:'numeric' });
   const prakriti = document.getElementById('ay-prakriti').value || '';
   const agni    = document.getElementById('d-agni').value || document.getElementById('ay-agni').value || '';
   const koshta  = document.getElementById('ay-koshta').value || '';
@@ -8486,7 +8544,7 @@ window.printSwasthyaCard = function() {
   const dinText = vihara || defaultDinacharya;
 
   const fuStr = fuDate
-    ? `<strong style="color:#1a4a2e">${new Date(fuDate + 'T00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'})}</strong>${fuNotes ? ' — ' + _esc(fuNotes) : ''}`
+    ? `<strong style="color:#1a4a2e">${new Date(fuDate + 'T00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'})}</strong>${fuNotes ? ' — ' + _esc(fuNotes) : ''}` // ist-ok: local calendar date, same day everywhere
     : 'As advised by doctor';
 
   document.getElementById('sc-print').innerHTML = `
@@ -8599,7 +8657,7 @@ document.getElementById('btn-print-rx').addEventListener('click', async () => {
 
   const tenant = JSON.parse(sessionStorage.getItem('ayurxpert_tenant') || '{}');
   const rx   = _getRxData();
-  const date = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+  const date = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day:'2-digit', month:'short', year:'numeric' });
   // Everything typed below is escaped with _esc() — these went into innerHTML raw before.
   const val      = id => document.getElementById(id).value;
   const dxModern = val('d-modern'),    dxAyur  = val('d-ayurveda');
@@ -8639,7 +8697,7 @@ document.getElementById('btn-print-rx').addEventListener('click', async () => {
         ${rxInstr ? `<p style="font-size:11px;color:#4a6352;margin-top:8px">${_esc(rxInstr)}</p>` : ''}
         ${pathya ? `<div style="margin-top:12px;font-size:11px"><strong>Pathya:</strong> ${_esc(pathya)}</div>` : ''}
         ${apathya ? `<div style="font-size:11px"><strong>Apathya:</strong> ${_esc(apathya)}</div>` : ''}
-        ${fuDate ? `<div style="font-size:11px;margin-top:8px">Review on: <strong>${new Date(fuDate).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}</strong> ${fuNotes ? '— ' + _esc(fuNotes) : ''}</div>` : ''}
+        ${fuDate ? `<div style="font-size:11px;margin-top:8px">Review on: <strong>${new Date(fuDate).toLocaleDateString('en-IN',{ timeZone: 'UTC',day:'2-digit',month:'short',year:'numeric'})}</strong> ${fuNotes ? '— ' + _esc(fuNotes) : ''}</div>` : ''}
         <div style="margin-top:24px;text-align:center;font-size:11px;color:#8b1a1a;font-weight:600">PREVIEW ONLY — not signed, not valid until Complete Consultation is saved</div>
       </div>
     </div>
@@ -8838,7 +8896,9 @@ function _clearForm() {
   document.getElementById('final-mode-banner').hidden = true;
   document.body.classList.remove('final-mode');
   document.getElementById('progress-remind-panel').hidden = true;
-  _finalMode = false; _awaitHasRx = false; _progressRemindOk = false;
+  document.getElementById('norx-confirm-panel').hidden = true;
+  { const l = document.getElementById('d-namc-label'); if (l) { delete l.dataset.readable; delete l.dataset.readableFor; } }   // A2a §840: never the previous patient's
+  _finalMode = false; _awaitHasRx = false; _progressRemindOk = false; _noRxConfirmOk = false;
   const textInputs = [
     'h-complaint','h-duration','h-aggravating','h-relieving','h-associated','h-history',
     'np-purvarupa','np-rupa','np-samprapti','np-upashaya',
@@ -9700,7 +9760,7 @@ window.submitImgOrder = async function() {
     ipd_admission_id:    _imgOrderIpdAdm?.id || null,
     ordered_by:          userId,
     order_date:          todayLocalStr(),
-    order_time:          new Date().toTimeString().slice(0,8),
+    order_time:          istHourMinute().hhmm + ':00',
     modality:            mod,
     study_name:          study,
     priority:            document.getElementById('io-priority').value,
@@ -9987,7 +10047,7 @@ window.submitLabOrder = async function() {
   closeLabOrderModal();
   if (nextVisit) {
     alert(`📅 ${testCount} test${testCount === 1 ? '' : 's'} advised before the next visit` +
-      (dueBy ? ` (by ${new Date(dueBy + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})` : '') +
+      (dueBy ? ` (by ${new Date(dueBy + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})` : '') + // ist-ok: local calendar date, same day everywhere
       `.
 
 Not billed today. If done at our lab, the patient pays at reception on that day; if done outside, enter the result at the follow-up visit.${unpricedNote}`);
@@ -10271,7 +10331,7 @@ async function _abdmCareContextHealthDocument(patient) {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) return;
     const h = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` };
-    const dateStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    const dateStr = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
     const ccRef   = `HDOC-${patient.id}`;
     const display = `Health Document - ${dateStr}`;
 

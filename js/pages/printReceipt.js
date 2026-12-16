@@ -44,7 +44,7 @@ isDemoTenant(supabase, tenantId).then(demo => { if (demo) document.getElementByI
 
 function _fmtDateTime(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
+  return new Date(iso).toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', timeZone: 'Asia/Kolkata' });
 }
 
 async function loadReceipt() {

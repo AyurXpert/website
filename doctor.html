@@ -13,6 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <link rel="stylesheet" href="css/fonts/pj-400-500-600-700-800.css"/>
+<link rel="stylesheet" href="css/fonts/nd-400-600.css"/><!-- A2a §840: Devanagari for the NAMASTE names (owner Q1, 16 Dec 2026) -->
 <link rel="stylesheet" href="css/d3.css"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -4433,6 +4434,12 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
         <div id="progress-remind-text" style="font-size:12.5px;margin-bottom:6px">Progress since the last visit (overall improvement %) has not been recorded.</div>
         <button type="button" data-onclick="progressRemindAnyway" style="min-height:44px;padding:0 14px;background:var(--green-deep);color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer">Complete anyway</button>
         <button type="button" data-onclick="progressRemindRecord" style="min-height:44px;padding:0 14px;background:#fff;border:1px solid var(--border);border-radius:6px;cursor:pointer">Go back and record it</button>
+      </div>
+      <!-- A2a §817 (owner decision 7, 16 Dec 2026): completing with no medicine is confirmed here first (no native confirm) -->
+      <div id="norx-confirm-panel" class="action-bar-panel" hidden role="alertdialog" aria-labelledby="norx-confirm-text" style="padding:10px 14px;background:#fffbf0;border-top:1px solid #f0dca0">
+        <div id="norx-confirm-text" style="font-size:12.5px;margin-bottom:6px"></div>
+        <button type="button" data-onclick="norxConfirmAnyway" style="min-height:44px;padding:0 14px;background:var(--green-deep);color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer">Complete without a prescription</button>
+        <button type="button" data-onclick="norxConfirmBack" style="min-height:44px;padding:0 14px;background:#fff;border:1px solid var(--border);border-radius:6px;cursor:pointer">Back — add a prescription</button>
       </div>
       <!-- Session 387-J1 (D13): ✕ asks only when something was typed or changed -->
       <div id="close-confirm-panel" class="action-bar-panel" hidden role="alertdialog" aria-labelledby="close-confirm-text" style="padding:10px 14px;background:#fffbf0;border-top:1px solid #f0dca0">

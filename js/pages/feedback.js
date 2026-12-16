@@ -83,7 +83,7 @@ async function init() {
   const docLabel  = document.getElementById('visit-doctor-lbl');
   if (info.visit_date) {
     const d = new Date(info.visit_date);
-    dateLabel.textContent = d.toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' });
+    dateLabel.textContent = d.toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric', timeZone: 'Asia/Kolkata' });
   }
   if (info.doctor_name) {
     docLabel.textContent = 'Dr. ' + info.doctor_name;

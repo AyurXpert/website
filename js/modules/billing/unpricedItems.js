@@ -12,7 +12,7 @@ import { TABLE_REGISTER } from './feeSelect.js'   // rehearsal fix 2 (386b-2a): 
 const TRAINEE_DESIGS = ['pg_scholar', 'intern', 'nursing_intern']
 const TRAINEE_ROLES = ['trainee_doctor', 'student']
 
-const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—' // ist-ok: local calendar date, same day everywhere
 const rupee = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })
 const WARN = 'padding:10px 12px;border:1px solid var(--gold, #c9902a);border-left-width:4px;border-radius:6px;background:#fff8e8;font-size:12.5px;margin:6px 0'
 const ERR = 'padding:10px 12px;border:1px solid var(--red, #b03a2e);border-left-width:4px;border-radius:6px;background:#fdf0ee;font-size:12.5px;margin:6px 0'

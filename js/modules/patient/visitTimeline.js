@@ -14,6 +14,7 @@
 // trainee drafts that were never finalized.
 
 import { loadInvestigationsDue, resetInvestigationsDue } from './investigationsDue.js';
+import { attachNamasteLabels } from '../../utils/namasteLabel.js';
 import { AWAITING_SIGNOFF, DOCTOR_PROVISIONAL, isAwaitingSignOff, hiddenValueText } from '../lab/signOff.js';   // §267
 
 let _sb = null, _esc = s => String(s ?? '');
@@ -24,7 +25,7 @@ let _progRef = null;        // phase 3: the previous visit today's improvement %
 let _pendingProgress = null;// phase 3: draft values restored before the card was built
 
 const _fmtD = d => d ? new Date(d.length === 10 ? d + 'T00:00:00' : d)
-  .toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+  .toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: String(d).length === 10 ? undefined : 'Asia/Kolkata' }) : '—';
 const _okReview = r => !r || r === 'finalized';
 // Stored enum codes ('opd', 'lama', 'day_care', 'improved') -> readable labels.
 const _NICE = { opd: 'OPD', ipd: 'IPD', lama: 'LAMA', pk: 'Panchakarma' };
@@ -246,6 +247,8 @@ window.openVhVisit = async function(visitId) {
   if (token !== _loadToken || !document.querySelector(`#vh-list [data-vh-id="${visitId}"].active`)) return;
 
   const cn = (cnR.data || []).find(n => !n.is_deleted && _okReview(n.review_status)) || null;
+  if (cn) await attachNamasteLabels(_sb, [cn]);   // A2a §840
+  if (token !== _loadToken || !document.querySelector(`#vh-list [data-vh-id="${visitId}"].active`)) return;   // A2a security review: re-checked after the await
   const rxItems = (rxR.data || []).filter(r => !r.is_deleted && _okReview(r.review_status)).flatMap(r => r.prescription_items || []);
   const labs = (labR.data || []).filter(l => _okReview(l.review_status));
   const imgs = imgR.data || [];
@@ -280,7 +283,7 @@ window.openVhVisit = async function(visitId) {
     ])),
     _sec('📋 Diagnosis', _rows([
       ['Ayurveda', c.ayurveda_diagnosis || (!cn ? v.diagnosis : null)], ['Modern', c.modern_diagnosis],
-      ['NAMASTE', c.diagnosis_namc_label ? `${c.diagnosis_namc_label}${c.diagnosis_namc_code ? ' (' + c.diagnosis_namc_code + ')' : ''}` : null],
+      ['NAMASTE', c._namc ? c._namc.text + (c._namc.english ? ' — ' + c._namc.english : '') : null],
       ['ICD-10', c.diagnosis_icd10_label ? `${c.diagnosis_icd10_label}${c.diagnosis_icd10_code ? ' (' + c.diagnosis_icd10_code + ')' : ''}` : null],
       ['Provisional', [c.provisional_ayurveda, c.provisional_modern].filter(Boolean).join(' / ')],
       ['Certainty', c.diagnosis_certainty], ['Clinical notes', c.clinical_notes],

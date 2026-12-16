@@ -6,7 +6,7 @@ import { safeErrorMessage } from '../../utils/errors.js';
 
 const todayIst = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
 const plusDays = (d, n) => new Date(new Date(d + 'T00:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10);
-const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '—';
+const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '—'; // ist-ok: local calendar date, same day everywhere
 function el(tag, style, text) { const n = document.createElement(tag); if (style) n.style.cssText = style; if (text != null) n.textContent = text; return n; }
 const STATUS = { held: 'Held', scheduled: 'Booked', in_progress: 'Started', completed: 'Done', missed: 'Not done', skipped: 'Skipped', cancelled: 'Cancelled' };
 const MONEY = { paid: 'Paid', unpaid: 'Not paid', urgent: 'Urgent — owed', waived: 'Waived', unpriced: 'No price yet', credited: 'Refunded', none: '—' };

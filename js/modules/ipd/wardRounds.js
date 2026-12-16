@@ -12,7 +12,7 @@
 // countersigns (enforced server-side by trg_ward_round_guard + RLS).
 
 import { openDischarge, closeDischarge } from './dischargeSummary.js';
-import { istDateStr, todayISTStr } from '../../utils/dateUtils.js';
+import { istDateStr, todayISTStr, istDateOf, istDateTimeLocalStr } from '../../utils/dateUtils.js';
 import { renderScheduleCard } from '../scheduler/planCalendar.js';   // Session 388s1
 import { safeErrorMessage } from '../../utils/errors.js';
 
@@ -43,8 +43,9 @@ const _day = (a, d) => {
   const end = new Date(_localDate(d) + 'T00:00:00');
   return Math.max(1, Math.round((end - start) / 86400000) + 1);
 };
-const _fmtD = d => new Date(String(d).length === 10 ? d + 'T00:00:00' : d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-const _defaultLabel = () => { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 20 ? 'evening' : 'night'; };
+const _fmtD = d => new Date(String(d).length === 10 ? d + 'T00:00:00' : d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: String(d).length === 10 ? undefined : 'Asia/Kolkata' });
+// A2a (item 45): the IST hour, whatever the device's zone
+const _defaultLabel = () => { const h = Number(istDateTimeLocalStr().slice(11, 13)); return h < 12 ? 'morning' : h < 20 ? 'evening' : 'night'; };
 const _pctText = v => v > 0 ? `${v}% better` : v < 0 ? `${Math.abs(v)}% worse` : 'No change';
 
 export function isIpdRoundOpen() { return !!_adm; }
@@ -179,7 +180,7 @@ function _renderVitals() {
   const box = document.getElementById('ipdws-vitals');
   const e = _c.esc;
   box.innerHTML = _vitals
-    ? `<strong>Latest nursing vitals</strong> <span class="ipdws-muted">(${e(new Date(_vitals.recorded_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}${_vitals.shift ? ' · ' + e(_vitals.shift) : ''})</span><div>${e(_vitalsLine(_vitals)) || '—'}</div>`
+    ? `<strong>Latest nursing vitals</strong> <span class="ipdws-muted">(${e(new Date(_vitals.recorded_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }))}${_vitals.shift ? ' · ' + e(_vitals.shift) : ''})</span><div>${e(_vitalsLine(_vitals)) || '—'}</div>`
     : '<span class="ipdws-muted">No nursing vitals recorded yet for this admission.</span>';
 }
 
@@ -214,11 +215,11 @@ window.openIpdRoundNote = function(id) {
   document.querySelector(`#ipdws-list [data-ipd-note="${id}"]`)?.classList.add('active');
   document.getElementById('vh-panel-title').textContent = `Day ${_day(_adm, n.note_date)} · ${_fmtD(n.note_date)} · ${ROUND_LABEL[n.round_label] || 'Round'}`;
   document.getElementById('vh-panel-sub').textContent = [n.profiles?.full_name, n.author_is_trainee ? 'PG / Intern' : null,
-    new Date(n.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · ');
+    new Date(n.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })].filter(Boolean).join(' · ');
   const canSign = !_c.isTrainee && n.author_is_trainee && !n.countersigned_at;
   document.getElementById('vh-panel-body').innerHTML = [
     n.author_is_trainee ? `<div class="ipdws-sign ${n.countersigned_at ? 'ok' : 'wait'}">${n.countersigned_at
-      ? '✓ Countersigned ' + _c.esc(new Date(n.countersigned_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))
+      ? '✓ Countersigned ' + _c.esc(new Date(n.countersigned_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }))
       : '⏳ PG / Intern note — awaiting a doctor’s countersign'}${canSign ? ` <button type="button" class="vh-btn vh-btn-primary" data-onclick="countersignIpdRound" data-onclick-a0="${n.id}">✓ Countersign</button>` : ''}</div>` : '',
     _sec('🌡 Vitals at the time', n.vitals_snapshot ? `<div class="vh-v">${_c.esc(_vitalsLine(n.vitals_snapshot))}</div>` : ''),
     _sec('📝 Subjective', _row('Complaints', n.subjective)),
@@ -575,7 +576,7 @@ function _renderDietOrders() {
     : _dietOrders.map((d, i) => `<div class="ordm-active-row ${i === 0 ? '' : 'stopped'}">
         <div>
           <div class="ordm-active-name">${e(d.diet_type)} ${i === 0 ? '<span style="color:var(--green-deep);font-weight:600;font-size:11px">CURRENT</span>' : ''}</div>
-          <div class="ordm-active-meta">${e(new Date(d.created_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}${d.instructions ? ' · ' + e(d.instructions) : ''}</div>
+          <div class="ordm-active-meta">${e(new Date(d.created_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }))}${d.instructions ? ' · ' + e(d.instructions) : ''}</div>
         </div>
       </div>`).join('');
 }
@@ -633,7 +634,7 @@ function _renderPkTab() {
   box.innerHTML = `<div class="ordm-active-row">
       <div>
         <div class="ordm-active-name">🌸 ${e(protocols)}</div>
-        <div class="ordm-active-meta">Status: ${e(_pkPlanForAdm.status)} · Created ${e(_fmtD(_pkPlanForAdm.created_at.slice(0, 10)))}</div>
+        <div class="ordm-active-meta">Status: ${e(_pkPlanForAdm.status)} · Created ${e(_fmtD(istDateOf(_pkPlanForAdm.created_at)))}</div>
       </div>
       <div class="ordm-active-actions">
         <a class="ordm-btn ordm-btn-sign" style="text-decoration:none;display:inline-flex;align-items:center" href="ipd.html?admission_id=${encodeURIComponent(_adm.id)}">🏥 Open in IPD →</a>

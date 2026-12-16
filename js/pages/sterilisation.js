@@ -3,7 +3,7 @@ import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
-import { localDateStr } from '../utils/dateUtils.js';
+import { localDateStr, istHourMinute } from '../utils/dateUtils.js';
 import { canWriteRegister, hideRegisterWrites, showViewOnlyNote } from '../utils/registerAccess.js';
 import { initCorrections, defineCorrection, corrRowClass, corrCell, activeRows } from '../modules/registers/corrections.js';
 import { notify } from '../components/notify.js';
@@ -47,8 +47,8 @@ const todayStr = localDateStr(now);
 document.getElementById('c-date').value          = todayStr;
 document.getElementById('cycle-view-date').value = todayStr;
 document.getElementById('bi-date').value         = todayStr;
-document.getElementById('c-start').value         = now.toTimeString().slice(0,5);
-document.getElementById('bi-incub-start').value  = now.toTimeString().slice(0,5);
+document.getElementById('c-start').value         = istHourMinute(now).hhmm;
+document.getElementById('bi-incub-start').value  = istHourMinute(now).hhmm;
 
 // Sterility expiry presets (days) by packaging
 const EXPIRY_DAYS = { drum:30, peel_pouch:90, cloth_wrap:30, rigid_container:180, eto_bag:365 };

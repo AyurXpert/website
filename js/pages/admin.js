@@ -44,6 +44,8 @@ import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): repor
 // D3 (spec §2.6): the dark left menu + the Dashboard drawing
 import { renderD3Menu, setD3Active, setD3Count, d3MenuToggle, rememberedD3Item } from '../components/d3Menu.js';
 import { adminMenuGroups, ADMIN_MENU_FOOTER, renderNmd, opdBand, ipdBand, renderKpis, money, renderDeptTable, renderSmallCards, loadHospitalFigures } from '../modules/admin/d3Dashboard.js';
+import { formatINR } from '../utils/money.js';
+import { loadNamasteByCodes, namasteParts } from '../utils/namasteLabel.js';
 
 await requireAuth(['super_admin','dept_admin']);
 initNavbar();
@@ -86,7 +88,7 @@ function _bootMasterControl() {
   document.getElementById('sb-org-code').textContent  = tenant?.tenant_code || '—';
   document.getElementById('sb-org-type').textContent  = _tenantLabel(tenant?.type) + ' ·';
   document.getElementById('stats-date').textContent   =
-    new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+    new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Kolkata'});
 
   document.getElementById('sidebar-copy-code').addEventListener('click', () => {
     navigator.clipboard.writeText(tenant?.tenant_code||'')
@@ -1944,7 +1946,7 @@ async function _renderLeaveHolidays(){
   const holidayRows = (holidays||[]).length ? (holidays||[]).map(h=>{
     const past = h.holiday_date < todayStr;
     return '<tr'+(past?' style="opacity:.55"':'')+'>'
-      +'<td>'+new Date(h.holiday_date+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',weekday:'short'})+'</td>'
+      +'<td>'+new Date(h.holiday_date+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',weekday:'short'})+'</td>' // ist-ok: local calendar date, same day everywhere
       +'<td>'+_esc(h.name)+'</td>'
       +'<td><button class="btn-outline" style="font-size:11px;padding:3px 10px;color:#c0392b;border-color:#e0b0b0" data-onclick="deletePublicHoliday" data-onclick-a0="'+_esc(h.id)+'" data-onclick-a1="'+_esc(h.name)+'">🗑 Remove</button></td>'
     +'</tr>';
@@ -3125,7 +3127,7 @@ const totalOrgStaff = (await _count('profiles',[['tenant_id',tenantId],['is_acti
     const h = Math.floor(mins/60), m = mins%60;
     return h>0 ? h+'h '+m+'m' : m+'m';
   };
-  const _fmtTime = iso => new Date(iso).toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit'});
+  const _fmtTime = iso => new Date(iso).toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'});
 
   const dutyCounts = {};
   (dutySessionsToday||[]).filter(d=>!d.ended_at).forEach(d => {
@@ -4405,7 +4407,7 @@ window.applyDeptDateRange = async function(){
     ? '<div style="font-size:12px;color:var(--text-muted)">No OPD visits, IPD admissions or leave recorded for this department in the selected range.</div>'
     : opdHtml + emergencyRangeHtml + ipdHtml + leaveHtml;
 };
-function _fmtDD(d){ return d ? new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short'}) : '—'; }
+function _fmtDD(d){ return d ? new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short'}) : '—'; } // ist-ok: local calendar date, same day everywhere
 
 // ────────────────────────────────────────────────
 // SECTION 4 — INFRASTRUCTURE
@@ -6219,7 +6221,7 @@ window.loadMonthlyReport = async function() {
   const y = parseInt(document.getElementById('mr-year').value);
   const start = istDayStartUTC(`${y}-${String(m).padStart(2, '0')}-01`);   // IST month start (TODO §59)
   const end   = new Date(monthEndStr(`${y}-${String(m).padStart(2, '0')}`) + 'T23:59:59.999+05:30').toISOString();   // IST month end
-  const monthLabel = new Date(y, m - 1, 1).toLocaleDateString('en-IN', {month:'long', year:'numeric'});
+  const monthLabel = new Date(y, m - 1, 1).toLocaleDateString('en-IN', {month:'long', year:'numeric'}); // ist-ok: local calendar date, same day everywhere
 
   const body = document.getElementById('mr-body');
   body.innerHTML = '<div class="empty"><div class="empty-ico">⏳</div><div class="empty-ttl">Generating report…</div></div>';
@@ -6335,7 +6337,7 @@ window.loadMonthlyReport = async function() {
       <div style="font-family:'Cormorant Garamond',serif;font-size:20px;font-weight:600">NCISM Monthly Report — ${monthLabel}</div>
       <div style="font-size:12px;opacity:.7;margin-top:2px">${workingDays} working days · ${daysInMonth}-day month${orgName ? ' · Organisation: ' + _esc(orgName) : ''}</div>
     </div>
-    <div style="font-size:11px;opacity:.6">Generated ${new Date().toLocaleString('en-IN')}</div>
+    <div style="font-size:11px;opacity:.6">Generated ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</div>
   </div>
 
   <!-- Summary cards -->
@@ -6467,7 +6469,7 @@ window.exportMonthlyCSV = function() {
   const rows = [
     ['NCISM Monthly Report — ' + monthLabel],
     ...(orgName ? [['Organisation:', orgName]] : []),   // 399d-P (T25): the name, never the ID
-    ['Generated:', new Date().toLocaleString('en-IN')],
+    ['Generated:', new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })],
     [''],
     ['SUMMARY'],
     ['OPD patients seen (NCISM count)', totalOPD],
@@ -6514,7 +6516,7 @@ async function _bootDashboard_REMOVED(){
   const h=new Date().getHours();
   document.getElementById('time-of-day').textContent=h<12?'morning':h<17?'afternoon':'evening';
   document.getElementById('user-name').textContent=(profile.full_name||'there').split(' ')[0];
-  document.getElementById('today-date').textContent=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  document.getElementById('today-date').textContent=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Kolkata'});
   document.getElementById('role-label').textContent=_roleLabel(role);
   if(role==='doctor') await _docDash();
   else if(['receptionist','nurse'].includes(role)) await _rxDash();
@@ -6627,7 +6629,7 @@ async function _ncismOpdTotal(from,to){
     return data.reduce((n,r)=>n+Number(r.total||0),0);
   }catch{return null;}
 }
-function _fmt(n){if(!n)return'₹0';if(n>=100000)return'₹'+(n/100000).toFixed(1)+'L';if(n>=1000)return'₹'+(n/1000).toFixed(1)+'K';return'₹'+Math.round(n);}
+function _fmt(n){return formatINR(n);}   // A2a §520 (owner decision 20): exact amounts, never ₹1.2K / ₹3.4L
 function _roleLabel(r){return{super_admin:'Super Admin',dept_admin:'Dept. Admin',doctor:'Doctor',trainee_doctor:'Trainee Doctor (PG/Intern)',receptionist:'Receptionist',pharmacist:'Pharmacist',nurse:'Nurse',nurse_manager:'Nurse Manager',lab_tech:'Lab Technician',accountant:'Accountant',cashier:'Cashier',finance_manager:'Finance Manager',therapist:'Therapist',student:'Student',diet_staff:'Diet / Pathya Staff',mrd_staff:'Medical Records Staff',office_staff:'Office Staff',store_keeper:'Store Keeper (General Store)'}[r]||r;}
 function _tenantLabel(t){return{clinic:'Clinic',hospital:'Hospital',teaching_hospital:'Teaching Hospital',pk_center:'PK Centre',dispensary:'Dispensary',college:'Ayurveda College',pharma:'Pharmaceutical Co.',supplier:'Supplier',dealer:'Dealer',journal:'Journal'}[t]||'Healthcare';}
 function _relDate(iso){if(!iso)return'—';const d=Math.floor((Date.now()-new Date(iso))/60000);if(d<60)return d+'m ago';if(d<1440)return Math.floor(d/60)+'h ago';return Math.floor(d/1440)+'d ago';}
@@ -6944,7 +6946,7 @@ window.loadSubscription = async function() {
         </div>
         ${endDate ? `<div style="font-size:13px;color:var(--text-mid);margin-bottom:6px">
           ${status === 'trial' ? 'Trial ends' : 'Subscription expires'}:
-          <strong>${endDate.toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'})}</strong>
+          <strong>${endDate.toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric',timeZone:'UTC'})}</strong>
           ${daysLeft !== null ? `<span style="color:${daysLeft <= 7 ? '#dc2626' : daysLeft <= 30 ? '#c9902a' : 'var(--text-muted)'}"> · ${daysLeft > 0 ? daysLeft + ' days left' : 'Expired'}</span>` : ''}
         </div>` : '<div style="font-size:13px;color:var(--text-muted)">No expiry date set</div>'}
         ${planType !== 'trial' && billingCycle ? `<div style="font-size:13px;color:var(--text-mid);margin-bottom:6px">
@@ -7043,7 +7045,7 @@ async function _renderNcismCapacityCard(t) {
         </div>
         <div style="background:var(--gold-light,#fdf3e2);border:1.5px solid var(--gold,#c9902a);border-radius:12px;padding:16px 18px;font-size:13px;color:var(--text-dark);line-height:1.8">
           <div style="display:flex;align-items:center;gap:8px;font-weight:700;color:#8a5c10;margin-bottom:4px">⏳ Request pending approval</div>
-          Submitted ${new Date(pending.requested_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}<br>
+          Submitted ${new Date(pending.requested_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Kolkata'})}<br>
           Requested UG intake: <strong>${pending.requested_ug_intake}</strong><br>
           PG additions: ${_esc(pgLines)}<br>
           Base fee: ₹${Number(pending.computed_fee).toLocaleString('en-IN')}${Number(pending.gst_amount) > 0 ? ` + ${pending.gst_rate}% GST (₹${Number(pending.gst_amount).toLocaleString('en-IN')})` : ''}<br>
@@ -7235,7 +7237,7 @@ window.renderSubBanner = function() {
     if (dot) dot.style.display = '';
   } else if (daysLeft !== null && daysLeft <= 30 && daysLeft > 0) {
     const cls = daysLeft <= 7 ? 'red' : 'amber';
-    html = `<div class="opd-alert ${cls}" style="margin-bottom:14px"><div class="opd-alert-icon">⏰</div><div class="opd-alert-body"><strong>${status === 'trial' ? 'Trial' : 'Subscription'} ending in ${daysLeft} days</strong> — Expires on ${endDate.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}. <a href="mailto:support@ayurxpert.com" style="color:inherit;font-weight:700">Renew now →</a></div></div>`;
+    html = `<div class="opd-alert ${cls}" style="margin-bottom:14px"><div class="opd-alert-icon">⏰</div><div class="opd-alert-body"><strong>${status === 'trial' ? 'Trial' : 'Subscription'} ending in ${daysLeft} days</strong> — Expires on ${endDate.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'})}. <a href="mailto:support@ayurxpert.com" style="color:inherit;font-weight:700">Renew now →</a></div></div>`;
     if (daysLeft <= 7 && dot) dot.style.display = '';
   }
   el.innerHTML = html;
@@ -7839,7 +7841,7 @@ window.loadNabhStatus = async function() {
   let expiryHtml = '';
   if (expiry) {
     const col = daysLeft !== null && daysLeft <= 60 ? '#dc2626' : '#4a6352';
-    expiryHtml = `<div style="font-size:13px;color:${col}">Expiry: <strong>${expiry.toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'})}</strong>${daysLeft !== null ? ` · ${daysLeft <= 0 ? '⚠ Expired' : daysLeft + ' days left'}` : ''}</div>`;
+    expiryHtml = `<div style="font-size:13px;color:${col}">Expiry: <strong>${expiry.toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric',timeZone:'UTC'})}</strong>${daysLeft !== null ? ` · ${daysLeft <= 0 ? '⚠ Expired' : daysLeft + ' days left'}` : ''}</div>`;
   }
   el.innerHTML = `
     <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
@@ -7954,7 +7956,7 @@ window.generateMonthlyStats = async function() {
       <div style="padding:10px;background:#e3f0ff;border-radius:8px;text-align:center"><div style="font-size:10px;color:var(--text-muted);text-transform:uppercase">IPD Admissions</div><div style="font-size:26px;font-weight:700;color:#1a4080">${ipdCount}</div></div>
       <div style="padding:10px;background:#fdf3e2;border-radius:8px;text-align:center"><div style="font-size:10px;color:var(--text-muted);text-transform:uppercase">Lab Tests</div><div style="font-size:26px;font-weight:700;color:var(--gold)">${labCount}</div></div>
       <div style="padding:10px;background:#f0e8ff;border-radius:8px;text-align:center"><div style="font-size:10px;color:var(--text-muted);text-transform:uppercase">Deliveries</div><div style="font-size:26px;font-weight:700;color:#5a1a8b">${deliveries}</div></div>
-      <div style="padding:10px;background:#fff8e1;border-radius:8px;text-align:center"><div style="font-size:10px;color:var(--text-muted);text-transform:uppercase">Net Revenue</div><div style="font-size:20px;font-weight:700;color:#6b4c00">₹${Math.round(revenue/1000)}K</div><div style="font-size:10px;color:var(--text-muted)">gross ₹${Math.round(revGross/1000)}K − returns ₹${Math.round(revReturns/1000)}K</div></div>
+      <div style="padding:10px;background:#fff8e1;border-radius:8px;text-align:center"><div style="font-size:10px;color:var(--text-muted);text-transform:uppercase">Net Revenue</div><div style="font-size:20px;font-weight:700;color:#6b4c00">${formatINR(revenue)}</div><div style="font-size:10px;color:var(--text-muted)">gross ${formatINR(revGross)} − returns ${formatINR(revReturns)}</div></div>
     </div>
     <div style="font-size:11px;color:var(--text-muted);padding:10px;background:#f5faf7;border-radius:6px">Print PDF to publish on institutional website. NCISM Reg 11(6)(l) requires website publication by 10th of each month.</div>`;
 };
@@ -7963,7 +7965,7 @@ window.generateMonthlyStats = async function() {
 window.exportStatsPDF = function() {
   if (!_statsData.month) { alert('Generate statistics first'); return; }
   const m = document.getElementById('stat-month').value;
-  const label = m ? new Date(m + '-01T00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : _statsData.month;
+  const label = m ? new Date(m + '-01T00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : _statsData.month; // ist-ok: local calendar date, same day everywhere
   printDocument([docHeader('Monthly Hospital Statistics', `§21w — NCISM Regulation 11(6)(l) · ${label}`), document.getElementById('stat-body')],
     { title: `Hospital Statistics — ${label}` });
 };
@@ -7987,19 +7989,26 @@ window.generateNAMSTE = async function() {
   let nonDisease = 0;
   (data||[]).forEach(cn => { const k = cn.diagnosis_namc_code; if (!k) return; if (isNonDiseaseNamc(k)) { nonDisease++; return; } if (!counts[k]) counts[k]={code:k,label:cn.diagnosis_namc_label||k,count:0}; counts[k].count++; });
   _namsteData = Object.values(counts).sort((a,b)=>b.count-a.count);
+  // A2a §840 (owner decision 14): the name from namaste_codes by code -- Devanagari · readable (code), the English meaning below
+  try {
+    const byCode = await loadNamasteByCodes(supabase, _namsteData.map(d => d.code));
+    _namsteData.forEach(d => { d.storedLabel = d.label; const r = byCode.get(d.code); if (r) { const pp = namasteParts(r, d.code); d.label = pp.text; d.english = pp.english; } });
+  } catch { /* the stored labels stay */ }
   const ndLine = `<div id="namste-nondisease" style="font-size:12px;color:var(--text-mid);margin-bottom:10px">${_esc(NON_DISEASE_LABEL)}: ${nonDisease} (not counted as morbidity, not in the CSV)</div>`;
   if (!_namsteData.length) { el.innerHTML = `<div style="color:var(--text-muted)">No NAMASTE-coded disease diagnoses found. Ensure doctors are using dual-coding in consultations.</div>${ndLine}`; return; }
   el.innerHTML = `${ndLine}<div style="font-weight:600;font-size:14px;color:var(--green-deep);margin-bottom:10px">NAMSTE Morbidity — ${month} (${_namsteData.length} conditions)</div>
     <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px">
       <thead><tr style="background:#f5faf7"><th style="padding:6px 10px;text-align:left;border-bottom:1.5px solid var(--border)">NAMC Code</th><th style="padding:6px 10px;text-align:left;border-bottom:1.5px solid var(--border)">Condition</th><th style="padding:6px 10px;text-align:right;border-bottom:1.5px solid var(--border)">Cases</th></tr></thead>
-      <tbody>${_namsteData.slice(0,20).map(d=>`<tr><td style="padding:6px 10px;border-bottom:1px solid #f0f4f2;font-weight:600;color:var(--green-deep)">${_esc(d.code)}</td><td style="padding:6px 10px;border-bottom:1px solid #f0f4f2">${_esc(d.label)}</td><td style="padding:6px 10px;border-bottom:1px solid #f0f4f2;text-align:right;font-weight:600">${d.count}</td></tr>`).join('')}</tbody>
+      <tbody>${_namsteData.slice(0,20).map(d=>`<tr><td style="padding:6px 10px;border-bottom:1px solid #f0f4f2;font-weight:600;color:var(--green-deep)">${_esc(d.code)}</td><td style="padding:6px 10px;border-bottom:1px solid #f0f4f2">${_esc(d.label)}${d.english?`<div style="font-size:11px;color:var(--text-muted)">${_esc(d.english)}</div>`:''}</td><td style="padding:6px 10px;border-bottom:1px solid #f0f4f2;text-align:right;font-weight:600">${d.count}</td></tr>`).join('')}</tbody>
     </table>
     ${_namsteData.length>20?`<div style="font-size:11px;color:var(--text-muted);margin-bottom:8px">Showing top 20 of ${_namsteData.length}. Use CSV export for full list.</div>`:''}
     <div style="font-size:11px;color:var(--text-muted);padding:10px;background:#f5faf7;border-radius:6px">Export CSV and upload to CCRAS NAMSTE portal. NCISM Reg 39(8).</div>`;
 };
 window.exportNAMSTECSV = function() {
   if (!_namsteData.length) { alert('Generate NAMSTE data first'); return; }
-  const rows = [['NAMC Code','Condition','Cases']].concat(_namsteData.map(d=>[d.code,d.label,d.count]));
+  // A2a: this is the CCRAS / NCISM upload file -- kept EXACTLY as before (3 columns, the official term as stored, no byte-order mark)
+  // until the owner decides whether the upload file may carry the Devanagari + readable names (A2a report, owner question)
+  const rows = [['NAMC Code','Condition','Cases']].concat(_namsteData.map(d=>[d.code,d.storedLabel??d.label,d.count]));
   const csv = rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
   const a = document.createElement('a');
   a.href = 'data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
@@ -8298,7 +8307,7 @@ window.loadAbdmCallbacks = async function() {
       <th style="padding:6px 10px;text-align:left">Processed</th>
     </tr></thead>
     <tbody>${data.map(c=>`<tr style="border-top:1px solid #eee">
-      <td style="padding:6px 10px;color:var(--text-muted)">${new Date(c.created_at).toLocaleTimeString()}</td>
+      <td style="padding:6px 10px;color:var(--text-muted)">${new Date(c.created_at).toLocaleTimeString(undefined, { timeZone: 'Asia/Kolkata' })}</td>
       <td style="padding:6px 10px;font-weight:600;color:var(--green-deep)">${_esc(c.callback_type)}</td>
       <td style="padding:6px 10px">${c.processed ? '✅' : '⏳'}</td>
     </tr>`).join('')}</tbody>

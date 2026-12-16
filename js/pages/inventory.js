@@ -39,6 +39,9 @@ let _namcLabels = {};
 let _imgUploading = false;
 const TODAY = todayLocalStr();
 const IN_90_DAYS = localDateStr(new Date(Date.now() + 90*86400000));
+// A2a §814 (16 Dec 2026): a batch past its expiry date (IST) is EXPIRED -- shown as such everywhere on this page and never as "OK"
+// or "In Stock". The server already refuses to sell it (_pharmacy_plan_stock / _pharmacy_take_stock take only unexpired batches).
+const _isExpired = i => !!(i.expiry_date && i.expiry_date < TODAY);
 
 function _esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 
@@ -138,7 +141,9 @@ function renderTable() {
 
   if (filterStk === 'out')  rows = rows.filter(i => i.stock_quantity <= 0);
   else if (filterStk === 'low') rows = rows.filter(i => { const t = i.reorder_level || 0; return i.stock_quantity > 0 && i.stock_quantity <= t && t > 0; });
-  else if (filterStk === 'ok')  rows = rows.filter(i => i.stock_quantity > (i.reorder_level || 0));
+  else if (filterStk === 'ok')  rows = rows.filter(i => i.stock_quantity > (i.reorder_level || 0) && !_isExpired(i));
+  // A2a §814: expired batches (still holding stock or not) -- to dispose of through Adjust → Expired
+  else if (filterStk === 'expired') rows = rows.filter(i => _isExpired(i));
   // Dispensary Part B1 (owner, 9 Dec 2026): the pharmacist menu's "Expiring ≤ 90 d" -- the same rule as the Expiring Soon card
   else if (filterStk === 'expiring') rows = rows.filter(i => i.expiry_date && i.expiry_date <= IN_90_DAYS && i.expiry_date >= TODAY);
 
@@ -161,6 +166,8 @@ function renderTable() {
     let stockClass = 'stock-ok', badgeClass = 'sb-ok', badgeText = 'OK';
     if (qty <= 0)                    { stockClass = 'stock-out'; badgeClass = 'sb-out'; badgeText = 'Out'; }
     else if (reorder > 0 && qty <= reorder) { stockClass = 'stock-low'; badgeClass = 'sb-low'; badgeText = 'Low'; }
+    // A2a §814: an expired batch is never "OK" / "Low" -- it cannot be sold
+    if (qty > 0 && _isExpired(i)) { stockClass = 'stock-out'; badgeClass = 'sb-out'; badgeText = 'Expired — not sellable'; }
 
     const isActive  = i.medicine.is_active !== false;
     const mrp       = Number(i.mrp || 0);
@@ -179,9 +186,12 @@ function renderTable() {
     const indHtml = inds.slice(0, 2).map(t => `<span class="ind-pill">${_esc(t)}</span>`).join('')
       + (inds.length > 2 ? `<span style="font-size:10px;color:var(--text-muted)">+${inds.length-2}</span>` : '');
 
+    // A2a §814: the expiry cell says Expired / Expiring in words (never colour alone)
     const expiryHtml = i.expiry_date
       ? `<span style="color:${i.expiry_date <= IN_90_DAYS ? 'var(--red)' : 'inherit'}">${_fmtDate(i.expiry_date)}</span>`
-      : '<span style="color:var(--text-muted)">—</span>';
+        + (_isExpired(i) ? ' <span class="stock-badge sb-out">Expired</span>'
+           : i.expiry_date <= IN_90_DAYS ? ' <span class="stock-badge sb-low">Expiring</span>' : '')
+      : '<span style="color:var(--text-muted)">Not set</span>';
 
     return `
       <tr class="${isActive ? '' : 'inactive-row'}">

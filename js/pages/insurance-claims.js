@@ -45,7 +45,7 @@ const PMJAY_CODES = [
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const fmt  = n  => n != null ? `₹${Number(n).toLocaleString('en-IN',{maximumFractionDigits:2})}` : '—';
-const fmtD = s  => s ? new Date(s).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—';
+const fmtD = s  => s ? new Date(s).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone: 'Asia/Kolkata'}) : '—';
 const days = s  => Math.floor((Date.now() - new Date(s)) / 86400000);
 
 function ageClass(d) {

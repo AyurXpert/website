@@ -56,7 +56,7 @@ async function init() {
 function renderDateNav() {
   const d = new Date(_viewDate + 'T00:00:00');
   document.getElementById('date-display').textContent =
-    d.toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+    d.toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}); // ist-ok: local calendar date, same day everywhere
   document.getElementById('date-picker').value = _viewDate;
   const isToday = _viewDate === todayLocalStr();
   document.getElementById('today-chip').style.display = isToday ? '' : 'none';
@@ -419,8 +419,8 @@ window.viewCase = function(id) {
       ['Procedure Details', c.procedure_details||'—'],
     ]},
     { title:'Intraoperative', rows:[
-      ['Actual Start',    c.actual_start ? new Date(c.actual_start).toLocaleString('en-IN') : '—'],
-      ['Actual End',      c.actual_end   ? new Date(c.actual_end).toLocaleString('en-IN')   : '—'],
+      ['Actual Start',    c.actual_start ? new Date(c.actual_start).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—'],
+      ['Actual End',      c.actual_end   ? new Date(c.actual_end).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })   : '—'],
       ['Duration',        dur],
       ['Blood Loss',      c.blood_loss_ml!=null ? c.blood_loss_ml+' ml' : '—'],
       ['Swab Count',      c.swab_count_correct!==false ? '✅ Correct' : '❌ Discrepancy'],
@@ -529,14 +529,14 @@ window.loadLogbook = async function() {
 // Logbook = letterhead (month) + the month's case table only, not the modal or page behind it.
 window.printLogbook = function() {
   const m = document.getElementById('lb-month').value;
-  const label = m ? new Date(m + '-01T00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : '';
+  const label = m ? new Date(m + '-01T00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : ''; // ist-ok: local calendar date, same day everywhere
   printDocument([docHeader('Major OT Logbook', `NCISM §18p${label ? ' · ' + label : ''}`), document.getElementById('logbook-body')],
     { title: `OT Logbook — ${label}`, size: 'A4-landscape' });
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function _anaesLabel(t){return{general:'GA',spinal:'SA',epidural:'Epidural',regional:'Regional',local:'Local',none:'None'}[t]||t||'—';}
-function _fmtDate(d){if(!d)return'—';return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});}
+function _fmtDate(d){if(!d)return'—';return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});} // ist-ok: local calendar date, same day everywhere
 function _alert(type,msg) { notify(msg, type); }   // Session 323: shared top-layer notify()
 
 init();

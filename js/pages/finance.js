@@ -4,7 +4,7 @@ import { supabase } from '../core/db/supabaseClient.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { logAudit } from '../core/auditLogger.js';
-import { localDateStr, todayLocalStr } from '../utils/dateUtils.js';
+import { localDateStr, todayLocalStr, istDateOf } from '../utils/dateUtils.js';
 import { safeHttpUrl } from '../utils/validators.js';   // Session 385b: the audit report link (only http / https)
 import { billCategory, BILL_CATEGORY_LABEL, OUTSTANDING_STATUSES, dueAmount, summarisePeriod, isSale, isCancelledBill, istDate } from '../modules/billing/billCategory.js';
 import { notify } from '../components/notify.js';
@@ -26,6 +26,7 @@ import { loadTreatmentFinance } from '../modules/billing/treatmentAccounts.js'; 
 import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
 import { renderD3Menu, setD3Active, setD3Count, d3MenuToggle } from '../components/d3Menu.js';   // D3 (spec §2.1)
 import { lockApprovedAmountBox } from '../modules/billing/writeOffs.js';
+import { formatINR } from '../utils/money.js';
 
 wireDelegatedEvents();
 
@@ -306,7 +307,7 @@ window.loadAudits = async function() {
     <tr>
       <td style="font-weight:600">${_esc(a.audit_year || '—')}</td>
       <td>${_esc(a.ca_firm_name || '—')}</td>
-      <td>${a.audit_date ? new Date(a.audit_date).toLocaleDateString('en-IN') : '—'}</td>
+      <td>${a.audit_date ? new Date(a.audit_date).toLocaleDateString('en-IN', { timeZone: 'UTC' }) : '—'}</td>
       <td><span style="padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;background:${a.status==='completed'?'#e8f5ee':'#fff8e1'};color:${a.status==='completed'?'#1a4a2e':'#6b4c00'}">${_esc(a.status?.toUpperCase())}</span></td>
       <td>${safeHttpUrl(a.report_url) ? `<a href="${_esc(safeHttpUrl(a.report_url))}" target="_blank" rel="noopener noreferrer" style="color:var(--green-mid);font-size:12px">View Report</a>` : (a.report_url ? _esc(a.report_url) : '—')}</td>
     </tr>`).join('');
@@ -572,7 +573,7 @@ function renderOutstanding() {
       // Session 324 -- a pending OPD / lab bill is settled here with a receipt (§96)
       : (_canCollectOpd && isCollectableOpdBill(b) ? opdCollectControlsHtml(b.id) : '—');
     return `<tr>
-      <td style="font-size:12px">${_fmtD(b.created_at?.slice(0,10))}</td>
+      <td style="font-size:12px">${_fmtD(istDateOf(b.created_at))}</td>
       <td>${_esc(b.patients?.name || '—')}</td>
       <td>${BILL_CATEGORY_LABEL[billCategory(b.bill_type)]}</td>
       <td style="font-weight:500">₹${_n(f)}${f < (Number(b.final_amount) || 0) ? ` <span style="font-size:11px;color:var(--text-muted)">of ₹${_n(b.final_amount)}</span>` : ''}</td>
@@ -768,7 +769,7 @@ window.exportCSV = window.exportRevCSV = function() {
 };
 
 window.exportOutstandingCSV = function() { _csvDownload(_outstanding.map(b => ({
-  Date: b.created_at?.slice(0,10), Patient: b.patients?.name,
+  Date: istDateOf(b.created_at), Patient: b.patients?.name,
   Type: b.bill_type, Amount: b.final_amount, Due: dueAmount(b), Status: b.status,
 })), 'outstanding'); };
 
@@ -804,7 +805,7 @@ function _csvDownload(rows, name, fileName) {
 function _fmt(d) { return d instanceof Date ? localDateStr(d) : d; }
 function _fmtD(s) {
   if (!s) return '—';
-  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); // ist-ok: local calendar date, same day everywhere
 }
 function _n(v) { return (parseFloat(v)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function _esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
@@ -823,12 +824,8 @@ const TPA_LIST = [
   'East West Assist','Ericson TPA','Genins India','Anmol Medicare',
 ];
 
-const _fmtAmt = n => {
-  if (!n) return '₹0';
-  if (n >= 100000) return '₹' + (n/100000).toFixed(1) + 'L';
-  if (n >= 1000)   return '₹' + (n/1000).toFixed(1) + 'K';
-  return '₹' + Math.round(n);
-};
+// A2a §520 (owner decision 20): exact amounts, never ₹1.2K / ₹3.4L
+const _fmtAmt = n => formatINR(n);
 const _daysSince = iso => {
   const d = Math.floor((Date.now() - new Date(iso)) / 86400000);
   return d === 0 ? 'Today' : d + 'd ago';

@@ -137,7 +137,7 @@ async function loadHistory() {
   if (!data?.length) { el.innerHTML = '<div class="empty">No rosters submitted yet.</div>'; return; }
 
   el.innerHTML = data.map(r => {
-    const date = new Date(r.requested_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    const date = new Date(r.requested_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
     return `<div class="history-row">
       <span>${_esc(r.reason || 'Intern rotation roster')} — <span style="color:var(--text-muted)">${date}</span></span>
       <span class="status-tag status-${r.status}">${_esc(r.status.toUpperCase())}</span>

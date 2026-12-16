@@ -184,7 +184,7 @@ window.viewMeeting = function(id) {
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); }
+function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); } // ist-ok: local calendar date, same day everywhere
 function _trunc(s, n) { if (!s) return '—'; return s.length > n ? s.slice(0, n) + '…' : s; }
 function _alert(type, msg) { notify(msg, type); }   // Session 323: shared top-layer notify()
 function _esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }

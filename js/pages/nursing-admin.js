@@ -11,7 +11,7 @@ import { checkCycleExpiry } from '../modules/roster/cycleExpiry.js';
 import { findUncoveredAbsences } from '../modules/roster/coverageGaps.js';
 import { _computeIpdBedTotals, _combinedIpdNursingSplit } from '../config/ncismStaffCompliance.js';
 import { NURSING_ELIGIBLE_DESIGNATIONS } from '../modules/roster/coverageCapacity.js';
-import { localDateStr, todayLocalStr } from '../utils/dateUtils.js';
+import { localDateStr, todayLocalStr, istDateOf } from '../utils/dateUtils.js';
 
 await requireAuth(['nurse_manager', 'super_admin', 'dept_admin']);
 initNavbar();
@@ -149,7 +149,7 @@ async function loadNursingLeaves() {
       <div class="lc-top">
         <div>
           <div class="lc-name">${_esc(l.profiles?.full_name || '—')} <span style="font-weight:400;color:var(--text-muted)">(${_esc(desigLabel)})</span></div>
-          <div class="lc-meta">Applied ${_esc((l.created_at || '').slice(0, 10))}</div>
+          <div class="lc-meta">Applied ${_esc(istDateOf(l.created_at))}</div>
         </div>
         <span class="badge" style="background:var(--gold-light);color:#7a5a10">${_esc(l.leave_type || 'leave')}</span>
       </div>
@@ -948,7 +948,7 @@ async function loadReceptionCoverage() {
         <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#fff8e1;border:1px solid #e0c060;border-radius:8px;margin-bottom:6px">
           <div style="font-size:12.5px">
             <strong>${_esc(g.nurse?.full_name || '—')}</strong> is covering Reception today
-            <div style="font-size:10.5px;color:var(--text-muted)">Assigned by ${_esc(g.granter?.full_name || '—')} · ${new Date(g.created_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</div>
+            <div style="font-size:10.5px;color:var(--text-muted)">Assigned by ${_esc(g.granter?.full_name || '—')} · ${new Date(g.created_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone: 'Asia/Kolkata'})}</div>
           </div>
           ${canGrant ? `<button class="btn btn-secondary btn-sm" data-onclick="endReceptionCoverage" data-onclick-a0="${g.id}">End Duty</button>` : ''}
         </div>`).join('')

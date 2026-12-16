@@ -342,7 +342,7 @@ window.markCompleted = async function(sessionId) {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function _today() { return todayLocalStr(); }
 function _nextDate(c) { if (c.fromOrder) return c.fromOrder.next; const last = c.changes[c.changes.length - 1]; return last?.next_date || null; }   // F6
-function _fmtDate(d) { if (!d) return '—'; return new Date(d + 'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); }
+function _fmtDate(d) { if (!d) return '—'; return new Date(d + 'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); } // ist-ok: local calendar date, same day everywhere
 function _daysAgo(d) { return Math.floor((new Date(_today()) - new Date(d)) / 86400000); }
 function _threadLabel(t) { return {apamarga:'Apamarga Kshara',snuhi:'Snuhi Kshara',combination:'Combination',other:'Other'}[t] || _esc(t || '—'); }
 function _condLabel(c) { return {fistula_in_ano:'Fistula-in-Ano',haemorrhoids:'Haemorrhoids',fissure:'Fissure',pilonidal_sinus:'Pilonidal Sinus',sentinel_tag:'Sentinel Tag',other:'Other'}[c] || _esc(c || '—'); }

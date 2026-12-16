@@ -30,8 +30,8 @@ function _dateStr(d) {
   const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
-function _fmtShort(dStr) { return new Date(dStr + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); }
-function _fmtDay(dStr) { return new Date(dStr + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }); }
+function _fmtShort(dStr) { return new Date(dStr + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); } // ist-ok: local calendar date, same day everywhere
+function _fmtDay(dStr) { return new Date(dStr + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }); } // ist-ok: local calendar date, same day everywhere
 
 // Every date string from startStr to endStr inclusive.
 function _enumerateDates(startStr, endStr) {

@@ -18,6 +18,7 @@ import { el } from '../modules/billing/invoiceLayout.js';
 import { demoBannerEl } from '../modules/billing/demoBanner.js';
 import { applyPaperSize, getPaperSizeFrom, mountPaperSizeSelect, watchPrintPageSize } from '../modules/billing/paperSize.js';
 import { identityLines, liveIdentity } from '../utils/signerIdentity.js';
+import { attachNamasteLabels, ayurvedaDiagnosisText } from '../utils/namasteLabel.js';
 
 const SIZES = ['a4', 'a5'];
 applyPaperSize(getPaperSizeFrom(SIZES));
@@ -82,7 +83,7 @@ async function load() {
   const [{ data: visit }, { data: org }, { data: notesRows }, { data: items }, { data: ordersRaw, error: ordersErr }] = await Promise.all([
     supabase.from('visits').select('id, token_number, created_at, patients(id, uhid, name, phone, abha_number)').eq('id', presc.visit_id).maybeSingle(),
     supabase.from('tenants').select('name, tagline, type, full_address, address, city, state, gstin, logo_url, is_demo').eq('id', presc.tenant_id).maybeSingle(),
-    supabase.from('consultation_notes').select('modern_diagnosis, ayurveda_diagnosis, pathya, apathya, followup_date, followup_notes, rx_instructions')
+    supabase.from('consultation_notes').select('modern_diagnosis, ayurveda_diagnosis, diagnosis_namc_code, diagnosis_namc_label, pathya, apathya, followup_date, followup_notes, rx_instructions')
       .eq('visit_id', presc.visit_id).order('created_at', { ascending: false }).limit(1),
     supabase.from('prescription_items').select('medicine_name, dosage, frequency, duration, anupana, quantity').eq('prescription_id', presc.id),
     // F6(a) (owner rehearsal 29 Nov 2026): the procedures ordered on this visit (the patient's copy names them; the dated sittings at reception)
@@ -137,6 +138,7 @@ async function load() {
   const preparedRaw = staffName(presc.prepared_by_name);   // never a raw role code (owner, 11 Dec 2026)
   const preparedName = preparedRaw && signer?.name && preparedRaw !== signer.name ? preparedRaw : '';
 
+  await attachNamasteLabels(supabase, notesRows || []);   // A2a §840: the NAMASTE name by code (never throws)
   const draw = () => {
     render({ presc, visit, org: org || {}, notes: notesRows?.[0] || {}, items: items || [], orders, ordersFailed, admitted, signer, preparedName, isDraft, copy });
   };
@@ -243,10 +245,15 @@ function render({ presc, visit, org, notes, items, orders = [], ordersFailed = f
     patient.abha_number ? field('ABHA', patient.abha_number) : null));
 
   // ── Diagnosis ──
-  if (notes.modern_diagnosis || notes.ayurveda_diagnosis) {
+  // A2a §840 (owner decision 14): the NAMASTE diagnosis prints in Devanagari + readable letters (code); an Ayurveda diagnosis that was
+  // only the copied raw term prints in that form too
+  const ayuText = ayurvedaDiagnosisText(notes);
+  const namcText = notes._namc && !(ayuText && ayuText === notes._namc.text) ? notes._namc.text : '';
+  if (notes.modern_diagnosis || ayuText || namcText) {
     nodes.push(el('div', { class: 'diag-box' },
       notes.modern_diagnosis ? el('div', { class: 'diag-item' }, el('label', null, 'Diagnosis'), el('span', null, notes.modern_diagnosis)) : null,
-      notes.ayurveda_diagnosis ? el('div', { class: 'diag-item' }, el('label', null, 'Ayurveda Diagnosis'), el('span', null, notes.ayurveda_diagnosis)) : null));
+      ayuText ? el('div', { class: 'diag-item' }, el('label', null, 'Ayurveda Diagnosis'), el('span', null, ayuText)) : null,
+      namcText ? el('div', { class: 'diag-item' }, el('label', null, 'NAMASTE'), el('span', null, namcText)) : null));
   }
 
   // ── Medicines ──

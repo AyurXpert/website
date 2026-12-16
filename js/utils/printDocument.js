@@ -87,7 +87,7 @@ export function shown(...els) {
 export function docHeader(title, subtitle = '') {
   let tenant = {};
   try { tenant = JSON.parse(sessionStorage.getItem('ayurxpert_tenant') || '{}') || {}; } catch { /* none */ }
-  const printed = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const printed = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
   const el = document.createElement('div');
   el.className = 'ax-doc-header';
   const name = document.createElement('div'); name.className = 'ax-doc-org';   name.textContent = tenant.name || '';
@@ -163,5 +163,5 @@ function _displayValue(el, tag, type) {
 
 function _fmt(v, opts) {
   const d = new Date(v);
-  return isNaN(d) ? v : d.toLocaleString('en-IN', opts);
+  return isNaN(d) ? v : d.toLocaleString('en-IN', opts); // ist-ok: wall-clock input value, shown as typed
 }

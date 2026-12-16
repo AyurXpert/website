@@ -145,7 +145,7 @@ async function loadBilling() {
       <tbody>
         ${rows50.map(b => `
           <tr>
-            <td>${new Date(b.created_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}</td>
+            <td>${new Date(b.created_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone: 'Asia/Kolkata'})}</td>
             <td>${escapeHtml(patMap[b.patient_id] || '—')}</td>
             <td style="text-transform:capitalize">${escapeHtml((b.bill_type || 'opd').replace(/_/g,' '))}</td>
             <td>₹${Number(b.final_amount || b.total_amount || 0).toLocaleString('en-IN')}</td>

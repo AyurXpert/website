@@ -4,7 +4,7 @@ import { supabase } from '../core/db/supabaseClient.js';
 import { escapeHtml as _esc } from '../utils/validators.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
-import { todayLocalStr } from '../utils/dateUtils.js';
+import { todayLocalStr, istDateOf } from '../utils/dateUtils.js';
 import { notify } from '../components/notify.js';
 import { printDocument } from '../utils/printDocument.js';
 
@@ -230,7 +230,7 @@ window.filterApplications = function(list) {
     <td style="font-size:12px">${a.applicant_phone}</td>
     <td style="font-size:12px">${a.qualification||'—'}</td>
     <td style="font-size:12px">${a.experience_years||0} yr${a.experience_years!==1?'s':''}</td>
-    <td style="font-size:12px">${_fmtD(a.created_at?.slice(0,10))}</td>
+    <td style="font-size:12px">${_fmtD(istDateOf(a.created_at))}</td>
     <td><span class="badge b-${a.status}">${_statusLabel(a.status)}</span></td>
     <td style="font-size:11px">${a.interview_date ? _fmtD(a.interview_date)+(a.interview_time?' · '+a.interview_time.slice(0,5):'') : '—'}</td>
     <td>
@@ -355,7 +355,7 @@ window.exportAppsCSV = function() {
     Name:a.applicant_name,Phone:a.applicant_phone,Email:a.applicant_email,
     Qualification:a.qualification,Experience:a.experience_years,
     Employer:a.current_employer,Status:a.status,
-    InterviewDate:a.interview_date,AppliedOn:a.created_at?.slice(0,10),
+    InterviewDate:a.interview_date,AppliedOn:istDateOf(a.created_at),
   })),'applications');
 };
 
@@ -393,10 +393,10 @@ window.previewLetter = function(type) {
   document.getElementById('ltr-preview-title').textContent = isInt ? 'Interview Call Letter' : 'Appointment Letter';
 
   const refNo  = `${tenant.tenant_code||'ORG'}/${isInt?'INT':'APT'}/2026/${Math.floor(Math.random()*9000)+1000}`;
-  const dateStr = new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'});
+  const dateStr = new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric',timeZone: 'Asia/Kolkata'});
 
   if (isInt) {
-    const intDate = app.interview_date ? new Date(app.interview_date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}) : '________';
+    const intDate = app.interview_date ? new Date(app.interview_date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}) : '________'; // ist-ok: local calendar date, same day everywhere
     const intTime = app.interview_time ? app.interview_time.slice(0,5) : '________';
     const mode    = { in_person:'in person at our premises', online:'via video call', phone:'via telephone' }[app.interview_mode||'in_person'];
 
@@ -434,7 +434,7 @@ window.previewLetter = function(type) {
   } else {
     // Appointment letter
     const joinDate = document.getElementById('ltr-join-date').value;
-    const joinDateStr = joinDate ? new Date(joinDate+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}) : '________';
+    const joinDateStr = joinDate ? new Date(joinDate+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}) : '________'; // ist-ok: local calendar date, same day everywhere
 
     // Generate or retrieve join token
     let joinToken = app.join_token;
@@ -513,7 +513,7 @@ function _statusLabel(s) {
 }
 function _fmtD(s) {
   if (!s) return '—';
-  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); // ist-ok: local calendar date, same day everywhere
 }
 function _toast(msg,type='success') { notify(msg, type); }   // Session 323: shared top-layer notify()
 function _csvDownload(rows,name) {

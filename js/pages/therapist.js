@@ -710,7 +710,7 @@ function _renderPrepPanel() {
   list.innerHTML = `<table class="sessions-table"><thead><tr>
       <th>Time</th><th>Item</th><th>Qty</th><th>Prepared By</th><th>For</th><th>Waste</th><th>Status</th><th></th>
     </tr></thead><tbody>${_prepLogs.map(p => {
-      const timeStr = new Date(p.prepared_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+      const timeStr = new Date(p.prepared_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
       const forWhat = p.pk_therapy_sessions
         ? `${_esc(p.pk_therapy_sessions.patients?.name || 'Patient')} — ${_esc(p.pk_therapy_sessions.therapy_name || '')}`
         : (p.pk_treatment_rooms ? _esc(p.pk_treatment_rooms.room_name) : '—');
@@ -1047,7 +1047,7 @@ function _renderPkRosterPanel() {
   const d = new Date(_pkRosterDate + 'T00:00:00');
   const today = todayLocalStr();
   document.getElementById('pkroster-date-display').textContent =
-    (_pkRosterDate === today ? 'Today · ' : '') + d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    (_pkRosterDate === today ? 'Today · ' : '') + d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); // ist-ok: local calendar date, same day everywhere
   document.getElementById('pkroster-date-picker').value = _pkRosterDate;
   document.getElementById('pkroster-day-count').textContent = `${_pkRosterDuty.length} therapist(s) on duty`;
 
@@ -1162,7 +1162,7 @@ async function _loadPkWeekView() {
 
   const label = document.getElementById('pkweekview-label');
   if (label) {
-    label.textContent = `${new Date(monday+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'})} – ${new Date(sunday+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}`;
+    label.textContent = `${new Date(monday+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'})} – ${new Date(sunday+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}`; // ist-ok: local calendar date, same day everywhere
   }
 
   const [dutyRes, prepRes] = await Promise.all([
@@ -1195,7 +1195,7 @@ async function _loadPkWeekView() {
     const off = _pkTherapists.filter(t => t.weekly_off_day === dow);
     const isToday = dateStr === today;
     return `<tr${isToday ? ' style="background:var(--green-light)"' : ''}>
-      <td>${isToday ? '<strong>Today</strong> · ' : ''}${new Date(dateStr+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}</td>
+      <td>${isToday ? '<strong>Today</strong> · ' : ''}${new Date(dateStr+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'}) /* // ist-ok: local calendar date, same day everywhere */}</td>
       <td>${names(s1m)}</td>
       <td>${names(s1f)}</td>
       <td>${names(s2m)}</td>
@@ -1311,7 +1311,7 @@ function _renderMyPkShiftsWeek() {
   }
   list.innerHTML = _myPkShiftsWeek.map(r => {
     const d = new Date(r.duty_date + 'T00:00:00');
-    const dayLabel = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+    const dayLabel = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }); // ist-ok: local calendar date, same day everywhere
     return `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
       <span>${_esc(dayLabel)}</span><span>${_esc(_pkShiftLabel(r.shift_slot))}</span>
     </div>`;
@@ -1630,7 +1630,7 @@ function _renderPkGenPreview(weekStart, mondays, result) {
 
   el.innerHTML = `
     <div style="margin-bottom:10px;font-size:13px">
-      ${result.gap_count === 0 ? '✅' : '⚠️'} <strong>${result.filled_count}/${result.needed_count}</strong> slots filled for the ${meta.periodLower} starting ${new Date(weekStart+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'})} through ${periodEnd.toLocaleDateString('en-IN',{day:'numeric',month:'short'})}${result.gap_count ? ` — <strong>${result.gap_count} gap(s)</strong>` : ''}.
+      ${result.gap_count === 0 ? '✅' : '⚠️'} <strong>${result.filled_count}/${result.needed_count}</strong> slots filled for the ${meta.periodLower} starting ${new Date(weekStart+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'}) /* // ist-ok: local calendar date, same day everywhere */} through ${periodEnd.toLocaleDateString('en-IN',{day:'numeric',month:'short'}) /* // ist-ok: local calendar date, same day everywhere */}${result.gap_count ? ` — <strong>${result.gap_count} gap(s)</strong>` : ''}.
       ${result.no_gender_count ? `<br/><span style="color:var(--text-muted)">${result.no_gender_count} therapist(s) have no gender on file and were excluded from the Shift 1/2 rotation (still eligible for Prep Room In-charge) — set it via their Account Settings first.</span>` : ''}
     </div>
     <div style="overflow-x:auto">
@@ -1638,7 +1638,7 @@ function _renderPkGenPreview(weekStart, mondays, result) {
       <th>Day</th><th>Shift 1 — Male</th><th>Shift 1 — Female</th><th>Shift 2 — Male</th><th>Shift 2 — Female</th><th>Prep Room In-charge</th><th>Off / Unavailable</th>
     </tr></thead><tbody>${_pkGenDays.map(d => `
       <tr>
-        <td>${new Date(d.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}</td>
+        <td>${new Date(d.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'}) /* // ist-ok: local calendar date, same day everywhere */}</td>
         <td>${cell(d.shift1_male, d.shift1_male_gap)}</td>
         <td>${cell(d.shift1_female, d.shift1_female_gap)}</td>
         <td>${cell(d.shift2_male, d.shift2_male_gap)}</td>
@@ -1753,7 +1753,7 @@ function _updateDateDisplay() {
   const today = todayLocalStr();
   const label = _viewDate === today ? 'Today · ' : '';
   document.getElementById('date-display').textContent =
-    label + d.toLocaleDateString('en-IN', { weekday:'short', day:'2-digit', month:'long', year:'numeric' });
+    label + d.toLocaleDateString('en-IN', { weekday:'short', day:'2-digit', month:'long', year:'numeric' }); // ist-ok: local calendar date, same day everywhere
   document.getElementById('date-picker').value = _viewDate;
 }
 
@@ -2105,7 +2105,7 @@ window.applyFilters = function() {
 // Session 386b-1 (§551): the list's date range (the room grid, the stats and the week view keep the chosen day)
 let _rangeSessions = [];
 function _rangeMode() { return (document.getElementById('filter-range')?.value || 'day') !== 'day'; }
-function _shortDate(d) { return d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' }) : ''; }
+function _shortDate(d) { return d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' }) : ''; } // ist-ok: local calendar date, same day everywhere
 window.onRangeChange = async function() {
   const r = document.getElementById('filter-range').value;
   if (r === 'day') { _rangeSessions = []; applyFilters(); return; }
@@ -2706,7 +2706,7 @@ window.saveSession = async function() {
     } else {
       const expiry = consentData.valid_until ? new Date(consentData.valid_until) : new Date(new Date(consentData.consent_datetime).getTime() + 180*86400000);
       if (expiry < new Date()) {
-        const renew = confirm(`⚠ NABH — PK Consent Expired\n\nConsent given on ${new Date(consentData.consent_datetime).toLocaleDateString('en-IN')} has expired.\n\nFresh consent is required. Proceed anyway?`);
+        const renew = confirm(`⚠ NABH — PK Consent Expired\n\nConsent given on ${new Date(consentData.consent_datetime).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })} has expired.\n\nFresh consent is required. Proceed anyway?`);
         if (!renew) return;
       }
     }
@@ -3041,7 +3041,7 @@ window.saveAssignment = async function() {
     } else {
       const expiry = consentData.valid_until ? new Date(consentData.valid_until) : new Date(new Date(consentData.consent_datetime).getTime() + 180*86400000);
       if (expiry < new Date()) {
-        const renew = confirm(`⚠ NABH — PK Consent Expired\n\nConsent given on ${new Date(consentData.consent_datetime).toLocaleDateString('en-IN')} has expired.\n\nFresh consent is required. Proceed anyway?`);
+        const renew = confirm(`⚠ NABH — PK Consent Expired\n\nConsent given on ${new Date(consentData.consent_datetime).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })} has expired.\n\nFresh consent is required. Proceed anyway?`);
         if (!renew) return;
       }
     }
@@ -3494,16 +3494,16 @@ const PK_VAMANA_SHUDDHI_LABEL = {
 };
 const PK_VAMANA_SHUDDHI_COLOR = { pravara: 'var(--green-deep)', madhyama: 'var(--blue)', avara: 'var(--orange)', ayoga: 'var(--gold)', atiyoga: 'var(--red)' };
 
+// A2a (item 45): "now" as IST HH:MM -- these boxes are saved back with +05:30 (_istISO), so the device's own clock must not leak in
 function _nowHHMM() {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return istDateTimeLocalStr().slice(11, 16);
 }
 function _istISO(dateStr, timeStr) {
   return timeStr ? `${dateStr}T${timeStr}:00+05:30` : null;
 }
 function _toIST(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
 }
 function _checkedValues(containerId) {
   return Array.from(document.querySelectorAll(`#${containerId} input[type=checkbox]:checked`)).map(el => el.value);
@@ -4019,7 +4019,7 @@ document.getElementById('ka-next-due').value = localDateStr(nextMo);
   const daysSince = Math.floor((Date.now()-new Date(data.audit_date+'T00:00:00'))/86400000);
   document.getElementById('kit-audit-overdue-banner').style.display = daysSince > 30 ? '' : 'none';
   const recent = document.getElementById('ka-recent');
-  if (recent) recent.textContent = `Last audit: ${new Date(data.audit_date+'T00:00:00').toLocaleDateString('en-IN')} · ${daysSince} days ago`;
+  if (recent) recent.textContent = `Last audit: ${new Date(data.audit_date+'T00:00:00').toLocaleDateString('en-IN')} · ${daysSince} days ago`; // ist-ok: local calendar date, same day everywhere
 })();
 
 window.saveKitAudit = async function() {

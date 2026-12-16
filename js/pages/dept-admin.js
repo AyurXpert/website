@@ -283,7 +283,7 @@ window.toggleOpdDoctorToday = async function(opdDoctorId, chk){
 };
 
 function renderRoster(weekDates){
-  const head = '<tr><th>Shift</th>' + weekDates.map(d=>`<th>${d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}</th>`).join('') + '</tr>';
+  const head = '<tr><th>Shift</th>' + weekDates.map(d=>`<th>${d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',timeZone:'Asia/Kolkata'})}</th>`).join('') + '</tr>';
   const rows = SHIFT_TYPES.map(shift => {
     const cells = weekDates.map(d => {
       const date = _dateStr(d);

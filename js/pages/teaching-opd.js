@@ -42,7 +42,7 @@ function setDisplayDate() {
   const d = new Date(_date + 'T00:00:00');
   const today = _today();
   document.getElementById('date-display').textContent =
-    d.toLocaleDateString('en-IN',{weekday:'short',day:'2-digit',month:'short',year:'numeric'});
+    d.toLocaleDateString('en-IN',{weekday:'short',day:'2-digit',month:'short',year:'numeric'}); // ist-ok: local calendar date, same day everywhere
   document.getElementById('date-picker').value = _date;
   document.getElementById('card-title-date').textContent = _date === today ? 'Today\'s Cases' : 'Cases for ' + _fmtDate(_date);
 }
@@ -169,7 +169,7 @@ window.viewCase = function(id) {
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); }
+function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); } // ist-ok: local calendar date, same day everywhere
 function _trunc(s,n) { if (!s) return '—'; return s.length>n?s.slice(0,n)+'…':s; }
 function _alert(type,msg) { notify(msg, type); }   // Session 323: shared top-layer notify()
 

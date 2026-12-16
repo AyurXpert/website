@@ -20,7 +20,7 @@ const btn = (label, cls, onClick, attrs = {}) => { const b = el('button', { type
 let _n = 0;
 const uid = p => `${p}-${++_n}`;
 const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-const fmtD = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+const fmtD = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'; // ist-ok: local calendar date, same day everywhere
 const when = iso => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 const num = v => Number(Number(v).toFixed(3));                  // 2.50 -> 2.5, 0.125 stays
 export const CATEGORY = { TAXABLE: 'Taxable', EXEMPT: 'Exempt', NIL_RATED: 'Nil-rated' };   // D2: the only categories offered

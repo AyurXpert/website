@@ -11,7 +11,7 @@ const btn = (label, cls, onClick, attrs = {}) => { const b = el('button', { type
 let _n = 0;
 const uid = p => `${p}-${++_n}`;
 const when = iso => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
-const fmtD = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+const fmtD = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'; // ist-ok: local calendar date, same day everywhere
 const TITLE = { ip_medicine_tax: 'IP-medicines tax choice', tax_defaults_change: 'Default tax profiles', room_tax_change: 'Room tax profiles (IPD)',
   credit_note: 'Credit note', financial_credit_note: 'Financial credit note (not a GST credit note)', gst_scheme_change: 'Registration type (regular / composition)', composition_tax_base: 'Composition tax base' };
 const inr = n => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

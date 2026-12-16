@@ -3,7 +3,7 @@ import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
-import { localDateStr } from '../utils/dateUtils.js';
+import { localDateStr, istHourMinute } from '../utils/dateUtils.js';
 import { canWriteRegister, hideRegisterWrites, showViewOnlyNote } from '../utils/registerAccess.js';
 import { initCorrections, defineCorrection, corrRowClass, corrCell } from '../modules/registers/corrections.js';
 import { notify } from '../components/notify.js';
@@ -56,8 +56,8 @@ document.getElementById('d-date').value          = todayStr;
 document.getElementById('daily-view-date').value = todayStr;
 document.getElementById('p-date').value          = todayStr;
 document.getElementById('t-date').value          = todayStr;
-document.getElementById('p-time').value          = now.toTimeString().slice(0,5);
-document.getElementById('t-start').value         = now.toTimeString().slice(0,5);
+document.getElementById('p-time').value          = istHourMinute(now).hhmm;
+document.getElementById('t-start').value         = istHourMinute(now).hhmm;
 document.getElementById('summary-month').value   = todayStr.slice(0,7);
 
 // Tab switching
@@ -329,7 +329,7 @@ window.loadMonthlySummary = async function() {
   const [y, mo] = m.split('-').map(Number);
   const start = localDateStr(new Date(y, mo-1, 1));
   const end   = localDateStr(new Date(y, mo, 0));
-  const label = new Date(y, mo-1, 1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+  const label = new Date(y, mo-1, 1).toLocaleDateString('en-IN',{month:'long',year:'numeric'}); // ist-ok: local calendar date, same day everywhere
   const body  = document.getElementById('summary-body');
   body.innerHTML = '<div class="empty"><div class="empty-ico">⏳</div><div class="empty-ttl">Generating…</div></div>';
 

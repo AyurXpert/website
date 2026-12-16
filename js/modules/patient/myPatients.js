@@ -22,6 +22,7 @@
 
 import { todayISTStr, istDayRangeUTC } from '../../utils/dateUtils.js';
 import { prescriberName } from '../../utils/prescriberName.js';
+import { attachNamasteLabels, ayurvedaDiagnosisText } from '../../utils/namasteLabel.js';
 import { AWAITING_SIGNOFF, DOCTOR_PROVISIONAL, isAwaitingSignOff, hiddenValueText } from '../lab/signOff.js';   // §267
 
 let _sb = null, _esc = s => String(s ?? '');
@@ -71,7 +72,7 @@ async function _fetchAndRenderList() {
 
   const { data, error } = await _sb.from('consultation_notes')
     .select(`id, visit_id, doctor_id, drafted_by, finalized_by, created_at,
-      ayurveda_diagnosis, modern_diagnosis, diagnosis_namc_label, diagnosis_icd10_label,
+      ayurveda_diagnosis, modern_diagnosis, diagnosis_namc_label, diagnosis_namc_code, diagnosis_icd10_label,
       visits(id, patient_id, chief_complaint, is_deleted, patients(id, name, phone, age, gender))`)
     .eq('tenant_id', _tenantId)
     .eq('review_status', 'finalized')
@@ -97,6 +98,7 @@ async function _fetchAndRenderList() {
     seen.add(r.visit_id);
     return true;
   });
+  await attachNamasteLabels(_sb, _pageRows);   // A2a §840
 
   const countEl = document.getElementById('q-count');
   if (countEl) countEl.textContent = _pageRows.length;
@@ -138,7 +140,7 @@ function _cardHtml(r) {
   const time = new Date(r.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
   const date = new Date(r.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' });
   const ageGender = [p.age ? `${p.age}y` : null, p.gender ? String(p.gender)[0].toUpperCase() : null].filter(Boolean).join('/');
-  const dx = r.diagnosis_namc_label || r.ayurveda_diagnosis || r.diagnosis_icd10_label || r.modern_diagnosis || r.visits.chief_complaint || '—';
+  const dx = r._namc?.text || r.diagnosis_namc_label || r.ayurveda_diagnosis || r.diagnosis_icd10_label || r.modern_diagnosis || r.visits.chief_complaint || '—';
   return `<div class="q-card" data-onclick="openMyPatientVisit" data-onclick-a0="${_esc(r.visit_id)}">
     <div class="q-card-top">
       <div class="q-token" style="background:#f3f4f6;color:#4b5563;font-size:9px;font-weight:700;min-width:36px">${_esc(time)}</div>
@@ -218,6 +220,8 @@ window.openMyPatientVisit = async function(visitId) {
   if (token !== _detailToken) return;
 
   const cn = (cnR.data || []).find(n => !n.is_deleted && _okReview(n.review_status)) || {};
+  await attachNamasteLabels(_sb, [cn]);   // A2a §840
+  if (token !== _detailToken) return;     // A2a security review: an older open's answer never draws over the newer one
   const rxRows = (rxR.data || []).filter(r => !r.is_deleted && _okReview(r.review_status));
   const labs = (labR.data || []).filter(l => _okReview(l.review_status));
   const imgs = imgR.data || [];
@@ -228,8 +232,8 @@ window.openMyPatientVisit = async function(visitId) {
   const body = [
     _sec('📝 Consultation Note', _rows([
       ['Chief complaint', row.visits.chief_complaint],
-      ['Ayurveda diagnosis', cn.ayurveda_diagnosis], ['Modern diagnosis', cn.modern_diagnosis],
-      ['NAMASTE', cn.diagnosis_namc_label ? `${cn.diagnosis_namc_label}${cn.diagnosis_namc_code ? ' (' + cn.diagnosis_namc_code + ')' : ''}` : null],
+      ['Ayurveda diagnosis', ayurvedaDiagnosisText(cn)], ['Modern diagnosis', cn.modern_diagnosis],
+      ['NAMASTE', cn._namc ? cn._namc.text + (cn._namc.english ? ' — ' + cn._namc.english : '') : null],
       ['ICD-10', cn.diagnosis_icd10_label ? `${cn.diagnosis_icd10_label}${cn.diagnosis_icd10_code ? ' (' + cn.diagnosis_icd10_code + ')' : ''}` : null],
       ['Clinical notes', cn.clinical_notes], ['Pathya', cn.pathya], ['Apathya', cn.apathya],
       ['Follow-up date', cn.followup_date ? _fmtD(cn.followup_date) : null], ['Disposition', _nice(cn.disposition)],

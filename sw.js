@@ -50,6 +50,7 @@ const PRECACHE = [
   './js/utils/passwordSecurity.js',
   // Session 386f (§614): the self-hosted Supabase JS (every signed-in page needs it) + the font stylesheets (one per page font set)
   './css/fonts/cg-400-600-700-i400_dm-300-400-500-600.css',
+  './css/fonts/nd-400-600.css',   // A2a §840 (owner Q1, 16 Dec 2026): the Devanagari faces for the NAMASTE names
   './css/fonts/cg-400-600-700_dm-300-400-500-600.css',
   './css/fonts/cg-400-600-700_dm-400-500-600.css',
   './css/fonts/cg-400-600-i400_dm-300-400-500-700.css',

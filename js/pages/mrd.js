@@ -6,10 +6,11 @@ import { initNavbar } from '../components/navbar.js';
 import { escapeHtml as _esc } from '../utils/validators.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
-import { localDateStr, todayLocalStr, istMonthStr } from '../utils/dateUtils.js';
+import { localDateStr, todayLocalStr, istMonthStr, istDateOf } from '../utils/dateUtils.js';
 import { uhidOf } from '../utils/uhid.js';
 import { notify } from '../components/notify.js';
 import { canCorrectPatient, openCorrectPatientDetails } from '../modules/patient/correctPatientDetails.js';
+import { loadNamasteByCodes, namasteParts } from '../utils/namasteLabel.js';
 import { genderCode, genderLabel } from '../utils/gender.js';   // Session 371B
 import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
 import { isNonDiseaseCode, NON_DISEASE_LABEL } from '../config/healthyVisit.js';   // Session 807 (TODO §807)
@@ -133,7 +134,7 @@ window.openPatientFile = async function(patientId) {
   ]);
 
   const initials = (pat.name||'?').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
-  const joined   = _fmtD(pat.created_at?.slice(0,10));
+  const joined   = _fmtD(istDateOf(pat.created_at));
   const totalBilled = (bills||[]).reduce((s,b)=>s+(parseFloat(b.final_amount)||0),0);
 
   fileEl.innerHTML = `
@@ -169,7 +170,7 @@ window.openPatientFile = async function(patientId) {
             ${(visits||[]).map(v => `
               <div class="visit-item" data-onclick="loadVisitDetail" data-onclick-a0="${v.id}" data-onclick-a1="${patientId}" data-onclick-a2="@this">
                 <div class="vi-top">
-                  <div class="vi-date">${_fmtD(v.created_at?.slice(0,10))}</div>
+                  <div class="vi-date">${_fmtD(istDateOf(v.created_at))}</div>
                   <span class="badge b-${v.status}" style="font-size:10px">${_esc(v.status)}</span>
                 </div>
                 <div class="vi-opd">${_esc(v.opds?.name||'OPD')} · ${_esc(v.profiles?.full_name||'—')}</div>
@@ -228,13 +229,19 @@ window.loadVisitDetail = async function(visitId, patientId, el) {
       await supabase.from('prescriptions').select('id').eq('visit_id',visitId).maybeSingle()
     ).data?.id || '00000000-0000-0000-0000-000000000000');
 
+  // A2a §840: the NAMASTE name by code (Devanagari · readable (code), English below); the stored label only if the code is unknown
+  let _namc = { text: cn?.diagnosis_namc_label ? `${cn.diagnosis_namc_label}${cn.diagnosis_namc_code ? ` (${cn.diagnosis_namc_code})` : ''}` : (cn?.diagnosis_namc_code || ''), english: '' };
+  if (cn?.diagnosis_namc_code) {
+    try { const r = (await loadNamasteByCodes(supabase, [cn.diagnosis_namc_code])).get(cn.diagnosis_namc_code); if (r) _namc = namasteParts(r, cn.diagnosis_namc_code); }
+    catch { /* the stored label stays */ }
+  }
   detailEl.innerHTML = `<div class="vd-panel">
-    ${cn?.diagnosis_namc_label ? `
-      <div class="vd-row"><div class="vd-label">NAMC Diagnosis:</div><div class="vd-val"><strong>${_esc(cn.diagnosis_namc_label)}</strong> <span style="color:var(--text-muted)">(${_esc(cn.diagnosis_namc_code||'')})</span></div></div>` : ''}
+    ${cn?.diagnosis_namc_label || cn?.diagnosis_namc_code ? `
+      <div class="vd-row"><div class="vd-label">NAMC Diagnosis:</div><div class="vd-val"><strong>${_esc(_namc.text)}</strong>${_namc.english ? `<div style="font-size:11px;color:var(--text-muted)">${_esc(_namc.english)}</div>` : ''}</div></div>` : ''}
     ${cn?.diagnosis_icd10_label ? `
       <div class="vd-row"><div class="vd-label">ICD-10:</div><div class="vd-val">${_esc(cn.diagnosis_icd10_label)} <span style="color:var(--text-muted)">(${_esc(cn.diagnosis_icd10_code||'')})</span></div></div>` : ''}
     ${cn?.ayurveda_diagnosis ? `
-      <div class="vd-row"><div class="vd-label">Ayurveda Dx:</div><div class="vd-val">${_esc(cn.ayurveda_diagnosis)}</div></div>` : ''}
+      <div class="vd-row"><div class="vd-label">Ayurveda Dx:</div><div class="vd-val">${_esc(cn.ayurveda_diagnosis === cn.diagnosis_namc_label && _namc.text ? _namc.text : cn.ayurveda_diagnosis)}</div></div>` : ''}
     ${cn?.clinical_notes ? `
       <div class="vd-row"><div class="vd-label">Clinical Notes:</div><div class="vd-val" style="white-space:pre-wrap">${_esc(cn.clinical_notes.slice(0,300))}${cn.clinical_notes.length>300?'…':''}</div></div>` : ''}
     ${rxItems?.length ? `
@@ -358,7 +365,7 @@ window.loadStats = async function() {
   const maxM = Math.max(...months.map(m=>monthMap[m])) || 1;
   document.getElementById('stat-trend-chart').innerHTML = months.map(m =>
     `<div class="bar-row">
-      <div class="bar-label">${new Date(m+'-01').toLocaleDateString('en-IN',{month:'short',year:'numeric'})}</div>
+      <div class="bar-label">${new Date(m+'-01').toLocaleDateString('en-IN',{month:'short',year:'numeric',timeZone:'UTC'})}</div>
       <div class="bar-track"><div class="bar-fill" style="width:${Math.round(monthMap[m]/maxM*100)}%"></div></div>
       <div class="bar-count">${monthMap[m]}</div>
     </div>`).join('') || '<div class="empty">No visit data in this period</div>';
@@ -394,19 +401,28 @@ window.loadDiagnosis = async function() {
     const code  = r[codeCol] || '';
     if (!label) return;
     if (isNonDiseaseCode(coding === 'namc' ? 'namc' : 'icd10', code)) { nonDisease++; return; }
-    const key = label + '||' + code;
-    if (!countMap[key]) countMap[key] = { label, code, count: 0 };
+    // A2a §840: NAMASTE groups BY CODE (older rows stored the raw term as the label, newer ones the readable one)
+    const key = coding === 'namc' && code ? code : label + '||' + code;
+    if (!countMap[key]) countMap[key] = { label, code, count: 0, english: '' };
     countMap[key].count++;
   });
 
   _diagData = Object.values(countMap).sort((a,b)=>b.count-a.count);
+  // A2a §840 (owner decision 14): every NAMASTE name in Devanagari + readable letters (code), the English meaning below -- from
+  // namaste_codes by code, never the stored label
+  if (coding === 'namc') {
+    try {
+      const byCode = await loadNamasteByCodes(supabase, _diagData.map(d => d.code));
+      _diagData.forEach(d => { const r = byCode.get(d.code); if (r) { const pp = namasteParts(r, d.code); d.label = pp.text; d.english = pp.english; } });
+    } catch (e) { _toast(safeErrorMessage(e, 'The NAMASTE names could not be loaded — codes are shown as stored.'), 'error'); }
+  }
   document.getElementById('diag-nondisease').textContent = `${NON_DISEASE_LABEL}: ${nonDisease} (not counted as diagnoses)`;
   const total = _diagData.reduce((s,d)=>s+d.count, 0) || 1;
   const maxC  = _diagData[0]?.count || 1;
 
   document.getElementById('diag-chart').innerHTML = _diagData.slice(0,15).map(d =>
     `<div class="bar-row">
-      <div class="bar-label" title="${_esc(d.label)}">${_esc(d.label)}</div>
+      <div class="bar-label" title="${_esc(d.label + (d.english ? ' — ' + d.english : ''))}">${_esc(d.label)}</div>
       <div class="bar-track"><div class="bar-fill" style="width:${Math.round(d.count/maxC*100)}%"></div></div>
       <div class="bar-count">${d.count}</div>
     </div>`).join('') || '<div class="empty">No coded diagnoses found in this period. Diagnoses are coded in doctor.html using NAMASTE dual-coding.</div>';
@@ -414,7 +430,7 @@ window.loadDiagnosis = async function() {
   document.getElementById('diag-tbody').innerHTML = _diagData.map((d,i) =>
     `<tr>
       <td style="color:var(--text-muted)">${i+1}</td>
-      <td style="font-weight:${i<3?'600':'400'}">${_esc(d.label)}</td>
+      <td style="font-weight:${i<3?'600':'400'}">${_esc(d.label)}${d.english ? `<div style="font-size:11px;font-weight:400;color:var(--text-muted)">${_esc(d.english)}</div>` : ''}</td>
       <td style="font-size:11px;color:var(--text-muted)">${_esc(d.code)}</td>
       <td style="font-weight:600;color:var(--green-deep)">${d.count}</td>
       <td>${Math.round(d.count/total*100)}%</td>
@@ -422,7 +438,7 @@ window.loadDiagnosis = async function() {
 };
 
 window.exportDiagCSV = function() {
-  _csvDownload(_diagData.map(d => ({ Diagnosis: d.label, Code: d.code, Cases: d.count })), 'diagnosis_burden');
+  _csvDownload(_diagData.map(d => ({ Diagnosis: d.label, 'English meaning': d.english || '', Code: d.code, Cases: d.count })), 'diagnosis_burden');
 };
 
 // ── IPD Registry ──────────────────────────────────────────
@@ -483,7 +499,7 @@ window.filterIPD = function() {
   document.getElementById('ipd-count-lbl').textContent = `${filtered.length} records`;
   const tbody = document.getElementById('ipd-tbody');
   tbody.innerHTML = filtered.map(a => {
-    const admDate  = a.admission_date || a.admitted_at?.slice(0,10);
+    const admDate  = a.admission_date || istDateOf(a.admitted_at);
     // charges_locked_at -- the real bed-vacate moment -- not discharged_at
     // (now stamped at MRD's final release, which can trail actual ward
     // departure by hours or days).
@@ -746,7 +762,7 @@ function _periodDates(period) {
 }
 function _fmtD(s) {
   if (!s) return '—';
-  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); // ist-ok: local calendar date, same day everywhere
 }
 function _n(v) { return (parseFloat(v)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function _toast(msg, type='success') { notify(msg, type); }   // Session 323: shared top-layer notify()
@@ -754,7 +770,8 @@ function _csvDownload(rows, name) {
   if (!rows.length) { _toast('No data', 'error'); return; }
   const keys = Object.keys(rows[0]);
   const csv = [keys.join(','), ...rows.map(r => keys.map(k=>`"${String(r[k]||'').replace(/"/g,'""')}"`).join(','))].join('\n');
-  const a = document.createElement('a'); a.href = 'data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
+  // A2a §840: UTF-8 with a byte-order mark -- Excel then shows Devanagari names correctly
+  const a = document.createElement('a'); a.href = 'data:text/csv;charset=utf-8,'+encodeURIComponent('\uFEFF' + csv);
   a.download = `${name}_${todayLocalStr()}.csv`; a.click();
 }
 

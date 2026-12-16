@@ -3,12 +3,14 @@
 // waiting for approval: search_financial_credit_notes. Print = printFinancialCreditNote.html (the server numbers the copies). A cash refund
 // still due is paid out here from the payer's own shift (pay_financial_credit_note_refund, D4 of 6c) and its refund receipt is printed.
 // Every refusal is the server's, word for word. DOM nodes + textContent only; print pages open straight from the click.
+import { istDateOf } from '../../utils/dateUtils.js';
 import { safeErrorMessage } from '../../utils/errors.js'
 import { el } from './invoiceLayout.js'
 import { canPayOut } from './creditNoteList.js'
 
 const rupee = n => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+// A2a (item 45): a timestamp (issued_at / opened_at) is shown as its IST day, a calendar date as itself
+const fmtD = d => d ? new Date(istDateOf(d) + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—' // ist-ok: local calendar date, same day everywhere
 const MODE = { cash: 'Cash', upi: 'UPI', card: 'Card', cheque: 'Cheque', neft: 'NEFT' }
 const BTN = 'min-height:44px;padding:0 12px;border-radius:6px;font-family:inherit;font-size:12.5px;cursor:pointer'
 const btn = (label, onClick, primary = false) => {

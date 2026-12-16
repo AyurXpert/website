@@ -16,7 +16,7 @@ window._print = () => {
   const $ = id => document.getElementById(id);
   if (!shown($('pt-banner')).length) { notify('Select a patient first — the flowsheet prints that patient’s chart.', 'info'); return; }
   const d = $('sel-date').value;
-  const day = d ? new Date(d + 'T00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+  const day = d ? new Date(d + 'T00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : ''; // ist-ok: local calendar date, same day everywhere
   // fs-empty ("No entries for this date") prints in place of the chart when there are none.
   printDocument([docHeader('ICU Clinical Flowsheet', day ? `Date: ${day}` : ''), ...shown($('pt-banner'), $('kpi-row'), $('fs-container'), $('fs-empty'))],
     { title: `ICU Flowsheet — ${$('pt-name').textContent}`, size: 'A4-landscape' });
@@ -103,7 +103,7 @@ window.loadFlowsheet = async () => {
   // Build transposed table
   const times = data.map(d => {
     const t = new Date(d.recorded_at);
-    return t.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+    return t.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone: 'Asia/Kolkata'});
   });
 
   const rows = [

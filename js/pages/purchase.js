@@ -125,7 +125,7 @@ window.onSupplierChange = function(val) {
   card.dataset.blocked = blocked ? '1' : '0';
 };
 
-function _fmtD(d){ if(!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); }
+function _fmtD(d){ if(!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); } // ist-ok: local calendar date, same day everywhere
 
 function _medSelect(selectedId = '') {
   const sel = _el('select', { class: 'sel-med', 'aria-label': 'Medicine' });
@@ -344,7 +344,7 @@ function showCalc(c) {
   else if (!c.total_matches) notes.push(_el('div', { class: 'note bad', text: `The supplier’s total differs from the computed total by ₹${money(Math.abs(c.round_off))} — more than ₹1. Check the rates, discounts and GST % on each line.` }));
   else notes.push(_el('div', { class: 'note ok', text: '✓ The supplier’s total matches (within ₹1).' }));
   notes.push(_el('div', { class: 'note ' + (c.itc_eligible ? 'ok' : 'warn'),
-    text: `Input tax credit: ₹${money(c.itc_amount)} — ${c.itc_reason}${c.itc_eligible ? ' Claimed in the GSTR-3B of ' + new Date(c.itc_period + 'T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) + '.' : ''}` }));
+    text: `Input tax credit: ₹${money(c.itc_amount)} — ${c.itc_reason}${c.itc_eligible ? ' Claimed in the GSTR-3B of ' + new Date(c.itc_period + 'T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) + '.' : ''}` })); // ist-ok: local calendar date, same day everywhere
   if (c.itc_note) notes.push(_el('div', { class: 'note warn', text: c.itc_note }));
   if (c.itc_deadline_note) notes.push(_el('div', { class: 'note bad', text: c.itc_deadline_note }));
   $('calc-body').replaceChildren(tbl, ...notes);

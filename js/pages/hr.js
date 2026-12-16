@@ -5,7 +5,7 @@ import { ENV } from '../config/env.js';
 import { escapeHtml as _esc } from '../utils/validators.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
-import { localDateStr, todayLocalStr, istMonthStr } from '../utils/dateUtils.js';
+import { localDateStr, todayLocalStr, istMonthStr, istDateOf } from '../utils/dateUtils.js';
 import { notify } from '../components/notify.js';
 import { canActOnStaff } from '../utils/staffActions.js';   // Session 351 (TODO §233): who sees the account actions (display only)
 import { loadLoginEmails, mountPhoneEditor, mountEmailChanger, BTN_OUT } from '../modules/staff/staffContacts.js';   // Session 366 (plan §0.1)
@@ -90,7 +90,7 @@ function renderStaffGrid(list) {
   if (!list.length) { el.innerHTML = '<div class="empty">No staff found</div>'; return; }
   el.innerHTML = list.map(s => {
     const initials = (s.full_name||'?').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
-    const joined = s.created_at ? new Date(s.created_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—';
+    const joined = s.created_at ? new Date(s.created_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}) : '—';
     return `<div class="staff-card">
       <div class="sc-top">
         <div class="sc-avatar">${_esc(initials)}</div>
@@ -150,7 +150,7 @@ window.openStaffModal = function(id) {
   if (!_viewingStaff) return;
   const s = _viewingStaff;
   const initials = (s.full_name||'?').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
-  const joined = s.created_at ? new Date(s.created_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—';
+  const joined = s.created_at ? new Date(s.created_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}) : '—';
   const staffLeaves = _leaves.filter(l => l.profile_id === id);
   const staffTrainings = _trainings.filter(t => t.profile_id === id);
 
@@ -321,7 +321,7 @@ window.confirmResetStaffMfa = async function() {
 window.exportStaffCSV = function() {
   _csvDownload(_staff.map(s => ({
     Name: s.full_name, Role: s.role, Phone: s.phone,
-    Status: s.status, Joined: s.created_at?.slice(0,10),
+    Status: s.status, Joined: istDateOf(s.created_at),
   })), 'staff_directory');
 };
 
@@ -357,7 +357,7 @@ function renderPendingLeaves() {
       <div class="lc-top">
         <div>
           <div class="lc-name">${_esc(l.profiles?.full_name || '—')} <span style="font-weight:400;color:var(--text-muted)">(${_roleLabel(l.profiles?.role)})</span></div>
-          <div class="lc-meta">${_fmtD(l.created_at?.slice(0,10))}</div>
+          <div class="lc-meta">${_fmtD(istDateOf(l.created_at))}</div>
         </div>
         <span class="badge b-${l.leave_type}">${_esc(l.leave_type)}</span>
       </div>
@@ -397,7 +397,7 @@ window.renderLeaveList = function() {
       <div class="lc-top">
         <div>
           <div class="lc-name">${_esc(l.profiles?.full_name || '—')}</div>
-          <div class="lc-meta">${_roleLabel(l.profiles?.role)} · Applied ${_fmtD(l.created_at?.slice(0,10))}</div>
+          <div class="lc-meta">${_roleLabel(l.profiles?.role)} · Applied ${_fmtD(istDateOf(l.created_at))}</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
           <span class="badge b-${l.leave_type}">${_esc(l.leave_type)}</span>
@@ -509,7 +509,7 @@ window.calNav = function(dir) {
 function renderCalendar() {
   const year = _calYear, month = _calMonth;
   document.getElementById('cal-month-label').textContent =
-    new Date(year, month, 1).toLocaleDateString('en-IN', { month:'long', year:'numeric' });
+    new Date(year, month, 1).toLocaleDateString('en-IN', { month:'long', year:'numeric' }); // ist-ok: local calendar date, same day everywhere
 
   const approvedLeaves = _leaves.filter(l => l.status === 'approved');
   const leaveMap = {};
@@ -920,7 +920,7 @@ function _leaveDays(from, to) {
 }
 function _fmtD(s) {
   if (!s) return '—';
-  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); // ist-ok: local calendar date, same day everywhere
 }
 function _roleLabel(r) { return roleLabel(r); }   // 386b-2b (F9): the shared names (js/config/roleLabels.js), never a raw code
 function _statusLabel(s) {
@@ -963,7 +963,7 @@ function _bcEl(tag, props = {}, ...children) {
   return el;
 }
 function _bcDate(iso) {
-  return iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  return iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '—';
 }
 function _bcEmpty(box, msg) { box.replaceChildren(_bcEl('div', { class: 'empty', text: msg })); }
 

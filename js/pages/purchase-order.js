@@ -24,7 +24,7 @@ function _esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;'
 const tenantId = getCurrentTenantId();
 const TODAY    = todayLocalStr();
 document.getElementById('po-date-line').textContent =
-  `Purchase Order · Generated ${new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' })}`;
+  `Purchase Order · Generated ${new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric', timeZone: 'Asia/Kolkata' })}`;
 
 // _poItems: array of {invId, medId, medIdDisplay, name, unit, brand, supplier, currentStock, maxStock, toOrder, costPrice, isManual}
 let _poItems = [];

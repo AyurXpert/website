@@ -5,7 +5,7 @@ import { ENV } from '../config/env.js';
 import { escapeHtml as _esc } from '../utils/validators.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
-import { localDateStr, todayLocalStr, istMonthStr, istDateTimeLocalStr, istInputToISO } from '../utils/dateUtils.js';
+import { localDateStr, todayLocalStr, istMonthStr, istDateTimeLocalStr, istInputToISO, istDateOf } from '../utils/dateUtils.js';
 import { notify } from '../components/notify.js';
 import { printDocument } from '../utils/printDocument.js';
 
@@ -146,7 +146,7 @@ function renderSamples() {
 
 function updateSampleKPIs() {
   const todayStr = today;
-  const tod = _samples.filter(s => s.created_at?.startsWith(todayStr)).length;
+  const tod = _samples.filter(s => istDateOf(s.created_at).startsWith(todayStr)).length;
   const col = _samples.filter(s => s.status === 'collected').length;
   const rec = _samples.filter(s => s.status === 'received').length;
   const pro = _samples.filter(s => s.status === 'processing').length;
@@ -244,7 +244,7 @@ async function _doOrderSearch() {
   el.innerHTML = orders.map(o => {
     const tests = (o.lab_order_items||[]).map(t=>t.test_name).join(', ');
     return `<div data-onclick="selectOrder" data-onclick-a0="${o.id}" data-onclick-a1="${_esc(o.patients?.name||'')}" data-onclick-a2="${_esc(tests)}" style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--border);font-size:12px">
-      <strong>${_esc(o.patients?.name||'—')}</strong> · ${_fmtDate(o.created_at.slice(0,10))}<br>
+      <strong>${_esc(o.patients?.name||'—')}</strong> · ${_fmtDate(istDateOf(o.created_at))}<br>
       <span style="color:var(--text-muted)">${_esc(tests)}</span>
     </div>`;
   }).join('');
@@ -845,12 +845,12 @@ window.saveMaint = async function() {
 // ══════════════════════════════════════════════════════
 function _fmtDate(s) {
   if (!s) return '—';
-  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); // ist-ok: local calendar date, same day everywhere
 }
 function _fmtDT(s) {
   if (!s) return '';
   const d = new Date(s);
-  return `${d.toLocaleDateString('en-IN',{day:'2-digit',month:'short'})} ${d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}`;
+  return `${d.toLocaleDateString('en-IN',{ timeZone: 'Asia/Kolkata',day:'2-digit',month:'short'})} ${d.toLocaleTimeString('en-IN',{ timeZone: 'Asia/Kolkata',hour:'2-digit',minute:'2-digit'})}`;
 }
 function _lastDayOfMonth(yearMonth) {
   const [y,m] = yearMonth.split('-').map(Number);
@@ -1064,7 +1064,7 @@ window._calcVialExpiry = function() {
   const exp = new Date(istInputToISO(openedAt));
   exp.setHours(exp.getHours() + _updatingReagentStability);
   document.getElementById('rum-vial-expires').textContent =
-    exp.toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
+    exp.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
 };
 
 window.saveReagentUpdate = async function() {
@@ -1136,7 +1136,7 @@ window.renderPRs = function() {
     const canOrder   = isAdmin && r.status === 'approved';
     const canReceive = isAdmin && r.status === 'ordered';
     return `<tr>
-      <td style="font-size:11px;white-space:nowrap">${_fmtDate(r.created_at?.slice(0,10))}</td>
+      <td style="font-size:11px;white-space:nowrap">${_fmtDate(istDateOf(r.created_at))}</td>
       <td style="font-weight:500">${_esc(r.item_name)}${r.specification?`<br><span style="font-size:10px;color:var(--text-muted)">${_esc(r.specification)}</span>`:''}</td>
       <td style="font-size:11px">${_esc(r.item_type)}</td>
       <td style="text-align:right">${r.quantity} ${_esc(r.unit||'')}</td>
@@ -1144,7 +1144,7 @@ window.renderPRs = function() {
       <td style="font-size:11px">${_esc(r.requester?.full_name||'—')}</td>
       <td>${statusBadge(r.status)}</td>
       <td style="font-size:11px">${r.approved_by ? _esc(r.approver?.full_name || '—') : '—'}<br>
-          ${r.approved_at ? `<span style="font-size:10px;color:var(--text-muted)">${_fmtDate(r.approved_at.slice(0,10))}</span>` : ''}
+          ${r.approved_at ? `<span style="font-size:10px;color:var(--text-muted)">${_fmtDate(istDateOf(r.approved_at))}</span>` : ''}
       </td>
       <td style="white-space:nowrap">
         ${canApprove ? `<button class="btn btn-primary btn-sm" data-onclick="updatePRStatus" data-onclick-a0="${r.id}" data-onclick-a1="approved">Approve</button>
@@ -1297,7 +1297,7 @@ function renderAuthTable() {
       <td style="font-size:11px;color:var(--text-muted)">${_esc(item.result_unit||'')}</td>
       <td>${flagHtml}</td>
       <td>${deltaHtml}</td>
-      <td style="font-size:11px;color:var(--text-muted)">${_esc(tech?.full_name||'—')}<br>${_fmtDate(order?.created_at?.slice(0,10))}</td>
+      <td style="font-size:11px;color:var(--text-muted)">${_esc(tech?.full_name||'—')}<br>${_fmtDate(istDateOf(order?.created_at))}</td>
       <td>${authBadge}</td>
       <td>
         ${isPending ? `<button class="btn btn-primary btn-sm" data-onclick="signOffResult" data-onclick-a0="${item.id}">Sign Off</button>` : ''}
@@ -1308,12 +1308,12 @@ function renderAuthTable() {
 }
 
 function updateAuthKPIs() {
-  const todayItems = _authItems.filter(i => i.lab_orders?.created_at?.startsWith(today));
+  const todayItems = _authItems.filter(i => istDateOf(i.lab_orders?.created_at).startsWith(today));
   const thisMonth  = today.slice(0,7);
   document.getElementById('ak-pending').textContent  = _authItems.filter(i => i.authorisation_status === 'tech_verified').length;
   document.getElementById('ak-critical').textContent = _authItems.filter(i => i.is_critical && i.authorisation_status === 'tech_verified').length;
-  document.getElementById('ak-signed').textContent   = _authItems.filter(i => i.authorisation_status === 'pathologist_signed' && i.lab_orders?.created_at?.startsWith(today)).length;
-  document.getElementById('ak-month').textContent    = _authItems.filter(i => i.lab_orders?.created_at?.startsWith(thisMonth)).length;
+  document.getElementById('ak-signed').textContent   = _authItems.filter(i => i.authorisation_status === 'pathologist_signed' && istDateOf(i.lab_orders?.created_at).startsWith(today)).length;
+  document.getElementById('ak-month').textContent    = _authItems.filter(i => istDateOf(i.lab_orders?.created_at).startsWith(thisMonth)).length;
 }
 
 window.signOffResult = async function(itemId) {
@@ -1507,7 +1507,7 @@ function renderAuditTable() {
   const tbody = document.getElementById('audit-tbody');
   if (!_auditEntries.length) { tbody.innerHTML = '<tr><td colspan="6" class="empty">No audit entries found for this period. Entries are created automatically when lab results, QC runs or instruments are edited.</td></tr>'; return; }
   tbody.innerHTML = _auditEntries.map(e => {
-    const ts = new Date(e.performed_at).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    const ts = new Date(e.performed_at).toLocaleString('en-IN',{ timeZone: 'Asia/Kolkata',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
     const changes = _diffJsonKeys(e.old_value, e.new_value);
     const tableColor = {lab_order_items:'var(--gold)',lab_qc_runs:'#1565c0',lab_instruments:'var(--green-mid)'}[e.table_name]||'var(--text-muted)';
     return `<tr>
@@ -1523,7 +1523,7 @@ function renderAuditTable() {
 
 function updateAuditKPIs() {
   document.getElementById('auk-total').textContent   = _auditEntries.length;
-  document.getElementById('auk-today').textContent   = _auditEntries.filter(e=>e.performed_at?.startsWith(today)).length;
+  document.getElementById('auk-today').textContent   = _auditEntries.filter(e=>istDateOf(e.performed_at).startsWith(today)).length;
   document.getElementById('auk-results').textContent = _auditEntries.filter(e=>e.table_name==='lab_order_items').length;
   document.getElementById('auk-qc').textContent      = _auditEntries.filter(e=>e.table_name==='lab_qc_runs').length;
   document.getElementById('auk-equip').textContent   = _auditEntries.filter(e=>e.table_name==='lab_instruments').length;

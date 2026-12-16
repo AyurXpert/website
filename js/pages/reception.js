@@ -21,7 +21,7 @@ import { billCategory } from '../modules/billing/billCategory.js';
 import { renderPromoBanner } from '../components/promoBanner.js';
 import { renderD3Menu, setD3Active, setD3Count, d3MenuToggle } from '../components/d3Menu.js';   // D3 (spec §2.2)
 import { getOpdWorkflow, screeningOpdId } from '../modules/opd/screeningOpd.js';
-import { localDateStr, todayLocalStr, todayISTStr, istDayStartUTC } from '../utils/dateUtils.js';
+import { localDateStr, todayLocalStr, todayISTStr, istDayStartUTC, istHourMinute } from '../utils/dateUtils.js';
 import { uhidOf } from '../utils/uhid.js';
 import { canCorrectPatient, openCorrectPatientDetails } from '../modules/patient/correctPatientDetails.js';
 import { notify, dismissNotify } from '../components/notify.js';
@@ -109,7 +109,8 @@ function _nightWindowInfo(rangeStr, now = new Date()) {
   const [startStr, endStr] = (rangeStr || '').split('–'); // en-dash — matches SHIFT_PATTERNS' own format
   if (!startStr || !endStr) return { withinWindow: false, shiftDate: null };
   const toMinutes = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const { h: _ih, m: _im } = istHourMinute(now);   // A2a (item 45): the IST wall clock, not the device's
+  const nowMin = _ih * 60 + _im;
   const startMin = toMinutes(startStr), endMin = toMinutes(endStr);
   if (nowMin >= startMin) return { withinWindow: true, shiftDate: localDateStr(now) };
   if (nowMin < endMin) {
@@ -204,7 +205,7 @@ window.switchDuty = async function() {
 
 // ── Date label ────────────────────────────────────
 document.getElementById('queue-date').textContent = new Date().toLocaleDateString('en-IN', {
-  weekday: 'long', day: 'numeric', month: 'long'
+  weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata'
 });
 
 // ── Prevent default submit on the ABHA enroll/verify forms (no server-side form action) ─
@@ -1293,7 +1294,7 @@ async function _renderPatientBills(patientId) {
   if (!_patient || _patient.id !== patientId) return;          // another patient was picked meanwhile
   const shown = bills.slice(0, 6);
   if (!shown.length) { box.innerHTML = ''; return; }
-  const fmt = d => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  const fmt = d => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' });
   box.innerHTML = `<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--text-muted);margin:8px 0 4px">Recent bills</div>`
     + shown.map(b => `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px">
         <span style="font-size:12px;color:var(--text-mid);min-width:46px">${_esc(fmt(b.created_at))}</span>
@@ -1349,7 +1350,7 @@ async function _selectPatient(patient, chosenCombo) {
   const pendingBills  = r3.data;
 
   const lastVisit = lastVisitRows?.[0]?.created_at
-    ? new Date(lastVisitRows[0].created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+    ? new Date(lastVisitRows[0].created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
     : '—';
   const balance = (pendingBills || []).reduce((s, b) => s + (parseFloat(b.final_amount) || 0), 0);
 
@@ -2899,7 +2900,7 @@ async function handleSubmit() {
         isInsurance, payerType,
         docNo: gstBill?.document_number || null, docType: gstBill?.document_type || null,
         taxTotal: gstBill ? Number(gstBill.tax_total) || 0 : 0,
-        date: new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+        date: new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })
       });
 
       const payMsg = payStatus === 'paid'
@@ -2990,7 +2991,7 @@ function _receiptDoc(title, rows, note = '') {
   const t = tenant || {};
   const place = [t.address, [t.city, t.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
   const contact = [t.phone ? `Ph: ${t.phone}` : null, t.gstin ? `GSTIN: ${t.gstin}` : null].filter(Boolean).join(' · ');
-  const now = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const now = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
   const el = document.createElement('div');
   el.innerHTML = `
 <div style="font-family:'DM Sans',Arial,sans-serif;color:#1c2b1f;max-width:150mm;margin:0 auto;border:1px solid #c8ddd0;border-radius:6px;overflow:hidden">
@@ -3218,7 +3219,7 @@ async function loadQueue() {
     const tokenClass  = isEmergency ? 'emergency' : isActive ? 'active' : 'waiting';
     const itemClass   = isEmergency ? 'q-item emergency' : 'q-item';
 
-    const t     = new Date(v.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    const t     = new Date(v.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
     const wait  = _waitTime(v.created_at);
     const doc   = _doctorMap[v.doctor_id] || '—';
     const opdNm = _opdMap[v.opd_id] || '';
@@ -5044,7 +5045,7 @@ async function _abdmLinkTokenAfterVerify(patientId, { abhaNumber, abhaAddress } 
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) return;
     const h = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` };
-    const dateStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    const dateStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
     const careContextRef = `VISIT-${visitId}`;
     await fetch(ABDM_HIP_FN, {
       method: 'POST', headers: h,
@@ -5090,7 +5091,7 @@ async function _abdmSmsNotifyNoAbha(patientId, phone, patientName, visitId, { sk
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) return;
     const h = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` };
-    const dateStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    const dateStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
     const ccRef   = `VISIT-${visitId}`;
 
     // Step 1: store care context in DB so it's ready when patient discovers via PHR app
@@ -5147,7 +5148,7 @@ async function _abdmCareContextInvoice(billId, patientId, visitId, { abhaNumber,
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) return;
     const h = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` };
-    const dateStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    const dateStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
     const ccRef   = `BILL-${billId}`;
     // Plain hyphen, not an em-dash — Session 183 found ABDM's real careContexts[].display
     // field rejects it ("ABDM-9999: Invalid display"); matches the em-dash-free pattern
@@ -5803,7 +5804,7 @@ async function _collectedLabBillsHtml(q = '') {
   }
   const shown = bills.filter(b => _labMatches(pts[b.patient_id], q));   // Session 362 (TODO §313): the search applies here too
   if (!shown.length) return '';
-  const t = d => new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  const t = d => new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
   return `<div style="padding:12px 12px 4px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--text-muted)">✅ Collected today — print again</div>`
     + shown.map(b => `<div class="q-item" style="align-items:center">
         <div class="q-info">
@@ -5825,7 +5826,7 @@ function _unpricedNoteHtml(orderId) {
 let _deferredLabOrders = {};
 function _deferredLabBillsHtml(deferred, estimateByOrder) {
   if (!deferred.length) return '';
-  const fmt = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '';
+  const fmt = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : ''; // ist-ok: local calendar date, same day everywhere
   const today = todayLocalStr();
   const rows = deferred.slice().sort((a, b) => String(a.due_by || '9999').localeCompare(String(b.due_by || '9999'))).map(o => {
     const tests = _esc((o.lab_order_items || []).map(i => i.test_name).join(', ') || '—');
@@ -6311,7 +6312,7 @@ async function loadPkCarePlanRequests() {
     // Session 388s1 (S1): the doctor's held slots -- until when, or released (the sessions are then searched again at activation)
     const hold = (r.sched_holds || []).sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))[0];
     const holdLine = !hold ? 'No slots held — the sessions are searched when you activate.'
-      : hold.status === 'held' ? `📌 Slots held until ${new Date(hold.expires_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+      : hold.status === 'held' ? `📌 Slots held until ${new Date(hold.expires_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })}`
       : 'Held slots released (not activated in time) — the sessions are searched again when you activate.';
     return `<div class="q-item" data-plan="${_esc(r.id)}">
       <div class="q-token waiting">🌸</div>
@@ -6715,7 +6716,7 @@ async function bookAppointment() {
       { section: 'Appointment' },
       { l: 'OPD', v: opdName },
       { l: 'Doctor', v: apptDoctor },
-      { l: 'Date', v: new Date(apptDate + 'T00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) },
+      { l: 'Date', v: new Date(apptDate + 'T00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) }, // ist-ok: local calendar date, same day everywhere
       { l: 'Time', v: _fmt12(apptTime) },
     ], 'Please arrive 15 minutes before your appointment time.');
     document.getElementById('receipt-card').classList.add('show');
@@ -6724,7 +6725,7 @@ async function bookAppointment() {
       <div style="font-size:13px;color:var(--text-mid);line-height:1.8">
         <strong>${_esc(patient.name)}</strong><br>
         🏥 ${_esc(opdName)}<br>
-        📅 ${new Date(apptDate).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}
+        📅 ${new Date(apptDate).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'})}
         &nbsp;·&nbsp; 🕐 ${_fmt12(apptTime)}<br>
         ${doctorId ? `👨‍⚕️ ${_esc(_doctorMap[doctorId] || '')}` : '⚕ No doctor preference'}
       </div>`;

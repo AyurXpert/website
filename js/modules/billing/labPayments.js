@@ -173,7 +173,7 @@ export async function loadLabWaivers({ supabase, container, countEl }) {
     if (error) { msg.textContent = safeErrorMessage(error, 'Could not load the lab waivers.'); return; }
     const total = (data || []).reduce((s, r) => s + Number(r.amount || 0), 0);
     msg.textContent = data?.length ? `${data.length} waiver${data.length > 1 ? 's' : ''} — ${_rs(total)} forgiven` : 'No lab charge was waived in this month.';
-    if (countEl) countEl.textContent = `${data?.length || 0} in ${new Date(`${from}T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}`;
+    if (countEl) countEl.textContent = `${data?.length || 0} in ${new Date(`${from}T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}`; // ist-ok: local calendar date, same day everywhere
     if (!data?.length) return;
     const t = el('table', 'width:100%;border-collapse:collapse;font-size:12px');
     const hr = document.createElement('tr');

@@ -6,7 +6,7 @@
 // voucher. Print pages are opened straight from the click (never after an await -- a pop-up blocker would stop it).
 // DOM nodes + textContent only (patient names and reasons are user-entered text); no native confirm() / alert().
 import { safeErrorMessage } from '../../utils/errors.js'
-import { todayISTStr } from '../../utils/dateUtils.js'
+import { todayISTStr, istDateOf } from '../../utils/dateUtils.js'
 import { el } from './invoiceLayout.js'
 
 export const PAYOUT_ROLES = ['receptionist', 'cashier', 'accountant', 'finance_manager', 'dept_admin', 'super_admin']
@@ -15,7 +15,8 @@ export const PAYOUT_ROLES = ['receptionist', 'cashier', 'accountant', 'finance_m
 export const canPayOut = (role, note) => PAYOUT_ROLES.includes(role)
   || (role === 'pharmacist' && String(note?.bill_type || '').toLowerCase() === 'pharmacy')
 const rupee = n => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+// A2a (item 45): a timestamp (issued_at / opened_at) is shown as its IST day, a calendar date as itself
+const fmtD = d => d ? new Date(istDateOf(d) + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—' // ist-ok: local calendar date, same day everywhere
 const MODE = { cash: 'Cash', upi: 'UPI', card: 'Card', cheque: 'Cheque', neft: 'NEFT' }
 
 export const creditNoteUrl = (id, supplier = false) => `printCreditNote.html?cn=${encodeURIComponent(id)}${supplier ? '&copy=supplier' : ''}`

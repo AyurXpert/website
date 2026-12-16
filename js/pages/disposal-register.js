@@ -16,7 +16,7 @@ wireDelegatedEvents();
 // Register = letterhead (with the filters applied) + records table only.
 window._print = () => {
   const $ = id => document.getElementById(id);
-  const fmt = v => v ? new Date(v + 'T00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+  const fmt = v => v ? new Date(v + 'T00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : ''; // ist-ok: local calendar date, same day everywhere
   const range = $('f-from').value || $('f-to').value ? `${fmt($('f-from').value) || '…'} to ${fmt($('f-to').value) || '…'}` : 'All dates';
   const filters = [range, $('f-method').value ? $('f-method').selectedOptions[0].text : '', $('f-name').value.trim() ? `Medicine: ${$('f-name').value.trim()}` : '']
     .filter(Boolean).join(' · ');
@@ -143,7 +143,7 @@ window.exportCSV = function() {
   _toast('CSV exported', 'success');
 };
 
-function _fmtDate(d){ if(!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); }
+function _fmtDate(d){ if(!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); } // ist-ok: local calendar date, same day everywhere
 function _esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function _toast(msg, type = 'info') { notify(msg, type); }   // Session 323: shared top-layer notify()
 

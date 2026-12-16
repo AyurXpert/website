@@ -4,7 +4,7 @@ import { requireAuth, getCurrentProfile, getCurrentTenant } from '../core/auth.j
 import { initNavbar } from '../components/navbar.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
-import { localDateStr, todayLocalStr, monthEndStr, istMonthStr, istDateTimeLocalStr, istInputToISO } from '../utils/dateUtils.js';
+import { localDateStr, todayLocalStr, monthEndStr, istMonthStr, istDateTimeLocalStr, istInputToISO, istHourMinute, fmtISTTime } from '../utils/dateUtils.js';
 import { stageIpdLabCharges } from '../modules/billing/labBilling.js';
 import { loadFeeSelect, feeIdOf } from '../modules/billing/feeSelect.js';   // Session 386b-2a
 import { canWriteRegister, hideRegisterWrites, showViewOnlyNote } from '../utils/registerAccess.js';
@@ -134,12 +134,20 @@ function updateDateLabel() {
   const d = new Date(getViewDate()+'T00:00:00');
   const today = todayLocalStr();
   const label = _dateOffset === 0 ? 'Today — ' : '';
-  document.getElementById('date-label').textContent = label + d.toLocaleDateString('en-IN',{weekday:'short',day:'2-digit',month:'short'});
+  document.getElementById('date-label').textContent = label + d.toLocaleDateString('en-IN',{weekday:'short',day:'2-digit',month:'short'}); // ist-ok: local calendar date, same day everywhere
 }
 window.setDateOffset = function(n) { _dateOffset += Number(n); updateDateLabel(); loadOrders(); };
 window.goToday = function() { _dateOffset = 0; updateDateLabel(); loadOrders(); };
 
 // ── Load orders ───────────────────────────────────────────────────────────────
+// A2a §816 (16 Dec 2026): the order's time in IST from its timestamp (created_at). lab_orders.order_time is filled by the database
+// default CURRENT_TIME, the server's UTC clock, for every order a doctor's page makes -- 5 h 30 min behind (the server default
+// becomes IST in A2b). order_time is shown only for a row without a timestamp.
+function _orderTimeIST(o) {
+  if (o.created_at) return ' ' + fmtISTTime(o.created_at, { hour: '2-digit', minute: '2-digit', hour12: false });
+  return o.order_time ? ' ' + o.order_time.slice(0, 5) : '';
+}
+
 async function loadOrders() {
   const date = getViewDate();
   const { data, error } = await supabase
@@ -195,7 +203,7 @@ async function loadAdvisedOrders() {
   const rows = data || [];
   wrap.hidden = !rows.length;
   document.getElementById('adv-count').textContent = rows.length ? `(${rows.length})` : '';
-  const fmt = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '';
+  const fmt = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : ''; // ist-ok: local calendar date, same day everywhere
   const today = todayLocalStr();
   document.getElementById('adv-list').innerHTML = rows.map(o => {
     const p = o.visits?.patients || {};
@@ -319,7 +327,7 @@ function renderOrderDetail() {
   document.getElementById('active-order').style.display  = 'block';
   document.getElementById('r-pt-name').textContent = p.name || '—';
   document.getElementById('r-pt-meta').textContent =
-    `Age ${p.age||'—'} · ${(p.gender||'').charAt(0).toUpperCase()||'—'} · ${p.phone||'—'} · ${referralText(o) ? '🧪 Lab only (walk-in) · Referred by: ' + referralText(o) : 'Ordered by: Dr. ' + (o.profiles?.full_name||'—')} · ${_fmtDate(o.order_date)}${o.order_time?' '+o.order_time.slice(0,5):''}`;
+    `Age ${p.age||'—'} · ${(p.gender||'').charAt(0).toUpperCase()||'—'} · ${p.phone||'—'} · ${referralText(o) ? '🧪 Lab only (walk-in) · Referred by: ' + referralText(o) : 'Ordered by: Dr. ' + (o.profiles?.full_name||'—')} · ${_fmtDate(o.order_date)}${_orderTimeIST(o)}`;
 
   const pb = document.getElementById('r-priority-badge');
   pb.textContent = o.priority.toUpperCase();
@@ -383,8 +391,8 @@ function renderOrderDetail() {
   document.getElementById('ph-age').textContent = `${p.age||'—'} / ${(p.gender||'').charAt(0).toUpperCase()}`;
   document.getElementById('ph-doctor-lbl').textContent = referralText(o) ? 'Referred by:' : 'Ordered by:';
   document.getElementById('ph-doctor').textContent = referralText(o) || `Dr. ${staffName(o.profiles?.full_name)||'—'}`;
-  document.getElementById('ph-collect').textContent= o.collected_at ? new Date(o.collected_at).toLocaleString('en-IN') : '—';
-  document.getElementById('ph-rdate').textContent  = new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  document.getElementById('ph-collect').textContent= o.collected_at ? new Date(o.collected_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—';
+  document.getElementById('ph-rdate').textContent  = new Date().toLocaleDateString('en-IN',{ timeZone: 'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric'});
 
   if (_isReceptionist) _applyReceptionistOrderView();
   else _applyResultWriteAccess();
@@ -701,7 +709,7 @@ async function _abdmCareContextLabReport(order) {
     const pt      = order.patients;
     const visitId = order.visit_id;
     const ccRef   = visitId ? `VISIT-${visitId}` : `LAB-${order.id}`;
-    const dateStr = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+    const dateStr = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day:'2-digit', month:'short', year:'numeric' });
     const display = visitId ? `OPD Visit - ${dateStr}` : `Lab Report - ${dateStr}`;
     const ccRes = await fetch(ABDM_HIP_FN, {
       method: 'POST', headers: h,
@@ -839,7 +847,7 @@ window.printReport = async function() {
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); }
+function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); } // ist-ok: local calendar date, same day everywhere
 function _esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function _alert(type, msg) { notify(msg, type); }   // Session 323: shared top-layer notify()
 
@@ -979,7 +987,7 @@ async function loadAdvisedImaging() {
   _imgAdvised = data || [];
   wrap.hidden = !_imgAdvised.length;
   document.getElementById('img-adv-count').textContent = _imgAdvised.length ? `(${_imgAdvised.length})` : '';
-  const fmt = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '';
+  const fmt = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : ''; // ist-ok: local calendar date, same day everywhere
   const today = todayLocalStr();
   document.getElementById('img-adv-list').innerHTML = _imgAdvised.map(o => {
     const p = o.patients || {};
@@ -1356,7 +1364,7 @@ window.submitNewImgOrder = async function() {
     patient_id:          _imgPtSearch.id,
     ordered_by:          userId,
     order_date:          getViewDate(),
-    order_time:          new Date().toTimeString().slice(0,8),
+    order_time:          istHourMinute().hhmm + ':00',
     modality:            mod,
     study_name:          study,
     priority:            document.getElementById('ni-priority').value,
@@ -1504,7 +1512,7 @@ window.printPcpndtLog = function() {
 };
 function _monthLabel(id) {
   const m = document.getElementById(id)?.value;
-  return m ? new Date(m + '-01T00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : '';
+  return m ? new Date(m + '-01T00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : ''; // ist-ok: local calendar date, same day everywhere
 }
 
 // ── Init ──────────────────────────────────────────────────────────────────────

@@ -37,7 +37,7 @@ export async function renderPromoBanner(containerId, { supabase, tenantId }) {
       <div>
         🎁 <strong>${_esc(f.label)}</strong> is now
         <strong>₹${Number(f.promo_price).toLocaleString('en-IN')}</strong>
-        until ${new Date(f.promo_valid_until).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' })}
+        until ${new Date(f.promo_valid_until).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric', timeZone: 'Asia/Kolkata' })}
         ${f.promo_reason ? ' — ' + _esc(f.promo_reason) : ''}
       </div>
       <button style="background:none;border:1px solid #c9902a;color:#7a5c00;border-radius:6px;padding:2px 10px;font-size:11px;cursor:pointer;white-space:nowrap" data-promo-dismiss="${_esc(f.id)}">Dismiss</button>

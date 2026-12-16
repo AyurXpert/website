@@ -2510,7 +2510,7 @@ window.downloadBedMapPDF = function() {
 
   const _tenantCache = JSON.parse(sessionStorage.getItem('ayurxpert_tenant') || '{}');
   const orgName = document.querySelector('.ax-name')?.textContent?.trim() || _tenantCache.name || 'Hospital';
-  const now     = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+  const now     = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric', timeZone: 'Asia/Kolkata' });
 
   const sortBeds = arr => [...arr].sort((a,b) =>
     a.bed_number.localeCompare(b.bed_number, undefined, {numeric:true, sensitivity:'base'}));

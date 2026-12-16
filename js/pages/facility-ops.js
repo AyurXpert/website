@@ -3,7 +3,7 @@ import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
-import { todayLocalStr } from '../utils/dateUtils.js';
+import { todayLocalStr, istHourMinute } from '../utils/dateUtils.js';
 import { initCorrections, defineCorrection, corrRowClass, corrCell, activeRows, CORR_COLS } from '../modules/registers/corrections.js';
 import { canWriteRegister } from '../utils/registerAccess.js';
 import { notify } from '../components/notify.js';
@@ -223,7 +223,7 @@ window.loadVisitors = async function() {
 // ── Security: Incident Log ────────────────────────────────────────────────────
 window.openIncidentModal = async function() {
   document.getElementById('inc-date').value = todayStr;
-  document.getElementById('inc-time').value = new Date().toTimeString().slice(0,5);
+  document.getElementById('inc-time').value = istHourMinute().hhmm;
   ['inc-location','inc-desc','inc-action'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('inc-severity').value = 'low';
   await _populateStaff('inc-reporter', ['security_supervisor','security_guard']);
@@ -302,8 +302,8 @@ window.exportCSV = function(which) {
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); }
-function _fmtDateTime(d) { if (!d) return '—'; return new Date(d).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}); }
+function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); } // ist-ok: local calendar date, same day everywhere
+function _fmtDateTime(d) { if (!d) return '—'; return new Date(d).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',timeZone: 'Asia/Kolkata'}); }
 function _cap(s) { return s ? s.charAt(0).toUpperCase()+s.slice(1) : '—'; }
 function _esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function _alert(type, msg) { notify(msg, type); }   // Session 323: shared top-layer notify()

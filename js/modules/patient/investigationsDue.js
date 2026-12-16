@@ -21,7 +21,7 @@ let _modalKind = 'lab';     // 'lab' | 'img' -- what the outside-report window i
 let _token = 0;
 
 const _fmtD = d => d ? new Date(String(d).length === 10 ? d + 'T00:00:00' : d)
-  .toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+  .toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: String(d).length === 10 ? undefined : 'Asia/Kolkata' }) : '';
 const _todayStr = () => todayISTStr();
 
 export function resetInvestigationsDue() {

@@ -30,7 +30,7 @@ function _showState(name) {
 }
 
 function _formatDate(iso) {
-  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 }
 
 let _pendingFactorId = null;
@@ -96,7 +96,7 @@ window.downloadBackupCodes = function () {
   const lines = [
     'AyurXpert — Backup Recovery Codes',
     `Account: ${profile?.full_name || '—'}`,
-    `Generated: ${new Date().toLocaleString('en-IN')}`,
+    `Generated: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`,
     'Each code works once. Keep this file somewhere only you can access.',
     '',
     ..._revealedCodes,
@@ -114,7 +114,7 @@ window.printBackupCodes = function () {
   if (!_revealedCodes.length) return;
   const profile = getCurrentProfile();
   document.getElementById('bc-print-account').textContent =
-    `Account: ${profile?.full_name || '—'} — Generated: ${new Date().toLocaleString('en-IN')}`;
+    `Account: ${profile?.full_name || '—'} — Generated: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`;
   document.getElementById('bc-print-list').innerHTML = _revealedCodes.map(c => `<div>${c}</div>`).join('');
   window.print();
 };
@@ -226,7 +226,7 @@ let _myProfile = null;
 function _fmtDateInput(d) { return d ? String(d).slice(0, 10) : ''; }
 function _fmtDateDisplay(d) {
   if (!d) return '—';
-  return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 }
 
 // DOB → age auto-calculator, same formula reception.js already uses for patient DOB.

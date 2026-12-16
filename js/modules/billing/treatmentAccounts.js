@@ -8,12 +8,14 @@
 //     the server decides; everyone else sees "Ready to settle -- send the patient to the cashier").
 // Every refusal is the server's, word for word (safeErrorMessage). DOM nodes + textContent only; no confirm() / prompt() in a money flow;
 // print pages are opened straight from the click (a window.open after an await is blocked as a pop-up).
+import { istDateOf } from '../../utils/dateUtils.js';
 import { safeErrorMessage } from '../../utils/errors.js'
 import { el } from './invoiceLayout.js'
 import { mountPaidNotDone } from './paidNotDone.js'   // Session 396 T1b-2: prepaid sittings not done -> credit note
 
 const rupee = n => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+// A2a (item 45): a timestamp (issued_at / opened_at) is shown as its IST day, a calendar date as itself
+const fmtD = d => d ? new Date(istDateOf(d) + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—' // ist-ok: local calendar date, same day everywhere
 const todayIst = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10)
 const CARD = 'margin:8px 12px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:#fff'
 const NOTE = 'font-size:12px;color:var(--text-muted);margin-top:4px'

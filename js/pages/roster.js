@@ -8,7 +8,7 @@ import { resolveNursingHeadship, canActAsNursingHead } from '../modules/roster/n
 import { buildRequiredMatrix } from '../modules/roster/requiredStaffing.js';
 import { computeCoverageCapacity, renderCoverageCapacityHtml, subscribeCoverageCapacity } from '../modules/roster/coverageCapacity.js';
 import { markRosterSeen } from '../modules/roster/scheduleChangeIndicator.js';
-import { localDateStr } from '../utils/dateUtils.js';
+import { localDateStr, istDateOf } from '../utils/dateUtils.js';
 import { notify } from '../components/notify.js';
 
 // Session 137: widened from admin-only to also let plain nursing staff/ayahs
@@ -109,10 +109,10 @@ function _getMonday(d) {
   return m;
 }
 function _fmtDate(d) {
-  return new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+  return new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short',timeZone:'UTC'});
 }
 function _fmtDay(d) {
-  return new Date(d).toLocaleDateString('en-IN',{weekday:'short'});
+  return new Date(d).toLocaleDateString('en-IN',{weekday:'short',timeZone:'UTC'});
 }
 function _isToday(d) {
   return localDateStr(new Date(d)) === localDateStr(new Date());
@@ -907,7 +907,7 @@ async function loadLeaveRequests() {
       <div class="lc-top">
         <div>
           <div class="lc-name">${_esc(l.profiles?.full_name || '—')} <span style="font-weight:400;color:var(--text-muted)">(${_esc(desigLabel)})</span></div>
-          <div class="lc-meta">Applied ${_esc((l.created_at || '').slice(0, 10))}</div>
+          <div class="lc-meta">Applied ${_esc(istDateOf(l.created_at))}</div>
         </div>
         <span class="leave-badge">${_esc(l.leave_type || 'leave')}</span>
       </div>
@@ -1213,7 +1213,7 @@ function renderMonitor() {
         : `<button class="btn btn-present btn-sm" data-onclick="markAttendance" data-onclick-a0="${s.id}" data-onclick-a1="present">✓ Present</button>
            <button class="btn btn-absent btn-sm" data-onclick="markAttendance" data-onclick-a0="${s.id}" data-onclick-a1="absent">✗ Absent</button>`;
       let metaHtml = s.attendance_status
-        ? `${_esc(shiftLabel)} · marked by ${_esc(s.marker?.full_name || '—')} ${_esc(s.attendance_marked_at ? new Date(s.attendance_marked_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')}`
+        ? `${_esc(shiftLabel)} · marked by ${_esc(s.marker?.full_name || '—')} ${_esc(s.attendance_marked_at ? new Date(s.attendance_marked_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '')}`
         : _esc(shiftLabel);
       // Session 159: an absence auto-tries relief-pool coverage the moment
       // it's marked (mark_duty_attendance) -- show what actually happened,

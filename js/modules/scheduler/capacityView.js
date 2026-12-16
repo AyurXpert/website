@@ -14,7 +14,7 @@ const el = (tag, attrs = {}, text) => {
   if (text != null) n.textContent = text;
   return n;
 };
-const fmtDate = (iso) => new Date(String(iso).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' });
+const fmtDate = (iso) => new Date(String(iso).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' }); // ist-ok: local calendar date, same day everywhere
 const btnCss = "min-height:36px;padding:0 12px;border-radius:7px;border:1.5px solid var(--green-deep);background:#fff;color:var(--green-deep);font-family:'DM Sans',sans-serif;font-size:12.5px;font-weight:600;cursor:pointer";
 const say = (box, ok, text) => { box.style.color = ok ? 'var(--green-deep)' : '#8b1a1a'; box.textContent = text; };
 

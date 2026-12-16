@@ -97,8 +97,8 @@ $('scr-cc').addEventListener('input', _autoSuggest);
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 async function init() {
-  $('q-date').textContent = new Date(today + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' });
-  $('ss-date').textContent = new Date(today + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+  $('q-date').textContent = new Date(today + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' }); // ist-ok: local calendar date, same day everywhere
+  $('ss-date').textContent = new Date(today + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }); // ist-ok: local calendar date, same day everywhere
   $('log-from').value = today; $('log-to').value = today; $('log-from').max = today; $('log-to').max = today;
 
   const [wf, me] = await Promise.all([getOpdWorkflow(supabase), supabase.rpc('screening_me')]);

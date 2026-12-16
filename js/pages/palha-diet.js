@@ -114,7 +114,7 @@ function renderIndents() {
         ${i.quantity ? ` · <strong>${_esc(i.quantity)}</strong>` : ''}
       </div>
       ${i.special_instructions ? `<div class="indent-instructions">📌 ${_esc(i.special_instructions)}</div>` : ''}
-      <div class="indent-meta">Prescribed by: ${_esc(doctor)} · Created: ${new Date(i.created_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</div>
+      <div class="indent-meta">Prescribed by: ${_esc(doctor)} · Created: ${new Date(i.created_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone: 'Asia/Kolkata'})}</div>
       ${nextStatus ? `<div class="indent-actions">
         <button class="btn-action ${STATUS_CLASS[i.status]}" data-onclick="updateStatus" data-onclick-a0="${i.id}" data-onclick-a1="${nextStatus}">${STATUS_BTN[i.status]}</button>
         ${canCancel ? `<button class="btn-action btn-cancel" data-onclick="updateStatus" data-onclick-a0="${i.id}" data-onclick-a1="cancelled">Cancel</button>` : ''}

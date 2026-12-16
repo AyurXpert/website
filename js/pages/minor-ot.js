@@ -33,7 +33,7 @@ let _sitting = null;   // Session 391 T1a-2: the started sitting this record is 
 function renderDateNav() {
   const d = new Date(_viewDate + 'T00:00:00');
   document.getElementById('date-display').textContent =
-    d.toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+    d.toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}); // ist-ok: local calendar date, same day everywhere
   document.getElementById('date-picker').value = _viewDate;
   const isToday = _viewDate === todayLocalStr();
   document.getElementById('today-chip').style.display = isToday ? '' : 'none';
@@ -252,7 +252,7 @@ function _typeLabel(t) {
     debridement:'Debridement',kshara_karma:'Kshara Karma',agni_karma:'Agni Karma',
     raktamokshana:'Raktamokshana',jalouka:'Jalouka',other:'Other'}[t] || t || '—');
 }
-function _fmtDate(d){ if(!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); }
+function _fmtDate(d){ if(!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); } // ist-ok: local calendar date, same day everywhere
 function _alert(type,msg) { notify(msg, type); }   // Session 323: shared top-layer notify()
 
 // Session 391 T1a-2: the ordered sittings of the day; ▶ Start / ✎ Record opens the record form for that sitting

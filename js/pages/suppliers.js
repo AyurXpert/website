@@ -65,7 +65,7 @@ function renderStats() {
   $('s-expired').textContent   = _suppliers.filter(s=>s._gmp==='expired'||s._gmp==='none').length;
 }
 
-const fmtDate = d => d ? new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—';
+const fmtDate = d => d ? new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—'; // ist-ok: local calendar date, same day everywhere
 function _el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) { if (k === 'style') e.style.cssText = v; else if (k === 'class') e.className = v; else e.setAttribute(k, v); }

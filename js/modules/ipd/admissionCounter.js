@@ -120,7 +120,7 @@ export async function loadDepositWaivers({ supabase, container, countEl }) {
     if (error) { status(msg, safeErrorMessage(error, 'Could not load the deposit waivers.'), false); return; }
     status(msg, data?.length ? `${data.length} waiver${data.length > 1 ? 's' : ''}` : 'No deposit was waived in this month.', true);
     if (countEl) {   // Session 357c (f): the month's count in the card header
-      const label = new Date(`${m.value}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+      const label = new Date(`${m.value}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }); // ist-ok: local calendar date, same day everywhere
       countEl.textContent = `${data?.length || 0} in ${label}`;
     }
     if (!data?.length) return;

@@ -3,9 +3,10 @@ import { supabase } from '../core/db/supabaseClient.js';
 import { initNavbar } from '../components/navbar.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
-import { localDateStr, todayLocalStr } from '../utils/dateUtils.js';
+import { localDateStr, todayLocalStr, istDateOf } from '../utils/dateUtils.js';
 import { notify } from '../components/notify.js';
 import { printDocument } from '../utils/printDocument.js';
+import { stayDays, stayEndDateOf } from '../modules/ipd/stayDays.js';
 import { exitMoment, exitDateIST } from '../modules/ipd/ipdExit.js';   // Session 381 (§471)
 import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
 
@@ -83,7 +84,7 @@ window.loadRegister = async function() {
   const build = () => {
   let q = supabase.from('ipd_admissions')
     .select(`
-      id, admission_date, admitted_at, discharged_at, charges_locked_at, status, disposition,
+      id, admission_date, admitted_at, discharged_at, clinically_discharged_at, charges_locked_at, status, disposition,
       diagnosis_primary, diet_type, ipd_exit_records(exit_at),
       patients(id, name, age, gender, phone),
       profiles!admitting_doctor_id(full_name),
@@ -195,9 +196,10 @@ function _updateSummary(from, to) {
 
   // Average LOS for discharged patients -- charges_locked_at (bed-vacate
   // moment), not discharged_at (now trails to MRD's final release).
-  const disRows = _rows.filter(r => r.disposition === 'discharged' && r.admitted_at && r.charges_locked_at);
+  // A2a §818 (owner decision 8): the one stay rule -- from the chosen admission date to the discharge, by IST midnights
+  const disRows = _rows.filter(r => r.disposition === 'discharged' && stayEndDateOf(r));
   const avgLOS  = disRows.length
-    ? (disRows.reduce((sum, r) => sum + Math.round((new Date(r.charges_locked_at)-new Date(r.admitted_at))/86400000), 0) / disRows.length).toFixed(1)
+    ? (disRows.reduce((sum, r) => sum + stayDays(r), 0) / disRows.length).toFixed(1)
     : '—';
 
   document.getElementById('s-total').textContent     = _rows.length;
@@ -226,7 +228,7 @@ window.exportCSV = function() {
       dept.name||'', dept.ncism_code||'', bed.ward_name||'', bed.bed_number||'',
       doc.full_name ? 'Dr. '+doc.full_name : '',
       r.diagnosis_primary||'', r.status||'',
-      r.discharged_at ? r.discharged_at.slice(0,10) : '',
+      istDateOf(r.discharged_at),
       _los(r),
     ];
   });
@@ -241,7 +243,7 @@ window.exportCSV = function() {
 
 function _fmtDate(s) {
   if (!s) return '—';
-  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); // ist-ok: local calendar date, same day everywhere
 }
 function _esc(s) {
   return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');

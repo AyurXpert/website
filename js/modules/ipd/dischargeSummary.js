@@ -20,7 +20,7 @@ let _token = 0;
 
 const MAR_TO_FREQ = { once_daily: 'OD', twice_daily: 'BD', thrice_daily: 'TDS', four_times: 'QID', sos: 'SOS', hs: 'HS', qam: 'QAM', qpm: 'QPM' };
 const FREQS = ['OD', 'BD', 'TDS', 'QID', 'SOS', 'HS', 'QAM', 'QPM'];
-const _fmtD = d => d ? new Date(String(d).length === 10 ? d + 'T00:00:00' : d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '';
+const _fmtD = d => d ? new Date(String(d).length === 10 ? d + 'T00:00:00' : d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: String(d).length === 10 ? undefined : 'Asia/Kolkata' }) : '';
 const _localDate = d => (String(d).length === 10 ? String(d) : istDateStr(d));
 const _dayOf = d => {
   const start = new Date(_localDate(_adm.admission_date || _adm.admitted_at) + 'T00:00:00');
@@ -48,7 +48,7 @@ function _renderStatus() {
   const st = $('ds-status');
   const ordered = _adm.status === 'clinically_discharged';
   if (_row?.signed_at) {
-    st.innerHTML = `<span class="ipdws-sign ok" style="display:inline-flex;margin:0">✓ Signed ${_c.esc(new Date(_row.signed_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}${ordered ? ' · discharge ordered' : ''}</span>`;
+    st.innerHTML = `<span class="ipdws-sign ok" style="display:inline-flex;margin:0">✓ Signed ${_c.esc(new Date(_row.signed_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }))}${ordered ? ' · discharge ordered' : ''}</span>`;
   } else if (_row) {
     st.innerHTML = `<span class="ipdws-sign wait" style="display:inline-flex;margin:0">📝 Draft saved${_row.author_is_trainee ? ' by PG/Intern' : ''} — awaiting a doctor’s signature</span>`;
   } else {

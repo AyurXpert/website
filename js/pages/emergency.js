@@ -3,7 +3,7 @@ import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
-import { localDateStr, todayLocalStr, istMonthStr, istDayStartUTC } from '../utils/dateUtils.js';
+import { localDateStr, todayLocalStr, istMonthStr, istDayStartUTC, istHourMinute } from '../utils/dateUtils.js';
 import { canWriteRegister, hideRegisterWrites, showViewOnlyNote } from '../utils/registerAccess.js';
 import { initCorrections, defineCorrection, corrRowClass, corrCell } from '../modules/registers/corrections.js';
 import { notify } from '../components/notify.js';
@@ -107,7 +107,7 @@ document.getElementById('filter-date').value = todayStr;
 document.getElementById('rmo-date').value = todayStr;
 
 // Set current time for new case
-const nowTime = new Date().toTimeString().slice(0,5);
+const nowTime = istHourMinute().hhmm;
 document.getElementById('nc-time').value = nowTime;
 document.getElementById('rmo-start').value = nowTime;
 
@@ -196,7 +196,7 @@ window.renderCases = function() {
     return;
   }
   tbody.innerHTML = cases.map(c => {
-    const time = c.arrival_time ? new Date(c.arrival_time).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}) : '—';
+    const time = c.arrival_time ? new Date(c.arrival_time).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone: 'Asia/Kolkata'}) : '—';
     const pat  = c.patients?.name || 'Unknown';
     const phone = c.patients?.phone ? ` · ${c.patients.phone}` : '';
     const { label:tLabel, cls:tCls } = triageInfo(c.triage_category);
@@ -216,7 +216,7 @@ window.renderCases = function() {
 
 async function loadRMOBanner() {
   const todayDate = todayLocalStr();
-  const h = new Date().getHours();
+  const h = istHourMinute().h;   // A2a (item 45): the IST hour
   const shift = h < 14 ? 'Morning' : h < 20 ? 'Evening' : 'Night';
   const { data } = await supabase.from('emergency_duty_log')
     .select('rmo_id,profiles!rmo_id(full_name)')
@@ -313,7 +313,7 @@ function resetNewCase() {
   document.getElementById('nc-obs').checked = false;
   document.getElementById('mlc-extra').style.display = 'none';
   document.getElementById('nc-obs-bed').style.display = 'none';
-  document.getElementById('nc-time').value = new Date().toTimeString().slice(0,5);
+  document.getElementById('nc-time').value = istHourMinute().hhmm;
 }
 
 // ─── Update Modal ────────────────────────────────────────
@@ -434,7 +434,7 @@ window.loadObsBeds = async function() {
       <td style="font-weight:700">${_esc(c.obs_bed_no||'OBS')}</td>
       <td>${_esc(c.patients?.name||'Unknown')}<br><small style="color:var(--text-muted)">${_esc(c.patients?.phone||'')}</small></td>
       <td style="font-size:12px">${_esc(c.chief_complaint||'—')}</td>
-      <td style="font-size:12px">${c.arrival_time ? new Date(c.arrival_time).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}) : '—'}</td>
+      <td style="font-size:12px">${c.arrival_time ? new Date(c.arrival_time).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone: 'Asia/Kolkata'}) : '—'}</td>
       <td>${statusChip(c.status)}</td>
       <td><button class="btn btn-secondary btn-sm" data-onclick="openUpdateModal" data-onclick-a0="${_esc(c.id)}" data-onclick-a1="${_esc(c.status)}">Update</button></td>
     </tr>`).join('')}</tbody>
@@ -462,7 +462,7 @@ window.loadMLC = async function() {
   _mlcData = data||[];
   if (!_mlcData.length) { tbody.innerHTML='<tr><td colspan="8"><div class="empty"><div class="empty-ico">⚖️</div><div class="empty-ttl">No MLC cases in selected period</div></div></td></tr>'; return; }
   tbody.innerHTML = _mlcData.map(c=>`<tr class="${corrRowClass(c)}">
-    <td style="font-size:12px">${c.arrival_time ? new Date(c.arrival_time).toLocaleString('en-IN') : '—'}${corrCell('emergency_cases', c)}</td>
+    <td style="font-size:12px">${c.arrival_time ? new Date(c.arrival_time).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—'}${corrCell('emergency_cases', c)}</td>
     <td><strong>${_esc(c.mlc_number||'—')}</strong></td>
     <td>${_esc(c.patients?.name||'Unknown')}<br><small style="color:var(--text-muted)">${_esc(c.patients?.phone||'')}</small></td>
     <td style="font-size:12px">${_esc(c.mlc_nature||'—')}</td>
@@ -478,7 +478,7 @@ window.exportMLC = function() {
   const rows = [
     ['Date/Time','MLC No.','Patient Name','Phone','Nature','Triage','Police Station','Intimation','Status','Chief Complaint'],
     ..._mlcData.map(c=>[
-      c.arrival_time ? new Date(c.arrival_time).toLocaleString('en-IN') : '',
+      c.arrival_time ? new Date(c.arrival_time).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '',
       c.mlc_number||'', c.patients?.name||'', c.patients?.phone||'',
       c.mlc_nature||'', c.triage_category||'', c.mlc_police_station||'',
       c.mlc_intimation||'', c.status||'', c.chief_complaint||''
@@ -507,7 +507,7 @@ window.loadBLS = async function() {
 function checkBLSMissing(rows, d) {
   const banner = document.getElementById('bls-missing-banner');
   if (d !== todayFull) { banner.style.display='none'; return; }
-  const hr   = new Date().getHours();
+  const hr   = istHourMinute().h;   // A2a (item 45): the IST hour
   const curShift = hr>=6 && hr<14 ? 'morning' : hr>=14 && hr<22 ? 'afternoon' : 'night';
   const done = rows.some(r => !r.superseded_by && r.shift === curShift);
   banner.style.display = done ? 'none' : '';

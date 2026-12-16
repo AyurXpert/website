@@ -9,7 +9,7 @@ import { isNCISMType, ncismRequiredBeds } from '../config/ncism.js';
 import { logAudit } from '../core/auditLogger.js';
 import { computeRoomTariff } from '../modules/billing/roomTariff.js';
 import { computeIpdChargesToDate } from '../modules/billing/ipdChargesToDate.js';
-import { todayLocalStr, localDateStr, todayISTStr } from '../utils/dateUtils.js';
+import { todayLocalStr, localDateStr, todayISTStr, istDateOf } from '../utils/dateUtils.js';
 import { fetchSamsarjanaHomeChart, buildDischargeSummaryHtml, printDischargeHtml, loadDischargeSigner } from '../modules/ipd/dischargePrint.js';
 import { bedTypeLabel } from '../config/bedTypes.js';
 import { bedMatchesRoomPref, roomTypeLabel } from '../config/roomTypes.js';   // Session 357c (Q3)
@@ -18,6 +18,8 @@ import { notify } from '../components/notify.js';
 import { canAskCreditNote, openCreditNoteAsk, canStillCredit } from '../modules/billing/creditNoteAsk.js';
 import { creditNoteLinks, creditNotesForBills, payoutBox, PAYOUT_ROLES } from '../modules/billing/creditNoteList.js';
 import { canOfferCancel, renderCancelBill, renderCancelledBills } from '../modules/ipd/ipdBillCancel.js';
+import { stayDays, admissionTimeOf } from '../modules/ipd/stayDays.js';
+import { attachNamasteLabels, ayurvedaDiagnosisText } from '../utils/namasteLabel.js';
 import { abdmOn } from '../modules/abdm/comingSoon.js';   // Session 379a
 import { exitPowers, exitOpen, exitTimeBounds, exitTimeProblem } from '../modules/ipd/ipdExit.js';   // Session 381 (§471)
 import { loadOpenChargeIssues, renderOpenChargeIssues } from '../modules/billing/unpricedItems.js';   // Session 386a (§538)
@@ -217,7 +219,7 @@ window.loadAll = async function loadAll() {
     supabase
       .from('ipd_admissions')
       .select(`
-        id, tenant_id, admission_date, admitted_at, discharged_at, charges_locked_at,
+        id, tenant_id, admission_date, admitted_at, discharged_at, clinically_discharged_at, charges_locked_at,
         status, disposition, diagnosis_primary, diet_type, notes, advance_amount_collected, payer_type,
         admission_route, emergency_confirmed_at, consultant_not_on_roster, deposit_status,
         discharge_diagnosis_ayurveda, discharge_diagnosis_icd10, discharge_medications,
@@ -279,7 +281,7 @@ function renderStats() {
   const vacant     = _allBeds.filter(b => b.status === 'vacant').length;
   const today      = todayLocalStr();
   const todayDis   = _admissions.filter(a =>
-    a.charges_locked_at && a.charges_locked_at.slice(0,10) === today
+    a.charges_locked_at && istDateOf(a.charges_locked_at) === today
   ).length;
 
   const currentAdm = _admissions.filter(a => ['admitted','clinically_discharged'].includes(a.status));
@@ -572,7 +574,7 @@ function renderTable(rows) {
     const bed     = a.beds || {};
     const dept    = a.departments || {};
     const doctor  = a.profiles || {};
-    const days    = _daysSince(a.admitted_at);
+    const days    = stayDays(a);   // A2a §818: the one rule (chosen admission date; stops at discharge)
     // Session 314 -- icon visibility now matches who can actually write the underlying table
     // (see sql/session314_ipd_clinical_write_lockdown.sql), so a shown button is never one
     // RLS silently blocks.
@@ -609,7 +611,7 @@ function renderTable(rows) {
       <td>${_esc(dept.name || '—')}</td>
       <td>${_esc(doctor.full_name || '—')}</td>
       <td>
-        <div>${_fmt(a.admission_date)}</div>
+        <div>${_fmt(a.admission_date)}${admissionTimeOf(a) ? ' ' + admissionTimeOf(a) : ''}</div>
         <span class="days-chip">${days}d</span>
         ${needsCarePlan ? `<div style="font-size:9px;color:#c0392b;font-weight:700;margin-top:3px">⚠ No Care Plan</div>` : ''}
       </td>
@@ -935,9 +937,10 @@ async function _prefillAdmissionDiagnosis(patientId, visitId) {
   }
   if (!targetVisitId) return;
   const { data: notes } = await supabase.from('consultation_notes')
-    .select('ayurveda_diagnosis, modern_diagnosis, diagnosis_namc_label, diagnosis_icd10_label')
+    .select('ayurveda_diagnosis, modern_diagnosis, diagnosis_namc_label, diagnosis_namc_code, diagnosis_icd10_label')
     .eq('visit_id', targetVisitId).maybeSingle();
-  const dx = notes?.ayurveda_diagnosis || notes?.diagnosis_namc_label || notes?.modern_diagnosis || notes?.diagnosis_icd10_label || '';
+  if (notes) await attachNamasteLabels(supabase, [notes]);   // A2a §840: the readable NAMASTE name, never the raw term
+  const dx = ayurvedaDiagnosisText(notes) || notes?._namc?.text || notes?.diagnosis_namc_label || notes?.modern_diagnosis || notes?.diagnosis_icd10_label || '';
   // Only fill if the field is still empty -- a user who already started typing (or a second,
   // slower-resolving call) should never have their own entry silently clobbered.
   if (dx && !document.getElementById('adm-diagnosis').value.trim()) {
@@ -1485,15 +1488,15 @@ window.openDischargeDrawer = function(admId) {
   const pt   = adm.patients || {};
   const bed  = adm.beds || {};
   const dept = adm.departments || {};
-  const days = _daysSince(adm.admitted_at);
+  const days = stayDays(adm);   // A2a §818
   const stage = adm.status === 'admitted' ? '' : `<div class="adm-detail-row"><span>Stage</span><strong>${_esc(_statusLabel(adm.status))}</strong></div>`;
   const lockedAt = adm.charges_locked_at && !['admitted', 'clinically_discharged'].includes(adm.status)
-    ? `<div class="adm-detail-row"><span>Charges locked</span><strong>${_esc(new Date(adm.charges_locked_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}</strong></div>` : '';
+    ? `<div class="adm-detail-row"><span>Charges locked</span><strong>${_esc(new Date(adm.charges_locked_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }))}</strong></div>` : '';
   document.getElementById('dis-detail-card').innerHTML = `
     <div class="adm-detail-row"><span>Patient</span><strong>${_esc(pt.name||'—')}</strong></div>
     <div class="adm-detail-row"><span>Bed</span><strong>${_esc(bed.bed_number||'—')}</strong></div>
     <div class="adm-detail-row"><span>Department</span><strong>${_esc(dept.name||'—')}</strong></div>
-    <div class="adm-detail-row"><span>Admitted</span><strong>${_fmt(adm.admission_date)} (${days} days)</strong></div>
+    <div class="adm-detail-row"><span>Admitted</span><strong>${_fmt(adm.admission_date)}${admissionTimeOf(adm) ? ' ' + admissionTimeOf(adm) : ''} (${days} days)</strong></div>
     ${stage}
     ${lockedAt}
     ${adm.diagnosis_primary ? `<div class="adm-detail-row"><span>Diagnosis</span><strong>${_esc(adm.diagnosis_primary)}</strong></div>` : ''}
@@ -1686,12 +1689,12 @@ window.openGenerateBillDrawer = async function(admId) {
   const pt   = adm.patients || {};
   const bed  = adm.beds || {};
   const dept = adm.departments || {};
-  const days = _daysSince(adm.admitted_at);
+  const days = stayDays(adm);   // A2a §818
   document.getElementById('bill-detail-card').innerHTML = `
     <div class="adm-detail-row"><span>Patient</span><strong>${_esc(pt.name||'—')}</strong></div>
     <div class="adm-detail-row"><span>Bed</span><strong>${_esc(bed.bed_number||'—')} (${_esc(bedTypeLabel(bed.bed_type))})</strong></div>
     <div class="adm-detail-row"><span>Department</span><strong>${_esc(dept.name||'—')}</strong></div>
-    <div class="adm-detail-row"><span>Admitted</span><strong>${_fmt(adm.admission_date)} (${days} days)</strong></div>
+    <div class="adm-detail-row"><span>Admitted</span><strong>${_fmt(adm.admission_date)}${admissionTimeOf(adm) ? ' ' + admissionTimeOf(adm) : ''} (${days} days)</strong></div>
   `;
 
   // Session 319 -- locked to the admission's own real payer_type (live since Session 311).
@@ -2189,7 +2192,7 @@ function _renderInsuranceDrawer() {
     const isDeciding = _decidingEnhId === e.id;
     let row = `<div style="border-bottom:1px solid var(--border);padding:6px 0;font-size:12.5px">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <span>₹${Number(e.requested_amount).toLocaleString('en-IN')} requested ${new Date(e.requested_at).toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' })}</span>
+        <span>₹${Number(e.requested_amount).toLocaleString('en-IN')} requested ${new Date(e.requested_at).toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit', timeZone: 'Asia/Kolkata' })}</span>
         <span style="font-weight:600;color:${e.status==='approved'?'var(--green-deep)':e.status==='rejected'?'var(--red)':'#a86a00'}">${e.status}</span>
       </div>`;
     if (e.status === 'pending' && canAct) {
@@ -2585,7 +2588,7 @@ function _receiptRowHtml(r, isClosed) {
   }
 
   return `<tr style="${rowStyle}">
-      <td style="padding:5px 4px">${new Date(r.received_at).toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' })}</td>
+      <td style="padding:5px 4px">${new Date(r.received_at).toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit', timeZone: 'Asia/Kolkata' })}</td>
       <td style="padding:5px 4px">${_esc(r.receipt_no)}</td>
       <td style="padding:5px 4px">${KIND_LABEL[r.kind] || r.kind}</td>
       <td style="padding:5px 4px">${MODE_LABEL[r.mode] || r.mode}${r.reference ? ' · ' + _esc(r.reference) : ''}</td>
@@ -2841,7 +2844,7 @@ async function _abdmCareContextDischarge(adm, admId) {
     const ABDM_HIP_FN = 'https://xvlvifiebafvgzlixdee.supabase.co/functions/v1/abdm-hip';
     const headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` };
     const ccRef   = `IPD-${admId}`;
-    const dateStr = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+    const dateStr = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric', timeZone: 'Asia/Kolkata' });
     // Plain hyphen, not an em-dash — Session 183 found ABDM's real careContexts[].display
     // field rejects an em-dash ("ABDM-9999: Invalid display"), discovered while wiring
     // Invoice care contexts. This means DischargeSummary linking here has likely been
@@ -2896,7 +2899,7 @@ async function _abdmCareContextInvoice(billId, patientId, admId, { abhaNumber, a
     if (!session?.access_token) return;
     const ABDM_HIP_FN = 'https://xvlvifiebafvgzlixdee.supabase.co/functions/v1/abdm-hip';
     const h = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` };
-    const dateStr = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+    const dateStr = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric', timeZone: 'Asia/Kolkata' });
     const ccRef   = `BILL-${billId}`;
     // Plain hyphen, not an em-dash — Session 183 found ABDM's real careContexts[].display
     // field rejects it ("ABDM-9999: Invalid display") — see the same bug in
@@ -2934,7 +2937,7 @@ window.openNotesDrawer = function(admId) {
   const bed  = adm.beds || {};
   const dept = adm.departments || {};
   const doc  = adm.profiles || {};
-  const days = _daysSince(adm.admitted_at);
+  const days = stayDays(adm);   // A2a §818
 
   document.getElementById('notes-body').innerHTML = `
     <div class="adm-detail-card" style="margin-bottom:14px">
@@ -2948,7 +2951,7 @@ window.openNotesDrawer = function(admId) {
       ${bed.ward_name ? `<div class="adm-detail-row"><span>Ward</span><strong>${_esc(bed.ward_name)}</strong></div>` : ''}
       <div class="adm-detail-row"><span>Department</span><strong>${_esc(dept.name||'—')}</strong></div>
       <div class="adm-detail-row"><span>Doctor</span><strong>${_esc(doc.full_name||'—')}</strong></div>
-      <div class="adm-detail-row"><span>Admitted</span><strong>${_fmt(adm.admission_date)} (${days} days)</strong></div>
+      <div class="adm-detail-row"><span>Admitted</span><strong>${_fmt(adm.admission_date)}${admissionTimeOf(adm) ? ' ' + admissionTimeOf(adm) : ''} (${days} days)</strong></div>
       <div class="adm-detail-row"><span>Status</span><strong>${_esc(_statusLabel(
         adm.status==='discharged' && KNOWN_DISPOSITION_KEYS.includes(adm.disposition) ? adm.disposition : adm.status
       ))}</strong></div>
@@ -2963,7 +2966,7 @@ window.openNotesDrawer = function(admId) {
       ${adm.notes ? `<div style="margin-top:8px;font-size:12px;color:var(--text-mid)"><strong>Notes:</strong><br>${_esc(adm.notes)}</div>` : ''}
     </div>` : ''}
     ${adm.discharged_at ? `<div class="adm-detail-card" style="margin-top:14px">
-      <div class="adm-detail-row"><span>Discharged</span><strong>${new Date(adm.discharged_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}</strong></div>
+      <div class="adm-detail-row"><span>Discharged</span><strong>${new Date(adm.discharged_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Kolkata'})}</strong></div>
     </div>` : ''}
   `;
 
@@ -3128,14 +3131,10 @@ window.exportOverridesCSV = function() {
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function _daysSince(isoTs) {
-  if (!isoTs) return 0;
-  return Math.max(0, Math.floor((Date.now() - new Date(isoTs).getTime()) / 86400000));
-}
 function _fmt(dateStr) {
   if (!dateStr) return '—';
   const d = new Date(dateStr + 'T00:00:00');
-  return d.toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+  return d.toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' }); // ist-ok: local calendar date, same day everywhere
 }
 function _statusLabel(s) {
   return {admitted:'Admitted', clinically_discharged:'Discharge Ordered', charges_locked:'Charges Locked',
@@ -3268,7 +3267,7 @@ async function _loadOtCaseChoices() {
     const o = document.createElement('option');
     o.value = c.id;
     const d = c.scheduled_date ? new Date(c.scheduled_date + 'T00:00:00') : null;
-    const dd = d && !isNaN(d) ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '—';
+    const dd = d && !isNaN(d) ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '—'; // ist-ok: local calendar date, same day everywhere
     o.textContent = dd + ' — ' + (c.procedure_name || 'Major OT case');
     sel.appendChild(o);
   }
@@ -3640,7 +3639,7 @@ window.openWardRoundsDrawer = async function(admId) {
   const pt  = adm.patients || {};
   const dept = adm.departments || {};
   document.getElementById('wrd-pt-info').innerHTML =
-    `<strong>${_esc(pt.name||'—')}</strong> · ${_esc(dept.name||'—')} · Bed ${_esc(adm.beds?.bed_number||'—')} · ${_daysSince(adm.admitted_at)} day(s)`;
+    `<strong>${_esc(pt.name||'—')}</strong> · ${_esc(dept.name||'—')} · Bed ${_esc(adm.beds?.bed_number||'—')} · ${stayDays(adm)} day(s)`;
   ['wrd-subjective','wrd-objective','wrd-assessment','wrd-plan'].forEach(id => {
     document.getElementById(id).value = '';
   });
@@ -3668,7 +3667,7 @@ async function _loadWrdNotes(admId) {
   list.innerHTML = data.map(n => `
     <div class="wrd-entry">
       <div class="wrd-entry-hdr">
-        <span>${new Date(n.note_date+'T00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}</span>
+        <span>${new Date(n.note_date+'T00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) /* ist-ok: local calendar date, same day everywhere */}</span>
         <span>${_esc(n.profiles?.full_name||'—')}</span>
       </div>
       <div class="wrd-soap">
@@ -3768,7 +3767,7 @@ async function _loadPkTrackerContent(admId) {
     return `<div style="border:1.5px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:14px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
         <div style="font-weight:700;font-size:13px;color:var(--green-deep)">Plan — ${_esc(p.status)} <span style="font-weight:500;color:var(--text-muted)">(${done}/${total} sessions done)</span></div>
-        <div style="font-size:11px;color:var(--text-muted)">Created ${_fmt((p.created_at||'').slice(0,10))}</div>
+        <div style="font-size:11px;color:var(--text-muted)">Created ${_fmt(istDateOf(p.created_at))}</div>
       </div>
       <div style="overflow-x:auto">
       <table style="width:100%;font-size:12px;border-collapse:collapse">
@@ -3837,7 +3836,7 @@ window.openCarePlanDrawer = async function(admId, patientId) {
 
   if (existing) {
     // Show existing care plan with edit and review options
-    const cs = existing.countersigned_by ? `<span style="color:var(--green-mid);font-weight:600">✅ Countersigned by ${_esc(existing.countersigner?.full_name||'—')} at ${new Date(existing.countersigned_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'})}</span>` : `<span style="color:#e67e22;font-weight:600">⏳ Awaiting countersignature</span>`;
+    const cs = existing.countersigned_by ? `<span style="color:var(--green-mid);font-weight:600">✅ Countersigned by ${_esc(existing.countersigner?.full_name||'—')} at ${new Date(existing.countersigned_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Kolkata'})}</span>` : `<span style="color:#e67e22;font-weight:600">⏳ Awaiting countersignature</span>`;
     document.getElementById('cp-form-area').innerHTML = `
       ${deadlineWarn}
       <div style="background:var(--green-light);border:1.5px solid #b8ddc6;border-radius:8px;padding:12px 14px;margin-bottom:14px">
@@ -3850,7 +3849,7 @@ window.openCarePlanDrawer = async function(admId, patientId) {
           ${existing.expected_outcomes?`<div><strong>Expected Outcomes:</strong> ${_esc(existing.expected_outcomes)}</div>`:''}
           ${existing.estimated_los_days?`<div><strong>Estimated LOS:</strong> ${existing.estimated_los_days} days</div>`:''}
           <div style="margin-top:4px">${cs}</div>
-          <div style="color:var(--text-muted);font-size:11px">Created by ${_esc(existing.creator?.full_name||'—')} on ${new Date(existing.created_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'})}</div>
+          <div style="color:var(--text-muted);font-size:11px">Created by ${_esc(existing.creator?.full_name||'—')} on ${new Date(existing.created_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Kolkata'})}</div>
         </div>
       </div>
       ${!existing.countersigned_by ? `

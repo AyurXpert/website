@@ -16,7 +16,7 @@ const el = (tag, attrs = {}, text) => {
 const fmtDate = (iso) => {
   if (!iso) return '—';
   const d = new Date(String(iso).slice(0, 10) + 'T00:00:00');
-  return d.toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' });
+  return d.toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' }); // ist-ok: local calendar date, same day everywhere
 };
 const FIT = { fits: { icon: '✅', text: 'fits', bg: 'var(--green-light)', fg: 'var(--green-deep)' },
               partial: { icon: '🟠', text: 'part fits', bg: '#fdf3e4', fg: '#8a5a00' },
@@ -58,7 +58,7 @@ export async function holdPlan({ supabase, planId, admissionDate, container }) {
     container.append(el('div', { role: 'alert', style: 'color:#8b1a1a' }, '⚠ The slots are NOT held: ' + safeErrorMessage(error, 'please try again.')));
     return null;
   }
-  const until = data?.expires_at ? new Date(data.expires_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+  const until = data?.expires_at ? new Date(data.expires_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '—';
   container.append(el('div', { style: 'font-weight:600;color:var(--green-deep)' }, `📌 Held: ${data?.held || 0} of ${data?.of || 0} sessions, until ${until}.`));
   const list = el('ul', { style: 'margin:6px 0 0 18px;padding:0;font-weight:400;color:var(--text-mid)' });
   for (const d of (data?.days || [])) {
@@ -83,7 +83,7 @@ export async function renderScheduleCard({ supabase, container, planId }) {
   if (data?.hold && data.status === 'finalized') {
     const h = data.hold;
     card.append(el('div', { style: 'font-size:12px;color:var(--text-mid)' },
-      h.status === 'held' ? `Slots held until ${new Date(h.expires_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} — waiting for activation.`
+      h.status === 'held' ? `Slots held until ${new Date(h.expires_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })} — waiting for activation.`
                           : `Hold ${h.status} — the sessions are searched again when the plan is activated.`));
   }
   if (data?.waiting) card.append(el('div', { role: 'alert', style: 'font-size:12.5px;color:#8a5a00;margin-top:4px' }, '⚠ Not started: ' + data.waiting));

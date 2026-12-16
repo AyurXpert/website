@@ -3,7 +3,7 @@ import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
-import { localDateStr, istMonthStr, monthEndStr } from '../utils/dateUtils.js';
+import { localDateStr, istMonthStr, monthEndStr, istHourMinute } from '../utils/dateUtils.js';
 import { canWriteRegister, hideRegisterWrites, showViewOnlyNote } from '../utils/registerAccess.js';
 import { initCorrections, defineCorrection, corrRowClass, corrCell } from '../modules/registers/corrections.js';
 import { notify } from '../components/notify.js';
@@ -41,7 +41,7 @@ const now = new Date();
 const monthStr = istMonthStr(now);
 document.getElementById('filter-month').value = monthStr;
 document.getElementById('nd-date').value = localDateStr(now);
-document.getElementById('nd-time').value = now.toTimeString().slice(0,5);
+document.getElementById('nd-time').value = istHourMinute(now).hhmm;
 
 // Tab switching
 document.querySelectorAll('.module-tab').forEach(btn => {
@@ -95,7 +95,7 @@ async function loadRegister() {
   const [y, m] = mStr.split('-').map(Number);
   const start = localDateStr(new Date(y, m-1, 1));
   const end   = localDateStr(new Date(y, m, 0));
-  document.getElementById('register-title').textContent = 'Deliveries — ' + new Date(y, m-1, 1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+  document.getElementById('register-title').textContent = 'Deliveries — ' + new Date(y, m-1, 1).toLocaleDateString('en-IN',{month:'long',year:'numeric'}); // ist-ok: local calendar date, same day everywhere
 
   const { data, error } = await supabase.from('deliveries')
     .select('*,patients(name,phone),profiles!admitted_doctor_id(full_name)')
@@ -332,13 +332,13 @@ async function loadPartographEntries(delivId) {
 
   if (error && error.code === '42P01') {
     main.innerHTML = formHTML + '<div class="card"><div class="card-body"><div class="empty"><div class="empty-ico">🔧</div><div class="empty-ttl">Partograph entries SQL not yet run</div></div></div></div>';
-    document.getElementById('pe-time').value = now.toTimeString().slice(0,5);
+    document.getElementById('pe-time').value = istHourMinute(now).hhmm;
     return;
   }
 
   const entries = data || [];
   const tblRows = entries.length ? entries.map(e=>`<tr>
-    <td style="font-weight:600">${e.recorded_at ? new Date(e.recorded_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}) : '—'}</td>
+    <td style="font-weight:600">${e.recorded_at ? new Date(e.recorded_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone: 'Asia/Kolkata'}) : '—'}</td>
     <td class="part-cervix">${e.cervical_dilation_cm ?? '—'}</td>
     <td>${e.fetal_descent||'—'}</td>
     <td>${e.fhr||'—'}</td>
@@ -361,7 +361,7 @@ async function loadPartographEntries(delivId) {
         </table>
       </div>
     </div>`;
-  document.getElementById('pe-time').value = now.toTimeString().slice(0,5);
+  document.getElementById('pe-time').value = istHourMinute(now).hhmm;
 };
 
 window.savePartographEntry = async function(delivId) {

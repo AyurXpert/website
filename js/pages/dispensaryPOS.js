@@ -16,6 +16,7 @@ import { aggregateByMedicine } from '../modules/inventory/stockByMedicine.js';
 import { mountVisitsBillsSearch } from '../modules/billing/visitsBillsSearch.js';
 import { mountReturnPanel } from '../modules/pharmacy/returnPanel.js';
 import { mountReturnsQueue } from '../modules/pharmacy/returnsQueue.js';
+import { loadNamasteByCodes, namasteParts } from '../utils/namasteLabel.js';
 import { abdmOn } from '../modules/abdm/comingSoon.js';   // Session 379a
 
 // Session 341: + cashier -- counter (walk-in) sales only (owner decision 1, 5 Oct 2026); the server re-checks every role
@@ -63,7 +64,7 @@ let _counterPatient = null;  // Session 341: optional patient of this organisati
 let _ctrl           = new Map();   // Session 341: medicine_id -> {ndps,h1,h,e1} from ANY stock row (the server's rule)
 
 // ── Date ──────────────────────────────────────────
-document.getElementById('q-date').textContent = new Date().toLocaleDateString('en-IN', {
+document.getElementById('q-date').textContent = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata',
   weekday:'long', day:'numeric', month:'long'
 });
 
@@ -161,7 +162,7 @@ function _nameScore(rx, stock) {
   return Math.max(whole, contains, words);
 }
 const _stockLabel = i => [i.medicine.name, i.medicine.strength, i.medicine.dosage_form].filter(Boolean).join(' · ')
-  + ` — ₹${i.mrp || 0} · stock ${i.stock_quantity ?? 0}`;
+  + (i.only_expired ? ' — Expired — not sellable' : ` — ₹${i.mrp || 0} · stock ${i.stock_quantity ?? 0}`);   // A2a §814
 
 // ── Load prescription queue ───────────────────────
 const _QUEUE_SELECT = `
@@ -292,7 +293,7 @@ function _renderQueue() {
         <span class="${tokClass}">${_esc(String(rx.visit?.token_number || (_isIpdRx(rx) ? 'IP' : '💊')))}</span>
         <span class="rx-name" title="${_esc(rx.patient?.name || '')}">${_esc(rx.patient?.name || '—')}</span>
         <span class="rx-meta">${_rxPills(rx)}</span>
-        <span class="rx-time">${isToday ? _timeAgo(rx.created_at) : _esc(new Date(rx.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }))}</span>
+        <span class="rx-time">${isToday ? _timeAgo(rx.created_at) : _esc(new Date(rx.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' }))}</span>
     </div>`;
   }).join('');
 }
@@ -343,7 +344,7 @@ window.loadRegisterTable = async function() {
   let serial = 1;
   tbody.innerHTML = data.map(p => `<tr>
     <td style="padding:8px 10px;border-bottom:1px solid #f0f4f2;color:var(--text-muted)">${serial++}</td>
-    <td style="padding:8px 10px;border-bottom:1px solid #f0f4f2">${new Date(p.created_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</td>
+    <td style="padding:8px 10px;border-bottom:1px solid #f0f4f2">${new Date(p.created_at).toLocaleTimeString('en-IN',{ timeZone: 'Asia/Kolkata',hour:'2-digit',minute:'2-digit'})}</td>
     <td style="padding:8px 10px;border-bottom:1px solid #f0f4f2;font-weight:500">${_esc(p.patients?.name||'—')}</td>
     <td style="padding:8px 10px;border-bottom:1px solid #f0f4f2">${_esc(p.profiles?.full_name||'—')}</td>
     <td style="padding:8px 10px;border-bottom:1px solid #f0f4f2">${_esc(p.visits?.chief_complaint||'—')}</td>
@@ -481,6 +482,18 @@ window.openRx = async function(rxId) {
     const diagWrap = document.getElementById('pt-diag-wrap');
     document.getElementById('pt-diag').textContent = diag || 'not recorded';
     diagWrap.style.display = '';
+    // A2a §840: then the NAMASTE name in its readable form, by code (after the screen is drawn; only while this prescription is open)
+    // Only the NAMASTE term itself changes form; a diagnosis the doctor wrote stays as written; the board's "(NAMC <code>)" stays.
+    const _rawCopy = !notes?.ayurveda_diagnosis || notes.ayurveda_diagnosis === notes.diagnosis_namc_label;
+    if (notes?.diagnosis_namc_code && _rawCopy) loadNamasteByCodes(supabase, [notes.diagnosis_namc_code]).then(byCode => {
+      const row = byCode.get(String(notes.diagnosis_namc_code));
+      if (_activeRxId !== rxId || !row) return;
+      const p = namasteParts(row, notes.diagnosis_namc_code);
+      const main = [p.deva, p.readable].filter(Boolean).join(' · ');
+      if (!main) return;
+      document.getElementById('pt-diag').textContent = [`${main} (NAMC ${notes.diagnosis_namc_code})`,
+        notes.modern_diagnosis || notes.diagnosis_icd10_label || ''].filter(Boolean).join(' / ');
+    }).catch(() => { /* the stored term stays */ });
     document.querySelector('#rx-hdr .pt-rxline').title = document.querySelector('#rx-hdr .pt-rxline').textContent.trim();
     const allergyBanner = document.getElementById('allergy-banner');
     document.getElementById('allergy-banner-text').textContent =
@@ -767,13 +780,14 @@ medSearch.addEventListener('input', function() {
   if (!results.length) { medTa.classList.remove('show'); return; }
   medTa.innerHTML = results.map(i => {
     const cls = i.stock_quantity <= 0 ? 'stock-out' : i.stock_quantity < 10 ? 'stock-low' : 'stock-in';
-    const lbl = i.stock_quantity <= 0 ? 'Out' : `${i.stock_quantity} in stock`;
+    // A2a §814: when the only stock left is expired, say so (the server never sells it) -- never "Out" or a price
+    const lbl = i.only_expired ? 'Expired — not sellable' : i.stock_quantity <= 0 ? 'Out' : `${i.stock_quantity} in stock`;
     const inFormulary = _formularyNames.has(i.medicine.name.toLowerCase());
     const ctrl = _mode === 'counter' ? _ctrlLabel(i.medicine_id) : null;   // Session 341: marked, never hidden
     return `<div class="ta-item" data-mid="${i.medicine_id}" data-name="${_esc(i.medicine.name)}" data-price="${i.mrp||0}" data-stock="${i.stock_quantity}" data-gst="${i.gst_percent||0}" data-cost="${i.cost_price||0}" data-highrisk="${i.is_high_risk?'1':''}">
       <span class="ta-name">${_esc(i.medicine.name)}${inFormulary ? ' <span style="font-size:10px;font-weight:700;background:#e8f5ee;color:#1a4a2e;border-radius:4px;padding:1px 5px;vertical-align:middle">📋 Formulary</span>' : ''}${ctrl ? ` <span class="ctrl-tag ${_ctrlRefused(i.medicine_id) ? 'ctrl-no' : 'ctrl-warn'}">${_esc(ctrl)}</span>` : ''}</span>
       <div style="display:flex;align-items:center;gap:8px">
-        <span style="font-size:11px;color:var(--text-muted)">₹${i.mrp||0}</span>
+        ${i.only_expired ? '' : `<span style="font-size:11px;color:var(--text-muted)">₹${i.mrp||0}</span>`}
         <span class="stock-badge ${cls}">${lbl}</span>
       </div>
     </div>`;
@@ -1194,7 +1208,7 @@ async function _abdmCareContextPrescription(rx, rxId) {
     const h = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` };
     const visitId = rx.visit?.id;
     const ccRef   = visitId ? `VISIT-${visitId}` : `DISP-${rxId ?? crypto.randomUUID()}`;
-    const dateStr = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+    const dateStr = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day:'2-digit', month:'short', year:'numeric' });
     const display = visitId ? `OPD Visit - ${dateStr}` : `Prescription - ${dateStr}`;
     const abhaNum  = rx.patient.abha_number, abhaAddr = rx.patient.abha_address;
     const ccRes = await fetch(ABDM_HIP_FN, {
@@ -1254,7 +1268,7 @@ async function _abdmCareContextInvoice(billId, patientId, visitId, { abhaNumber,
     if (!session?.access_token) return;
     const ABDM_HIP_FN = 'https://xvlvifiebafvgzlixdee.supabase.co/functions/v1/abdm-hip';
     const h = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` };
-    const dateStr = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+    const dateStr = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day:'2-digit', month:'short', year:'numeric' });
     const ccRef   = `BILL-${billId}`;
     // Plain hyphen, not an em-dash — Session 183 found ABDM's real careContexts[].display
     // field rejects it ("ABDM-9999: Invalid display").
@@ -1776,7 +1790,7 @@ function _openLabels(items, pt) {
   const list = (items || []).filter(c => c && Number(c.qty) > 0 && !c.needsPick);
   if (!list.length) { notify('No medicine to label — every line has quantity 0 or no stock item chosen.', 'error'); return true; }
   const uhid  = uhidOf(pt);
-  const today = new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  const today = new Date().toLocaleDateString('en-IN',{ timeZone: 'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric'});
   const w = window.open('','_blank','width=520,height=640');
   if (!w) return false;
   const paper = _lblPaper();
@@ -2314,7 +2328,7 @@ function _blPeriod() {
   const today = todayISTStr();
   if (_bl.range === 'week') {
     const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() - 6);
-    return { from: d.toLocaleDateString('en-CA'), to: today };
+    return { from: d.toLocaleDateString('en-CA'), to: today }; // ist-ok: local calendar date, same day everywhere
   }
   if (_bl.range === 'custom') {
     const f = document.getElementById('bl-from').value || today, t = document.getElementById('bl-to').value || today;
@@ -2376,7 +2390,7 @@ async function _blQuery() {
     payment_mode: b.payment_mode || null, prescription_id: b.prescription_id || null, created_by: null });
   return { rows: [...seen.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 100), error, more: false, hint };
 }
-const _nextDay = d => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + 1); return x.toLocaleDateString('en-CA'); };
+const _nextDay = d => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + 1); return x.toLocaleDateString('en-CA'); }; // ist-ok: local calendar date, same day everywhere
 async function _blNames(rows) {
   const pids = [...new Set(rows.map(b => b.patient_id).filter(Boolean))];
   const rxIds = [...new Set(rows.map(b => b.prescription_id).filter(Boolean))];

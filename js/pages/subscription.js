@@ -145,7 +145,7 @@ window.renderTable = function() {
       <td style="font-size:12px;color:var(--text-muted)">${_esc((t.type||'').replace(/_/g,' '))}</td>
       <td><span class="${pCls}">${_esc(PLAN_LABEL[t.plan_type]||t.plan_type)}</span>${t.billing_cycle?`<br><span style="font-size:10px;color:var(--text-muted)">${CYCLE_LABEL[t.billing_cycle]||t.billing_cycle}</span>`:''}</td>
       <td><span class="${sCls}">${t.subscription_status === 'expired' ? '⚠ ' : t.subscription_status === 'expiring' ? '⏰ ' : ''}${_esc(STATUS_LABEL[t.subscription_status]||t.subscription_status)}${t.daysLeft!==null&&t.daysLeft<=30&&t.daysLeft>0?` · ${t.daysLeft}d`:''}</span></td>
-      <td style="font-size:12px">${t.endDate?t.endDate.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})+'<br><span style="color:var(--text-muted)">'+(t.subscription_expiry?'Paid expiry':'Trial end')+'</span>':'<span style="color:var(--text-muted)">—</span>'}</td>
+      <td style="font-size:12px">${t.endDate?t.endDate.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone: 'Asia/Kolkata'})+'<br><span style="color:var(--text-muted)">'+(t.subscription_expiry?'Paid expiry':'Trial end')+'</span>':'<span style="color:var(--text-muted)">—</span>'}</td>
       <td style="min-width:120px">
         ${staffUsageCell(t)}
       </td>
@@ -308,7 +308,7 @@ async function loadNcismRequests() {
       <td>${_esc(t.ug_intake ?? '—')} → <strong>${_esc(r.requested_ug_intake)}</strong></td>
       <td style="max-width:220px">${pgLines}</td>
       <td>₹${Number(r.computed_fee).toLocaleString('en-IN')}${Number(r.gst_amount) > 0 ? `<br><span style="font-size:11px;color:var(--text-muted)">+${_esc(Number(r.gst_rate) || 0)}% GST (₹${Number(r.gst_amount).toLocaleString('en-IN')}) = ₹${(Number(r.computed_fee)+Number(r.gst_amount)).toLocaleString('en-IN')}</span>` : ''}</td>
-      <td style="font-size:12px">${new Date(r.requested_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}</td>
+      <td style="font-size:12px">${new Date(r.requested_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone: 'Asia/Kolkata'})}</td>
       <td>
         <button class="btn btn-primary" data-onclick="approveNcismRequest" data-onclick-a0="${r.id}">✓ Approve</button>
         <button class="btn btn-danger" data-onclick="rejectNcismRequest" data-onclick-a0="${r.id}">✗ Reject</button>

@@ -7,7 +7,7 @@ import { safeErrorMessage } from '../../utils/errors.js';
 const mk = (tag, style, text) => { const e = document.createElement(tag); if (style) e.style.cssText = style; if (text != null) e.textContent = text; return e; };
 const inputCss = "display:block;width:100%;box-sizing:border-box;min-height:44px;margin-top:4px;padding:0 10px;border:1.5px solid var(--border,#d6d0c4);border-radius:8px;font:14px 'DM Sans',sans-serif";
 const btnCss = "min-height:44px;padding:0 16px;border-radius:8px;font:600 13px 'DM Sans',sans-serif;cursor:pointer;background:var(--green-deep);color:#fff;border:1.5px solid var(--green-deep)";
-const fmt = d => (d ? new Date(d).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '');
+const fmt = d => (d ? new Date(d).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }) : '');
 
 /** renderAbdmPushHosts(box, { supabase, toast }) */
 export async function renderAbdmPushHosts(box, { supabase, toast }) {

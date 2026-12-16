@@ -3,7 +3,7 @@ import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
-import { localDateStr, istMonthStr, istDayStartUTC } from '../utils/dateUtils.js';
+import { localDateStr, istMonthStr, istDayStartUTC, istHourMinute } from '../utils/dateUtils.js';
 import { notify } from '../components/notify.js';
 import { mountProcedurePicker } from '../modules/billing/procedurePicker.js';   // Session 386b-2b M2 (§596): the fee list IS the procedure list
 import { mountTodaysSittings } from '../modules/scheduler/todaysSittings.js';   // Session 391 T1a-2
@@ -24,7 +24,7 @@ const todayStr = localDateStr(now);
 
 // Init defaults
 document.getElementById('f-date').value = todayStr;
-document.getElementById('f-time').value = now.toTimeString().slice(0,5);
+document.getElementById('f-time').value = istHourMinute(now).hhmm;
 document.getElementById('reg-from').value = localDateStr(new Date(now.getFullYear(), now.getMonth(), 1));
 document.getElementById('reg-to').value   = todayStr;
 
@@ -227,7 +227,7 @@ window.saveSession = async function() {
 
 window.resetForm = function() {
   document.getElementById('f-date').value = todayStr;
-  document.getElementById('f-time').value = new Date().toTimeString().slice(0,5);
+  document.getElementById('f-time').value = istHourMinute().hhmm;
   if (_picker) _picker.reset();   // Session 386b-2b M2
   { const d = document.getElementById('f-doctor'); if (d && [...d.options].some(o => o.value === profile?.id)) d.value = profile.id; }   // 386b-2b M2b (F16)
   ['f-site','f-pre','f-post','f-adverse','f-meds','f-consent-notes','f-remarks',

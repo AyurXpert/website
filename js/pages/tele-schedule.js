@@ -81,7 +81,7 @@ window.saveSchedule = async function() {
 async function loadTeleToday() {
   const start = new Date(istDayStartUTC(todayISTStr()));   // IST midnight, any device clock (TODO §59)
   document.getElementById('tele-today-date').textContent =
-    new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'});
+    new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',timeZone: 'Asia/Kolkata'});
 
   const { data } = await supabase
     .from('visits')
@@ -153,7 +153,7 @@ window.loadTeleRegister = async function() {
   }
   tbody.innerHTML = _teleRegData.map((v, i) => `<tr>
     <td style="padding:8px 12px;border-bottom:1px solid #f0f4f2;color:var(--text-muted)">${i+1}</td>
-    <td style="padding:8px 12px;border-bottom:1px solid #f0f4f2">${new Date(v.created_at).toLocaleDateString('en-IN')}</td>
+    <td style="padding:8px 12px;border-bottom:1px solid #f0f4f2">${new Date(v.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
     <td style="padding:8px 12px;border-bottom:1px solid #f0f4f2;font-weight:500">${_esc(v.patients?.name||'—')}</td>
     <td style="padding:8px 12px;border-bottom:1px solid #f0f4f2">${_esc(v.profiles?.full_name||'—')}</td>
     <td style="padding:8px 12px;border-bottom:1px solid #f0f4f2">${_esc(v.opds?.name||'—')}</td>
@@ -168,7 +168,7 @@ window.exportTeleRegisterCSV = function() {
   if (!_teleRegData.length) { _toast('Load data first', 'info'); return; }
   const rows = [['#','Date','Patient','Doctor','OPD','Chief Complaint','Status']];
   _teleRegData.forEach((v, i) => rows.push([
-    i+1, new Date(v.created_at).toLocaleDateString('en-IN'),
+    i+1, new Date(v.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }),
     v.patients?.name||'', v.profiles?.full_name||'', v.opds?.name||'',
     v.chief_complaint||'', v.status||''
   ]));

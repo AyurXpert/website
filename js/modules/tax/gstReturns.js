@@ -204,7 +204,7 @@ export function mountGstReturns(root, { supabase, audit = null, role = null, sec
             [1, 2, 3, 4, 5, 6, 7, 8])))
       }
     }
-    parts.push(el('p', { class: 'cn-sub gr-foot' }, `Generated ${new Date(r.generated_at).toLocaleString('en-IN')} · figures check ${r.figures_hash}`))
+    parts.push(el('p', { class: 'cn-sub gr-foot' }, `Generated ${new Date(r.generated_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} · figures check ${r.figures_hash}`))
     out.replaceChildren(...parts)
   }
 

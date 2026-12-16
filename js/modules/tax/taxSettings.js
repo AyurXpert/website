@@ -26,7 +26,7 @@ const CTRL_DECL = /[\u0000-\u001f\u007f]/;
 const btn = (label, cls, onClick, attrs = {}) => { const b = el('button', { type: 'button', class: cls, ...attrs }, label); b.addEventListener('click', onClick); return b; };
 let _n = 0;
 const uid = p => `${p}-${++_n}`;
-const fmtD = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+const fmtD = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'; // ist-ok: local calendar date, same day everywhere
 const catLabel = p => p.tax_category === 'TAXABLE' ? `${Number(p.gst_rate || 0)} %` : String(p.tax_category || '').toLowerCase().replace('_', '-');
 const profLabel = p => `${p.name} — ${catLabel(p)}`;
 

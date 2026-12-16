@@ -28,7 +28,7 @@ isDemoTenant(supabase, getCurrentTenantId()).then(demo => {
   if (demo) document.getElementById('invoice').prepend(demoBannerEl())
 })
 document.getElementById('invoiceDate').innerText = new Date().toLocaleDateString('en-IN', {
-  day: '2-digit', month: 'short', year: 'numeric'
+  day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata'
 })
 
 // Session 183 — organisation letterhead (logo/tagline/address/GSTIN), previously

@@ -89,11 +89,11 @@ export function buildDischargeSummaryHtml({ adm, admId, tenant, homeChart, esc, 
   const doc  = adm.profiles || {};
 
   const admDate = adm.admission_date
-    ? new Date(adm.admission_date + 'T00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })
+    ? new Date(adm.admission_date + 'T00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' }) // ist-ok: local calendar date, same day everywhere
     : '—';
   const disDate = adm.discharged_at
-    ? new Date(adm.discharged_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })
-    : new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
+    ? new Date(adm.discharged_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' })
+    : new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
   const los = _daysSince(adm.admitted_at) || '—';
   const statusLabel = { discharged: 'Discharged', lama: 'LAMA (Left Against Medical Advice)', transferred: 'Transferred', deceased: 'Deceased' }[adm.status]
     || { discharged: 'Discharged', lama: 'LAMA (Left Against Medical Advice)', transferred: 'Transferred', deceased: 'Deceased' }[adm.disposition]
@@ -161,7 +161,7 @@ export function buildDischargeSummaryHtml({ adm, admId, tenant, homeChart, esc, 
       </tr></thead>
       <tbody>${homeChart.days.map(d => `<tr>
         <td style="padding:3px 6px;border-bottom:1px solid #eef3ee">${d.day_offset}</td>
-        <td style="padding:3px 6px;border-bottom:1px solid #eef3ee">${d.planned_date ? new Date(d.planned_date + 'T00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '—'}</td>
+        <td style="padding:3px 6px;border-bottom:1px solid #eef3ee">${d.planned_date ? new Date(d.planned_date + 'T00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) /* ist-ok: local calendar date, same day everywhere */ : '—'}</td>
         <td style="padding:3px 6px;border-bottom:1px solid #eef3ee">${d.morning ? esc(d.morning.preparation_name) : '—'}</td>
         <td style="padding:3px 6px;border-bottom:1px solid #eef3ee">${d.evening ? esc(d.evening.preparation_name) : '—'}</td>
       </tr>`).join('')}</tbody>
@@ -176,10 +176,10 @@ export function buildDischargeSummaryHtml({ adm, admId, tenant, homeChart, esc, 
   ${adm.discharge_followup_date ? `
   <div style="border:1px solid #c8ddd0;border-top:none;padding:8px 14px;background:#f5fbf8">
     <span style="font-size:12px;font-weight:600;color:#1a4a2e">📅 Follow-up OPD: </span>
-    <span style="font-size:12px">${new Date(adm.discharge_followup_date + 'T00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })}</span>
+    <span style="font-size:12px">${new Date(adm.discharge_followup_date + 'T00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' }) /* ist-ok: local calendar date, same day everywhere */}</span>
   </div>` : ''}
   <div style="display:flex;justify-content:space-between;align-items:flex-end;border:1px solid #c8ddd0;border-top:none;padding:12px 16px;background:#fafbf9">
-    <div style="font-size:11px;color:#6a8070">Printed: ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
+    <div style="font-size:11px;color:#6a8070">Printed: ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' })}</div>
     <div style="text-align:center">
       <div style="width:160px;border-top:1px solid #aaa;padding-top:5px;font-size:11px;color:#6a8070">
         ${esc(staffName(signer?.name || signerName || doc.full_name) || '—')}<br>

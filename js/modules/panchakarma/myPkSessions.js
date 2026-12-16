@@ -31,7 +31,7 @@ function _el(tag, cls, text) {
   return e;
 }
 function _fmtDate(ymd) {
-  return ymd ? new Date(ymd + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '—';
+  return ymd ? new Date(ymd + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '—'; // ist-ok: local calendar date, same day everywhere
 }
 function _fmtTime(t) {
   if (!t) return '';

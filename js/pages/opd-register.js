@@ -7,6 +7,7 @@ import { localDateStr, todayLocalStr } from '../utils/dateUtils.js';
 import { uhidOf } from '../utils/uhid.js';
 import { notify } from '../components/notify.js';
 import { printDocument } from '../utils/printDocument.js';
+import { attachNamasteLabels } from '../utils/namasteLabel.js';
 import { getOpdWorkflow, screeningOpdId } from '../modules/opd/screeningOpd.js';   // Session 374B (B7)
 
 await requireAuth(['super_admin','dept_admin','doctor','receptionist','nurse']);
@@ -94,7 +95,7 @@ window.loadRegister = async function() {
       patients(id, uhid, name, age, gender, phone, abha_number),
       profiles!doctor_id(id, full_name),
       opds(id, name, ncism_code),
-      consultation_notes(diagnosis_namc_label, diagnosis_icd10_label, disposition)
+      consultation_notes(diagnosis_namc_label, diagnosis_namc_code, diagnosis_icd10_label, disposition)
     `)
     .eq('tenant_id', tenantId)
     .or('visit_category.is.null,visit_category.neq.lab_only')   /* Session 363 (owner Q8): a walk-in lab patient (visit_category 'lab_only') is not an OPD patient */
@@ -122,6 +123,7 @@ window.loadRegister = async function() {
   const all = data || [];
   _screenedCount = scrOpd && opdId !== scrOpd ? all.filter(v => v.opds?.id === scrOpd).length : 0;
   _rows = scrOpd && opdId !== scrOpd ? all.filter(v => v.opds?.id !== scrOpd) : all;
+  await attachNamasteLabels(supabase, _rows.map(v => Array.isArray(v.consultation_notes) ? v.consultation_notes[0] : v.consultation_notes));   // A2a §840
   _renderTable();
   _updateSummary(from, to);
 
@@ -145,7 +147,7 @@ function _renderTable() {
       : (v.consultation_notes || {});
 
     const dt   = new Date(v.created_at);
-    const dateStr = dt.toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+    const dateStr = dt.toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric', timeZone: 'Asia/Kolkata' });
     const ageSex  = [pat.age ? pat.age+'y' : '—', pat.gender ? pat.gender.charAt(0).toUpperCase() : ''].filter(Boolean).join('/');
     const uhid    = uhidOf(pat);
     const token   = v.token_number ? `#${v.token_number}` : '—';
@@ -153,7 +155,7 @@ function _renderTable() {
 
     const diagHtml = (notes?.diagnosis_namc_label || notes?.diagnosis_icd10_label)
       ? `<div class="diag-cell">
-          ${notes.diagnosis_namc_label ? `<div class="diag-namc">${_esc(notes.diagnosis_namc_label)}</div>` : ''}
+          ${notes.diagnosis_namc_label ? `<div class="diag-namc">${_esc(notes._namc?.text || notes.diagnosis_namc_label)}</div>` : ''}
           ${notes.diagnosis_icd10_label ? `<div class="diag-icd">${_esc(notes.diagnosis_icd10_label)}</div>` : ''}
         </div>`
       : '<span style="color:var(--text-muted)">—</span>';
@@ -209,11 +211,11 @@ window.exportCSV = function() {
     const opd  = v.opds      || {};
     // (a visit with no consultation notes yet embeds [] -- [0] is undefined, so fall back to {})
     const notes = (Array.isArray(v.consultation_notes) ? v.consultation_notes[0] : v.consultation_notes) || {};
-    const dt = new Date(v.created_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+    const dt = new Date(v.created_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone: 'Asia/Kolkata'});
     return [
       i+1, dt, v.token_number||'', pat.uhid||'',
       pat.name||'', pat.age||'', pat.gender||'', pat.phone||'', pat.abha_number||'',
-      v.chief_complaint||'', notes.diagnosis_namc_label||'', notes.diagnosis_icd10_label||'',
+      v.chief_complaint||'', notes._namc?.text || notes.diagnosis_namc_label||'', notes.diagnosis_icd10_label||'',
       opd.name||'', doc.full_name ? 'Dr. '+doc.full_name : '',
       v.is_new_patient ? 'New' : 'Return',
     ];
@@ -230,7 +232,7 @@ window.exportCSV = function() {
 // ── Helpers ────────────────────────────────────────────
 function _fmtDate(s) {
   if (!s) return '—';
-  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); // ist-ok: local calendar date, same day everywhere
 }
 function _esc(s) {
   return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');

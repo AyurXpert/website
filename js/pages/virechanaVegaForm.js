@@ -34,7 +34,7 @@ function _fill(id, value) {
 _fill('f-name', params.get('name'));
 _fill('f-age', params.get('age'));
 _fill('f-bed', params.get('bed'));
-_fill('f-date', params.get('date') || new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }));
+_fill('f-date', params.get('date') || new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }));
 _fill('f-drug', params.get('drug'));
 _fill('f-time', params.get('time'));
 _fill('f-doctor', params.get('doctor'));

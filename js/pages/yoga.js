@@ -290,7 +290,7 @@ function _renderRegister(rows) {
     <td>${_esc(r.session?.instructor?.full_name || '—')}</td>
     <td>${_esc(r.patients?.name || '—')}</td>
     <td>${_esc(r.marked_by?.full_name || '—')}</td>
-    <td>${r.marked_at ? new Date(r.marked_at).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : '—'}</td>
+    <td>${r.marked_at ? new Date(r.marked_at).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',timeZone: 'Asia/Kolkata'}) : '—'}</td>
   </tr>`).join('');
 }
 
@@ -310,7 +310,7 @@ window.exportRegisterCSV = function() {
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); }
+function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); } // ist-ok: local calendar date, same day everywhere
 function _esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function _alert(type, msg) { notify(msg, type); }   // Session 323: shared top-layer notify()
 

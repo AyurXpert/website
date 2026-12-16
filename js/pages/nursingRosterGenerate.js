@@ -71,7 +71,8 @@ function _dateStr(d) {
   const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
-function _fmtDate(d) { return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); }
+// A2a (item 45): a 'YYYY-MM-DD' string is that calendar day (UTC parse, UTC display); a Date here is a local midnight (shown as is)
+function _fmtDate(d) { return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: typeof d === 'string' ? 'UTC' : undefined }); }
 
 function _alert(type, msg) { notify(msg, type); }   // Session 323: shared top-layer notify()
 

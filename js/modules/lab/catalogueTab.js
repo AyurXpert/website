@@ -8,6 +8,7 @@ import { bandText } from './ranges.js';
 import { catalogueRows, parseCsv, rowsToTests } from './catalogueCsv.js';
 import { xlsxBlob, csvText, downloadBlob } from '../../utils/xlsxWriter.js';
 import { safeErrorMessage } from '../../utils/errors.js';
+import { todayISTStr } from '../../utils/dateUtils.js';
 import { notify } from '../../components/notify.js';
 import { computeLabBillingLines } from '../billing/labBilling.js';
 
@@ -193,7 +194,7 @@ export function initCatalogueTab({ supabase, tenantId, profile, onChange }) {
   }
 
   // ---------------------------------------------------------------- export / import (Q6)
-  const stamp = () => new Date().toISOString().slice(0, 10);
+  const stamp = () => todayISTStr();   // A2a (item 45): the IST day, not the UTC one
   function exportXlsx() { downloadBlob(xlsxBlob([{ name: 'lab_tests', rows: catalogueRows(cat.tests) }]), `lab_test_catalogue_${stamp()}.xlsx`); }
   function exportCsv() { downloadBlob(new Blob([csvText(catalogueRows(cat.tests))], { type: 'text/csv' }), `lab_test_catalogue_${stamp()}.csv`); }
 

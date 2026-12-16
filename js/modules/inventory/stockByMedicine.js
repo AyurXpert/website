@@ -14,7 +14,8 @@ const _todayIST = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia
 
 // rows: inventory rows (must include id, medicine_id, stock_quantity, expiry_date, is_student_batch when selected).
 // Returns one object per medicine: the first-out sellable batch's columns, with stock_quantity = total sellable
-// stock, expired_quantity = stock held in expired batches (never sold), batch_count, batch_ids (sell order).
+// stock, expired_quantity = stock held in expired batches (never sold), batch_count, batch_ids (sell order),
+// only_expired = the only stock left is expired (A2a §814).
 export function aggregateByMedicine(rows, today = _todayIST()) {
   const groups = new Map();
   for (const r of rows || []) {
@@ -34,6 +35,9 @@ export function aggregateByMedicine(rows, today = _todayIST()) {
       expired_quantity: expired.reduce((s, r) => s + (Number(r.stock_quantity) || 0), 0),
       batch_count: sellable.length,
       batch_ids: sellable.map(r => r.id),
+      // A2a §814 (16 Dec 2026): every batch with stock is expired -> the screens say "Expired — not sellable", never a price / OK
+      only_expired: !sellable.some(r => (Number(r.stock_quantity) || 0) > 0)
+        && expired.some(r => (Number(r.stock_quantity) || 0) > 0),
     });
   }
   return out;

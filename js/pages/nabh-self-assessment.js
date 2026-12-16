@@ -18,7 +18,7 @@ window._print = () => {
   const d = $('sel-date').value;
   const sub = [$('sel-type').selectedOptions[0]?.text,
     $('sel-assessor').value.trim() ? `Assessor: ${$('sel-assessor').value.trim()}` : '',
-    d ? `Date: ${new Date(d + 'T00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}` : ''].filter(Boolean).join(' · ');
+    d ? `Date: ${new Date(d + 'T00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}` : ''].filter(Boolean).join(' · '); // ist-ok: local calendar date, same day everywhere
   printDocument([docHeader('NABH Self-Assessment Checklist', sub), ...shown($('overall-card'), $('standards-container'))],
     { title: 'NABH Self-Assessment' });
 };

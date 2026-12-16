@@ -402,5 +402,5 @@ function _row(label, value) {
   return `<div><span style="font-size:11px;color:var(--text-muted);display:block">${label}</span><span style="font-weight:500">${_esc(value || '—')}</span></div>`;
 }
 function _riskLabel(r) { return {normal:'Normal', moderate:'Moderate', high:'High Risk'}[r] || r || 'Normal'; }
-function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); }
+function _fmtDate(d) { if (!d) return '—'; return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); } // ist-ok: local calendar date, same day everywhere
 function _alert(type, msg) { notify(msg, type); }   // Session 323: shared top-layer notify()
