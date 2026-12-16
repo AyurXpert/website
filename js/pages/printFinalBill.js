@@ -16,6 +16,7 @@ import { copyMarking, isSupplierCopy, canPrintSupplierCopy, openSupplierCopy } f
 import { creditNoteExclusions, balanceBeforeCreditNotes } from '../modules/billing/creditNotePrint.js'
 import { applyPaperSize, mountPaperSizeSelect, watchPrintPageSize } from '../modules/billing/paperSize.js'
 import { staffName } from '../utils/prescriberName.js'
+import { billWrittenOff, insurerApproved, settledWords } from '../modules/billing/writeOffs.js'
 
 wireDelegatedEvents()
 // Session 345q (owner, 17 Oct 2026): paper size on the page -- A4 every time the page opens, Letter on request (no A5: the shared A5
@@ -269,7 +270,10 @@ function buildModel(d, copy) {
     amount: (p.kind === 'refund' ? '−' : '') + money(p.amount),
     voided: !!p.voided_at, voidReason: p.void_reason,
   }));
-  const insApproved = num(b.insurance_approved_amount);
+  // Session 403 (§797, owner D3): an approved write-off is kept inside the approved amount -- it is shown as its own line, never as
+  // insurance; the insurer's own approval only when there is one
+  const writtenOff = num(d.writtenOff);
+  const insApproved = insurerApproved(b, writtenOff);
   if (insApproved > 0) {
     payRows.push({
       receiptNo: 'Insurance', date: fmtD(d.insurance?.final_approval_at) || '—', type: 'Insurance approval',
@@ -296,7 +300,8 @@ function buildModel(d, copy) {
     rows.push({ label: 'Tax', value: 'Not applicable' });
     rows.push({ label: 'Net bill amount', value: rupee(b.final_amount), grand: true });
   }
-  if (payer.type !== 'self_pay' || insApproved > 0) rows.push({ label: 'Less: insurance approved', value: money(insApproved) });
+  if (insApproved > 0) rows.push({ label: 'Less: insurance approved', value: money(insApproved) });
+  if (writtenOff > 0) rows.push({ label: 'Less: written off', value: money(writtenOff) });
   rows.push({ label: 'Less: advance applied', value: money(b.advance_credited) });
   rows.push({ label: 'Less: payments received', value: money(sumKind(['payment'])) });
   const postBillRefunds = sumKind(['refund'], p => !!p.bill_id);
@@ -305,7 +310,7 @@ function buildModel(d, copy) {
   const bal = num(acc.balance);
   const balance = bal < -0.005 ? { label: 'Refundable', value: rupee(-bal) } : { label: 'Balance Due', value: rupee(Math.max(bal, 0)) };
   const wordsLines = [`${amountInWords(b.final_amount)}.`];
-  if (Math.abs(bal) < 0.005) wordsLines.push(b.status === 'paid' ? 'Paid in full.' : 'Nothing due.');
+  if (Math.abs(bal) < 0.005) wordsLines.push(writtenOff > 0 ? settledWords(writtenOff, money) : b.status === 'paid' ? 'Paid in full.' : 'Nothing due.');
   else if (bal > 0) wordsLines.push(`Balance due: ${amountInWords(bal)}.`);
   else wordsLines.push(`Refundable: ${amountInWords(-bal)}.`);
 
@@ -406,6 +411,9 @@ async function load() {
     delete acc.credited;
     data.account = acc;
   }
+  // Session 403 (§797, owner D3): the approved write-offs kept in the approved amount -- read from the server; a failed read refuses the
+  // print (fail closed). A bill with no approved amount has none (no call).
+  try { data.writtenOff = await billWrittenOff(supabase, data.bill); } catch (e) { showError(safeErrorMessage(e, 'Could not check the write-offs of this bill. Please try again.')); return; }
   _data = data;
   // Session 342 (TODO §141): RECORD the print once per page load (fail closed), then RENDER. A re-render -- the
   // bill-to change, a reload of the data, a future paper-size change -- reuses the recorded copy and logs nothing.

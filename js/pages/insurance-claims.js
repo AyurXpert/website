@@ -7,6 +7,7 @@ import { escapeHtml as _esc } from '../utils/validators.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
+import { lockApprovedAmountBox } from '../modules/billing/writeOffs.js';
 
 wireDelegatedEvents();
 
@@ -209,7 +210,8 @@ window.applyFilters = function() {
 };
 
 // ── Edit Claim Modal ──────────────────────────────────────────────────────────
-window.openEditModal = function(billId) {
+let _editApprovedLocked = false;   // Session 403 (§797, owner D5)
+window.openEditModal = async function(billId) {
   const b = allClaims.find(x => x.id === billId);
   if (!b) return;
   document.getElementById('edit-bill-id').value = billId;
@@ -232,6 +234,8 @@ window.openEditModal = function(billId) {
   document.getElementById('pmjay-code-group').style.display = isPmjay ? '' : 'none';
   document.getElementById('pmjay-mo-row').style.display     = isPmjay ? '' : 'none';
 
+  // Session 403 (§797, owner D5): a bill with an approved write-off keeps its approved amount (it holds the write-off) -- locked here
+  _editApprovedLocked = await lockApprovedAmountBox(supabase, b, document.getElementById('edit-insurance-approved-amount'));
   document.getElementById('modal-edit-bg').classList.add('open');
 };
 
@@ -254,6 +258,7 @@ window.saveClaimEdit = async function() {
     is_cashless:               document.getElementById('edit-is-cashless').checked,
   };
 
+  if (_editApprovedLocked) delete payload.insurance_approved_amount;
   const { error } = await supabase
     .from('bills')
     .update(payload)

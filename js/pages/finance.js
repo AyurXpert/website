@@ -25,6 +25,7 @@ import { loadOpdUnpricedPanel } from '../modules/billing/opdProcedureBilling.js'
 import { loadTreatmentFinance } from '../modules/billing/treatmentAccounts.js';                   // Session 392 T1b (B7, D10 c)
 import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
 import { renderD3Menu, setD3Active, setD3Count, d3MenuToggle } from '../components/d3Menu.js';   // D3 (spec §2.1)
+import { lockApprovedAmountBox } from '../modules/billing/writeOffs.js';
 
 wireDelegatedEvents();
 
@@ -914,6 +915,7 @@ function renderPreAuth() {
   </table>`;
 }
 
+let _insApprovedLocked = false;   // Session 403 (§797, owner D5)
 window.openInsModal = async function(billId) {
   _insBillId = billId;
   const pSel = document.getElementById('ins-provider');
@@ -934,6 +936,8 @@ window.openInsModal = async function(billId) {
   document.getElementById('ins-preauth-amt').value    = b.pre_auth_amount||'';
   document.getElementById('ins-preauth-status').value = b.pre_auth_status||'not_required';
   document.getElementById('ins-approved-amt').value   = b.insurance_approved_amount||'';
+  // Session 403 (§797, owner D5): a bill with an approved write-off keeps its approved amount (it holds the write-off) -- locked here
+  _insApprovedLocked = await lockApprovedAmountBox(supabase, b, document.getElementById('ins-approved-amt'));
   document.getElementById('ins-claim-status').value   = b.insurance_claim_status||'pre_auth_pending';
   document.getElementById('ins-settled-amt').value    = b.insurance_settled_amount||'';
   document.getElementById('ins-settled-date').value   = b.insurance_settlement_date||'';
@@ -966,13 +970,14 @@ window.saveInsuranceDetails = async function() {
     pre_auth_number:        document.getElementById('ins-preauth-num').value.trim()||null,
     pre_auth_status:        document.getElementById('ins-preauth-status').value,
     pre_auth_amount:        parseFloat(document.getElementById('ins-preauth-amt').value)||0,
-    insurance_approved_amount: parseFloat(document.getElementById('ins-approved-amt').value)||0,
+    insurance_approved_amount: parseFloat(document.getElementById('ins-approved-amt').value)||0,   // left out below when locked (Session 403)
     insurance_settled_amount:  parseFloat(document.getElementById('ins-settled-amt').value)||0,
     insurance_settlement_date: document.getElementById('ins-settled-date').value||null,
     pmjay_package_code:     document.getElementById('ins-pmjay-code').value.trim()||null,
     pmjay_mo_approved:      document.getElementById('ins-pmjay-mo').checked,
     is_cashless:            document.getElementById('ins-cashless').checked,
   };
+  if (_insApprovedLocked) delete payload.insurance_approved_amount;
   const btn = document.getElementById('ins-save-btn');
   btn.disabled = true; btn.textContent = 'Saving…';
   const {error} = await supabase.from('bills').update(payload).eq('id',_insBillId).eq('tenant_id',tenantId);

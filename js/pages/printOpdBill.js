@@ -18,6 +18,7 @@ import { ensureSignedIn } from '../utils/signInGate.js'
 import { copyMarking, isSupplierCopy, canPrintSupplierCopy, openSupplierCopy } from '../modules/billing/copyMarking.js'
 import { creditNoteExclusions } from '../modules/billing/creditNotePrint.js'
 import { staffName } from '../utils/prescriberName.js'
+import { billWrittenOff, settledWords } from '../modules/billing/writeOffs.js'
 
 wireDelegatedEvents()
 
@@ -226,14 +227,18 @@ function buildModel(d, copy) {
   }
   if (isGst && num(b.bill_discount_total) > 0 && b.discount_reason) rows.push({ label: `Discount reason: ${b.discount_reason}`, value: '' })
   if (payments) rows.push({ label: 'Less: payments received', value: money(paid) })
+  // Session 403 (§797, owner D3): an approved write-off is its own line and lowers what is due
+  const writtenOff = num(d.writtenOff)
+  if (writtenOff > 0) rows.push({ label: 'Less: written off', value: money(writtenOff) })
 
   const noCharge = num(b.final_amount) < 0.005
-  const due = Math.max(num(b.final_amount) - paid, 0)
+  const due = Math.max(num(b.final_amount) - paid - writtenOff, 0)
   const paidInFull = b.status === 'paid' && (due < 0.005 || !payments)
   const balance = paidInFull ? { label: 'Balance Due', value: rupee(0) } : { label: 'Balance Due', value: rupee(due) }
   const wordsLines = [`${amountInWords(b.final_amount)}.`]
   // a bill whose net amount is nil (e.g. fees were not configured then) says "No charge", never "Paid in full"
   if (noCharge) wordsLines.push('No charge.')
+  else if (paidInFull && writtenOff > 0) wordsLines.push(settledWords(writtenOff, money))
   else if (paidInFull) wordsLines.push(combined ? 'Paid in full — received with thanks.' : 'Paid in full.')
   else if (due > 0.005) wordsLines.push(`Balance due: ${amountInWords(due)}.`)
 
@@ -292,9 +297,12 @@ async function load() {
     v?.opd_id ? supabase.from('opds').select('name').eq('id', v.opd_id).maybeSingle() : { data: null },
   ])
   const names = Object.fromEntries((profs.data || []).map(p => [p.id, staffName(p.full_name)]))   // never a raw role code (owner, 11 Dec 2026)
+  // Session 403 (§797, owner D3): the approved write-offs (server answer; a failed read refuses the print -- fail closed)
+  let writtenOff
+  try { writtenOff = await billWrittenOff(supabase, bill) } catch (e) { showError(safeErrorMessage(e, 'Could not check the write-offs of this bill. Please try again.')); return }
   const d = {
     bill, isDemo, items: items.data || [], patient: patient.data, visit: v, payments: billPays, tax: taxS.data || {},
-    names, doctor: v?.doctor_id ? names[v.doctor_id] || null : null, opd: opd.data?.name || null,
+    names, doctor: v?.doctor_id ? names[v.doctor_id] || null : null, opd: opd.data?.name || null, writtenOff,
   }
   // Print audit: the SERVER records this print and says whether it is the Original or a Duplicate copy. If that
   // cannot be established the document is not shown at all (an unmarked copy must never be printable).

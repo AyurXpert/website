@@ -71,7 +71,7 @@ async function loadBilling() {
 
   const { data: bills, error } = await fetchAllRows(() => supabase
     .from('bills')
-    .select('id, total_amount, final_amount, returned_amount, patient_due, amount_paid, status, bill_type, payer_type, document_status, payment_mode, payment_method, created_at, patient_id')
+    .select('id, total_amount, final_amount, returned_amount, patient_due, amount_paid, insurance_approved_amount, status, bill_type, payer_type, document_status, payment_mode, payment_method, created_at, patient_id')
     .eq('tenant_id', tenantId)
     .gte('created_at', from + 'T00:00:00+05:30')
     .lte('created_at', toEnd)
@@ -97,7 +97,11 @@ async function loadBilling() {
   document.getElementById('s-revenue').textContent  = fmt(fin.net);
   document.getElementById('s-rev-sub').textContent  = `Gross ${fmt(fin.gross)} − Returns ${fmt(fin.returns)} · Collected ${fmt(fin.collected)}`;
   document.getElementById('s-bills').textContent    = fin.bills;
-  document.getElementById('s-bills-sub').textContent = `${paid.length} paid · ${fin.returnsCount} returns / cancellations`;
+  // Session 403 (§797, owner D4): a "paid" bill that an approved write-off cleared is counted apart -- never as paid with money
+  const woClosed = await closedByWriteOff(paid);
+  document.getElementById('s-bills-sub').textContent = woClosed === null
+    ? `${paid.length} paid (write-offs could not be checked) · ${fin.returnsCount} returns / cancellations`
+    : `${paid.length - woClosed} paid · ${woClosed} closed by write-off · ${fin.returnsCount} returns / cancellations`;
   document.getElementById('s-pending').textContent  = fmt(pendAmt);
   document.getElementById('s-avg').textContent      = fin.bills ? fmt(Math.round(fin.gross / fin.bills)) : '₹0';
 
@@ -157,4 +161,18 @@ async function loadBilling() {
 if (isAcct || role === 'super_admin') {
   loadBilling();
   document.getElementById('btn-apply').addEventListener('click', loadBilling);
+}
+
+// Session 403 (§797, owner D4): how many of these paid bills an approved write-off cleared. A write-off is always kept inside the
+// approved amount, so only paid bills with an approved amount above 0 are looked up (100 ids per read). null = could not be checked.
+async function closedByWriteOff(paidBills) {
+  const ids = paidBills.filter(b => Number(b.insurance_approved_amount) > 0).map(b => b.id);
+  const found = new Set();
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase.from('insurance_write_offs').select('bill_id')
+      .eq('tenant_id', getCurrentTenantId()).eq('status', 'approved').in('bill_id', ids.slice(i, i + 100));
+    if (error) { console.error(error); return null; }
+    (data || []).forEach(r => found.add(r.bill_id));
+  }
+  return found.size;
 }
