@@ -41,7 +41,12 @@ function rowsFor(a) {
   if (a.action_type === 'financial_credit_note') {   // Session 396 T1b-2: no tax lines; the server re-checks at approval
     const ls = Array.isArray(p.lines) ? p.lines : [];
     const BASIS = { legacy: 'a bill before GST', gst_unregistered: 'a GST-period bill of an unregistered organisation', after_deadline: 'a GST bill past its GST credit-note deadline' };
-    return [['Against', `${p.original_document_number || '—'} (${fmtD(p.original_document_date)})`, `Financial credit note — ${BASIS[p.basis] || p.basis || '—'}`],
+    // Session 399b-S (owner decision 1, 6 Dec 2026): a bill that already has a non-GST note stays on the non-GST route even when it is back
+    // within its GST deadline -- the server says so (one_route = true) and the approver reads the true reason, never "past its deadline"
+    const why = p.one_route === true
+      ? 'This bill already has a non-GST credit note, so further credits stay on the non-GST route (one route per bill).'
+      : (BASIS[p.basis] || p.basis || '—');
+    return [['Against', `${p.original_document_number || '—'} (${fmtD(p.original_document_date)})`, `Financial credit note — ${why}`],
             ...ls.map(l => [l.description || '—', '—', inr(l.line_total)]),
             ['Reason type', '—', ({ not_done: 'Not done', billing_error: 'Billing error', other: 'Other' })[p.reason_type] || '—'],
             ['Refund', '—', `${inr(p.total)} by ${String(p.refund_mode || '—').toUpperCase()}${p.refund_reference ? ' · ' + p.refund_reference : ''}`]];
