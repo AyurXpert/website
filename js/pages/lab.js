@@ -4,7 +4,7 @@ import { requireAuth, getCurrentProfile, getCurrentTenant } from '../core/auth.j
 import { initNavbar } from '../components/navbar.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
-import { localDateStr, todayLocalStr, monthEndStr, istMonthStr, istDateTimeLocalStr, istInputToISO, istHourMinute, fmtISTTime } from '../utils/dateUtils.js';
+import { localDateStr, todayLocalStr, monthEndStr, istMonthStr, istDateTimeLocalStr, istHourMinute, fmtISTTime } from '../utils/dateUtils.js';
 import { stageIpdLabCharges } from '../modules/billing/labBilling.js';
 import { loadFeeSelect, feeIdOf } from '../modules/billing/feeSelect.js';   // Session 386b-2a
 import { canWriteRegister, hideRegisterWrites, showViewOnlyNote } from '../utils/registerAccess.js';
@@ -16,6 +16,7 @@ import { AWAITING_SIGNOFF, PROVISIONAL_REPORT, anyAwaitingSignOff, isAwaitingSig
 import { loadLabCatalogue, findTest, SECTION_LABELS } from '../modules/lab/catalogue.js';
 import { flagFor, itemFlag, itemRangeText, FLAG_TEXT, NOTE_TEXT } from '../modules/lab/ranges.js';
 import { initCatalogueTab } from '../modules/lab/catalogueTab.js';
+import { valueCheck, limitsText, needsCollection, partsCheck } from '../modules/lab/labIntegrity.js';   // Session 404 (A2b)
 import { abdmOn } from '../modules/abdm/comingSoon.js';   // Session 379a
 import { staffName } from '../utils/prescriberName.js';
 import { DESIG_MAP } from '../config/designations.js';
@@ -118,11 +119,20 @@ const CAT_LABELS = {
 // lab_test_ranges); the flag of a saved result is decided by the SERVER (lab_order_items.flag / range_used). The old hard-coded
 // TEST_REF list (text ranges such as "<140" that were never compared) is gone.
 let _cat = { tests: [], byName: new Map() };
+// Session 404 (§819): the parts of a multi-part test (DLC), by lab_test_id; the parts / "value re-checked" ticks of the open order
+let _parts = new Map(), _partVals = {}, _rechecked = new Set(), _needsCollect = false;
 async function loadCatalogue() {
   const c = await loadLabCatalogue(supabase, tenantId);
   if (c.error) { _alert('error', safeErrorMessage(c.error, 'Could not load the lab test catalogue.')); return; }
   _cat = c;
+  const { data: comps, error: cErr } = await supabase.from('lab_test_components').select('id, lab_test_id, code, name, sort_order')
+    .eq('tenant_id', tenantId).order('sort_order');
+  if (cErr) { _alert('error', safeErrorMessage(cErr, 'Could not load the parts of the lab tests (DLC).')); return; }
+  _parts = new Map();
+  (comps || []).forEach(x => { if (!_parts.has(x.lab_test_id)) _parts.set(x.lab_test_id, []); _parts.get(x.lab_test_id).push(x); });
 }
+const _testOf  = item => (item?.lab_test_id && _cat.tests.find(t => t.id === item.lab_test_id)) || findTest(_cat, item?.test_name);
+const _partsOf = item => (item?.lab_test_id && _parts.get(item.lab_test_id)) || null;
 
 // ── Date helpers ──────────────────────────────────────────────────────────────
 function getViewDate() {
@@ -178,6 +188,7 @@ async function loadOrders() {
   renderQueue();
   updateStats();
   loadAdvisedOrders();
+  loadUncollectedTyped();
 
   // Deliberately NOT re-rendering the open detail pane here even though _activeOrder
   // may be stale after this reload -- renderOrderDetail() rebuilds test-category HTML
@@ -185,6 +196,29 @@ async function loadOrders() {
   // typed but not yet saved. The queue-list badge (which this realtime widening exists
   // for) already reflects the change; the detail pane catches up next time they
   // reselect the order.
+}
+
+// Session 404 (§815, Q6): open orders (any date) with results typed but no "✓ Mark Collected" -- they cannot be released until the sample
+// is marked collected (the time of that click is recorded, never back-dated). Shown to the lab in-charge / lab staff.
+async function loadUncollectedTyped() {
+  const wrap = document.getElementById('uncol-wrap');
+  if (!wrap || !_isLabSigner) return;
+  const { data, error } = await supabase.from('lab_orders')
+    .select('id, order_date, visits(patients(name)), lab_order_items!inner(test_name, result_value)')
+    .eq('tenant_id', tenantId).eq('status', 'pending').is('collected_at', null).eq('performed_outside', false)
+    .not('lab_order_items.result_value', 'is', null).order('order_date').limit(200);
+  const list = document.getElementById('uncol-list');
+  list.replaceChildren();
+  if (error) { wrap.hidden = false; document.getElementById('uncol-count').textContent = '(could not load)'; return; }
+  const rows = (data || []).filter(o => (o.lab_order_items || []).some(i => String(i.result_value || '').trim() !== ''));
+  wrap.hidden = rows.length === 0;
+  document.getElementById('uncol-count').textContent = `(${rows.length})`;
+  for (const o of rows) {
+    const d = document.createElement('div');
+    d.className = 'adv-row';
+    d.textContent = `${o.visits?.patients?.name || '—'} · ${_fmtDate(o.order_date)} · ${(o.lab_order_items || []).map(i => i.test_name).join(', ')} — open the order on its date and press ✓ Mark Collected`;
+    list.appendChild(d);
+  }
 }
 
 // Session 295 -- open "before next visit" orders, any order date. Informational only:
@@ -313,6 +347,17 @@ window.selectOrder = async function(id) {
     .order('created_at');
   _activeItems = items || [];
   _stored = Object.fromEntries(_activeItems.map(i => [i.id, { v: i.result_value || null, r: i.remarks || null }]));
+  // Session 404: the saved DLC parts + the "value re-checked" ticks of this order's results
+  _partVals = {}; _rechecked = new Set();
+  const ids = _activeItems.map(i => i.id);
+  if (ids.length) {
+    const [pv, rk] = await Promise.all([
+      supabase.from('lab_result_components').select('item_id, value, lab_test_components(code)').in('item_id', ids),
+      supabase.from('lab_result_rechecks').select('item_id, value').in('item_id', ids)]);
+    if (pv.error || rk.error) _alert('error', safeErrorMessage(pv.error || rk.error, 'Could not load the DLC parts / re-check ticks.'));
+    (pv.data || []).forEach(x => { (_partVals[x.item_id] ||= {})[x.lab_test_components?.code] = String(x.value); });
+    (rk.data || []).forEach(x => _rechecked.add(x.item_id + '|' + x.value));
+  }
 
   renderOrderDetail();
   renderQueue(); // update selected state
@@ -338,10 +383,16 @@ function renderOrderDetail() {
   const paymentDue = o.payment_status === 'pending';
   const paymentBar = document.getElementById('payment-due-bar');
   if (paymentBar) paymentBar.style.display = paymentDue ? 'block' : 'none';
+  // Session 404 (§815, Q6): the collection time is recorded by the server when Mark Collected is pressed -- never typed, never back-dated
+  _needsCollect = needsCollection(o, _activeItems, _testOf);
+  const cNote = document.getElementById('collect-first-note');
+  if (cNote) cNote.style.display = _needsCollect && _isLabWriter ? '' : 'none';
+  const cField = document.getElementById('s-collect-field');
+  if (cField) cField.style.display = o.collected_at ? '' : 'none';
+  document.getElementById('s-collect-time').readOnly = true;
   if (o.status === 'pending') {
     sBar.classList.remove('collected');
-    document.getElementById('s-collect-time').value= o.collected_at
-      ? istDateTimeLocalStr(new Date(o.collected_at)) : istDateTimeLocalStr();
+    document.getElementById('s-collect-time').value= o.collected_at ? istDateTimeLocalStr(new Date(o.collected_at)) : '';
     document.getElementById('collect-btn').style.display = paymentDue ? 'none' : 'inline-flex';
   } else {
     sBar.classList.add('collected');
@@ -373,6 +424,7 @@ function renderOrderDetail() {
     </div>`).join('');
 
   document.getElementById('test-categories').innerHTML = html;
+  _activeItems.filter(i => _partsOf(i)).forEach(i => window.evalParts(i.id));   // Session 404: the DLC totals
   document.getElementById('lab-ayurveda').value   = o.ayurveda_interpretation || '';
   document.getElementById('lab-signed-by').value  = o.signed_by || '';
 
@@ -400,7 +452,7 @@ function renderOrderDetail() {
 
 // §261: the result controls follow who may write them (shown again for the lab after a reselect -- the same DOM serves every order)
 function _applyResultWriteAccess() {
-  document.querySelectorAll('[data-onclick="saveResults"]').forEach(el => { el.style.display = _isLabWriter ? '' : 'none'; });
+  document.querySelectorAll('[data-onclick="saveResults"]').forEach(el => { el.style.display = _isLabWriter && !_needsCollect ? '' : 'none'; });
   const ai = document.getElementById('lab-ayurveda'), sig = document.getElementById('lab-signed-by');
   if (ai) ai.readOnly = !_isLabWriter;
   if (sig) sig.disabled = !_isLabWriter;
@@ -450,7 +502,26 @@ function renderTestRow(item) {
   const flagLabel = f.text + (f.note ? ' · ' + f.note : '') + (!test && !item.range_used ? '' : '');
   const inputCls  = f.cls === 'critical' ? 'critical-val' : f.cls === 'abnormal' ? 'abnormal-val' : '';
   const auth = item.authorisation_status || 'pending';
-  const isComplete = !_isLabWriter || (_activeOrder?.status === 'completed' && !_backToPending.has(item.id)) || auth !== 'pending';   // §261: read-only for non-lab roles
+  const isComplete = !_isLabWriter || _needsCollect || (_activeOrder?.status === 'completed' && !_backToPending.has(item.id)) || auth !== 'pending';   // §261: read-only for non-lab roles; 404: collect first
+  const parts = _partsOf(item);
+  const ltest = _testOf(item);
+  const vc = valueCheck(ltest, item.result_value);
+  const ticked = _rechecked.has(item.id + '|' + String(item.result_value || '').trim());
+  const ro = isComplete ? 'readonly style="background:#f5f5f5"' : '';
+  // Session 404 (§819): a multi-part test = one whole-number box per part + the live total; its result is written by the server
+  const valueBox = parts
+    ? `<div class="dlc-parts" id="dlc-${item.id}">${parts.map(pp => `<label class="dlc-part">${_esc(pp.code)}
+         <input class="test-input dlc-input" id="dlc-${item.id}-${_esc(pp.code)}" inputmode="numeric" maxlength="3" aria-label="${_esc(pp.name)} %"
+           value="${_esc(_partVals[item.id]?.[pp.code] ?? '')}" data-oninput="evalParts" data-oninput-a0="${item.id}" ${ro}/></label>`).join('')}
+         <span class="dlc-total" id="dlct-${item.id}"></span>
+         <input type="hidden" id="val-${item.id}" value="${_esc(item.result_value||'')}"/></div>`
+    : `<input class="test-input ${inputCls}" id="val-${item.id}" type="text" value="${_esc(item.result_value||'')}"
+      placeholder="Enter result" data-oninput="evalResult" data-oninput-a0="${item.id}" data-oninput-a1="${_esc(item.test_name)}" data-oninput-a2="@value"
+      ${ro}/>`;
+  // Session 404 (§671, Q3): an unusual (possible) value needs the "value re-checked" tick before the release -- recorded with name + time
+  const lim = limitsText(ltest);
+  const tick = parts ? '' : `<label class="recheck-tick" id="rckw-${item.id}" style="display:${vc === 'unusual' && auth === 'pending' ? '' : 'none'}">
+      <input type="checkbox" id="rck-${item.id}" ${ticked ? 'checked disabled' : ''} ${isComplete ? 'disabled' : ''}/> value re-checked</label>`;
   // §263 (e): amber, not green -- the result is NOT authorised yet
   const authNote = auth === 'tech_verified'
     ? `<span class="flag-badge flag-awaiting" title="Released; the pathologist / lab in-charge signs it off on lab-nabl.html">⏳ Tech verified · awaiting pathologist sign-off</span>
@@ -458,11 +529,9 @@ function renderTestRow(item) {
     : auth === 'pathologist_signed' ? '<span class="flag-badge flag-normal">✓ Signed off</span>' : '';
   return `<div class="test-row ${rowCls}" id="tr-${item.id}">
     <div class="test-name">${_esc(item.test_name)}</div>
-    <input class="test-input ${inputCls}" id="val-${item.id}" type="text" value="${_esc(item.result_value||'')}"
-      placeholder="Enter result" data-oninput="evalResult" data-oninput-a0="${item.id}" data-oninput-a1="${_esc(item.test_name)}" data-oninput-a2="@value"
-      ${isComplete?'readonly style="background:#f5f5f5"':''}/>
+    ${valueBox}
     <div class="test-unit">${ref.unit}</div>
-    <div class="test-ref">${ref.ref || item.reference_range || ''}</div>
+    <div class="test-ref">${ref.ref || item.reference_range || ''}${lim ? `<div class="test-limits">${_esc(lim)}</div>` : ''}${tick}</div>
     <span class="flag-badge flag-${flag}" id="flag-${item.id}">${_esc(flagLabel)}</span>
     <input class="test-remarks" id="rem-${item.id}" type="text" value="${_esc(item.remarks||'')}" placeholder="Remarks"
       ${isComplete?'readonly style="background:#f5f5f5"':''}/>
@@ -497,6 +566,9 @@ window.evalResult = function(id, testName, val) {
   inputEl.className  = `test-input ${isCrit?'critical-val':isAbn?'abnormal-val':''}`;
   rowEl.className    = `test-row ${isCrit?'critical':isAbn?'abnormal':''}`;
 
+  // Session 404: the "value re-checked" tick shows for an unusual value
+  const rck = document.getElementById(`rckw-${id}`);
+  if (rck) rck.style.display = valueCheck(_testOf(_activeItems.find(i => i.id === id)), val) === 'unusual' ? '' : 'none';
   // the preview only (the saved row's flag stays the server's until the result is saved)
   const item = _activeItems.find(i => i.id === id);
   if (item) { item._preview_critical = isCrit; item.result_value = val; }
@@ -509,6 +581,18 @@ window.evalResult = function(id, testName, val) {
     : document.getElementById('critical-banner').classList.remove('show');
 };
 
+// Session 404 (§819): the live total of a multi-part result (DLC)
+window.evalParts = function(itemId) {
+  const item = _activeItems.find(i => i.id === itemId);
+  const ps = _partsOf(item);
+  const el = document.getElementById(`dlct-${itemId}`);
+  if (!ps || !el) return;
+  const vals = {}; ps.forEach(pp => { vals[pp.code] = document.getElementById(`dlc-${itemId}-${pp.code}`)?.value?.trim() || ''; });
+  const pc = partsCheck(ps, vals);
+  el.textContent = `Total ${pc.total}` + (pc.ok ? ' ✓' : pc.bad.length ? ' — whole numbers 0–100' : pc.missing.length ? '' : ' — must be 100');
+  el.className = 'dlc-total' + (pc.ok ? ' ok' : '');
+};
+
 // ── Sample collection ─────────────────────────────────────────────────────────
 window.markSampleCollected = async function() {
   if (!_activeOrder) return;
@@ -516,13 +600,10 @@ window.markSampleCollected = async function() {
     _alert('error', 'Payment is still pending for this order — it must be collected or waived at reception first.');
     return;
   }
-  const collectTime= document.getElementById('s-collect-time').value;
-  const { error } = await supabase.from('lab_orders').update({
-    status: 'sample_collected',
-    collected_at: collectTime ? istInputToISO(collectTime) : new Date().toISOString(),
-    collected_by: userId,
-  }).eq('id', _activeOrder.id);
-  if (error) { _alert('error', safeErrorMessage(error, 'Could not mark sample collected.')); return; }
+  // Session 404 (§815, decision 6, Q6): the server records who collected the sample and when (the moment of this click)
+  const { data: cData, error } = await supabase.from('lab_orders').update({ status: 'sample_collected' }).eq('id', _activeOrder.id).select('id, collected_at');
+  if (error || !cData?.length) { _alert('error', safeErrorMessage(error, 'Could not mark sample collected.')); return; }
+  _activeOrder.collected_at = cData[0].collected_at;
   _alert('success', 'Sample marked as collected.');
   _activeOrder.status      = 'sample_collected';
   document.getElementById('sample-bar').classList.add('collected');
@@ -547,7 +628,7 @@ window.saveResults = async function(status) {
     return;
   }
   // B2: only a pending row whose value / remarks CHANGED is sent (an unchanged row keeps its entrant)
-  const updates = _activeItems.filter(item => (item.authorisation_status || 'pending') === 'pending'
+  const updates = _activeItems.filter(item => (item.authorisation_status || 'pending') === 'pending' && !_partsOf(item)
       && ((_val(item) || _stored[item.id]?.v || null) !== (_stored[item.id]?.v || null) || _rem(item) !== (_stored[item.id]?.r || null))).map(item => ({
     id:            item.id,
     result_value:  _val(item) || _stored[item.id]?.v || null,
@@ -577,7 +658,36 @@ window.saveResults = async function(status) {
       return;
     }
   }
-  if (!updates.length && !Object.keys(orderUpdate).length && !toVerify.length) {
+  // Session 404 (§819, Q2): the DLC parts -- every part a whole number 0-100; the release needs a total of exactly 100
+  const partSaves = [];
+  for (const i of _activeItems.filter(x => _partsOf(x) && (x.authorisation_status || 'pending') === 'pending')) {
+    const ps = _partsOf(i), vals = {};
+    ps.forEach(pp => { vals[pp.code] = document.getElementById(`dlc-${i.id}-${pp.code}`)?.value?.trim() || ''; });
+    const changed = ps.some(pp => String(_partVals[i.id]?.[pp.code] ?? '') !== vals[pp.code]);
+    if (!changed && !(releasing && _stored[i.id]?.v)) continue;
+    if (!Object.values(vals).some(v => v !== '')) continue;
+    const pc = partsCheck(ps, vals);
+    if (pc.missing.length || pc.bad.length) {
+      _alert('error', `${i.test_name}: ${pc.missing.length ? 'enter ' + pc.missing.join(', ') : ''}${pc.missing.length && pc.bad.length ? '; ' : ''}${pc.bad.length ? pc.bad.join(', ') + ' must be a whole number from 0 to 100' : ''}.`);
+      return;
+    }
+    if (releasing && pc.total !== 100) { _alert('error', `${i.test_name}: the parts total ${pc.total}, not 100 — correct them before releasing.`); return; }
+    if (changed) partSaves.push({ item: i, vals });
+    if (releasing && !toVerify.includes(i)) toVerify.push(i);
+  }
+  // Session 404 (§671, Q3): an impossible number is refused; an unusual one needs the "value re-checked" tick (the server checks both)
+  const toTick = [];
+  for (const i of _activeItems.filter(x => !_partsOf(x) && (x.authorisation_status || 'pending') === 'pending')) {
+    const v = _val(i) || _stored[i.id]?.v;
+    if (!v) continue;
+    const vc = valueCheck(_testOf(i), v);
+    if (vc === 'impossible') { _alert('error', `${i.test_name} = ${v} is impossible (${limitsText(_testOf(i))}) — check for a typing or unit error.`); return; }
+    if (vc === 'unusual' && !_rechecked.has(i.id + '|' + String(v).trim())) {
+      if (document.getElementById(`rck-${i.id}`)?.checked) toTick.push({ item: i, value: String(v).trim() });
+      else if (releasing) { _alert('error', `${i.test_name} = ${v} is unusual — tick "value re-checked" before releasing.`); return; }
+    }
+  }
+  if (!updates.length && !partSaves.length && !toTick.length && !Object.keys(orderUpdate).length && !toVerify.length) {
     _alert('info', 'Nothing to save -- no result changed.');
     return;
   }
@@ -588,6 +698,19 @@ window.saveResults = async function(status) {
     if (iErr || !iData?.length) { _alert('error', safeErrorMessage(iErr, 'Could not save the result for ' + (_activeItems.find(i => i.id === u.id)?.test_name || 'a test') + '.')); return; }
     const it = _activeItems.find(i => i.id === u.id);
     if (it) { Object.assign(it, iData[0]); delete it._preview_critical; }   // the server's flag
+  }
+  // Session 404: the DLC parts (the server writes the result from them), then the "value re-checked" ticks for the saved values
+  for (const ps of partSaves) {
+    const { data: pd, error: pErr } = await supabase.rpc('save_lab_components', { p_item: ps.item.id, p_parts: ps.vals });
+    if (pErr || !pd) { _alert('error', safeErrorMessage(pErr, 'Could not save the parts of ' + ps.item.test_name + '.')); return; }
+    ps.item.result_value = pd.result_value; _stored[ps.item.id] = { ..._stored[ps.item.id], v: pd.result_value };
+    _partVals[ps.item.id] = { ...ps.vals };
+    const hv = document.getElementById(`val-${ps.item.id}`); if (hv) hv.value = pd.result_value;
+  }
+  for (const tk of toTick) {
+    const { data: td, error: tErr } = await supabase.rpc('mark_lab_value_rechecked', { p_item: tk.item.id, p_value: tk.value });
+    if (tErr || !td) { _alert('error', safeErrorMessage(tErr, 'Could not record "value re-checked" for ' + tk.item.test_name + '.')); return; }
+    _rechecked.add(tk.item.id + '|' + tk.value);
   }
 
   // Update order status
@@ -648,7 +771,7 @@ window.saveResults = async function(status) {
   // is named in a red message (billing has been alerted; the bill waits for it), never only in the console.
   let billingMsg = null;
   if (realRelease && _activeOrder.ipd_admission_id) {
-    const staged = await stageIpdLabCharges({ supabase, tenantId, labOrderId: _activeOrder.id, items: _activeItems });
+    const staged = await stageIpdLabCharges({ supabase, labOrderId: _activeOrder.id, items: _activeItems });
     if (staged.error) {
       billingMsg = ['error', safeErrorMessage(staged.error, 'The report was released, but the lab charges could not be sent to the IPD bill.')];
     } else if (staged.unpriced.length) {

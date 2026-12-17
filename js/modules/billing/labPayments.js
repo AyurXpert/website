@@ -8,7 +8,7 @@
 // In-page panels only (no confirm() / prompt() in a money flow); built from DOM nodes + textContent. Who sees which button:
 // js/utils/staffPowers.js (the server decides).
 import { safeErrorMessage } from '../../utils/errors.js';
-import { computeLabBillingLines, labItemsToSelection } from './labBilling.js';
+import { computeLabBillingLines, labItemsToSelection, loadLabPriceBook } from './labBilling.js';
 import { canWaiveLabBill } from '../../utils/staffPowers.js';
 
 const _rs = n => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -82,13 +82,12 @@ export function owedAmountText(recorded, priced) {
 export async function priceLabOrders({ supabase, tenantId, orderIds }) {
   const out = {};
   if (!orderIds?.length) return out;
-  const [{ data: items }, { data: feeRows }] = await Promise.all([
+  const [{ data: items }, book] = await Promise.all([
     supabase.from('lab_order_items').select('order_id, test_name, panel_label').in('order_id', orderIds),
-    supabase.from('fee_structures').select('id,label,amount,gst_percent,promo_price,promo_valid_until')
-      .eq('tenant_id', tenantId).eq('is_active', true).in('category', ['lab', 'radiology']),
+    loadLabPriceBook(supabase),   // Session 405 (§686): the linked prices
   ]);
   for (const id of orderIds) {
-    const priced = computeLabBillingLines(labItemsToSelection((items || []).filter(i => i.order_id === id)), feeRows || []);
+    const priced = computeLabBillingLines(labItemsToSelection((items || []).filter(i => i.order_id === id)), book);
     out[id] = { feeIds: priced.lines.map(l => l.fee_structure_id), amount: priced.lines.reduce((s, l) => s + (Number(l.price) || 0), 0),
                 unmatched: priced.unmatched || [] };
   }

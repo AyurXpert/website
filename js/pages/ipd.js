@@ -18,7 +18,7 @@ import { notify } from '../components/notify.js';
 import { canAskCreditNote, openCreditNoteAsk, canStillCredit } from '../modules/billing/creditNoteAsk.js';
 import { creditNoteLinks, creditNotesForBills, payoutBox, PAYOUT_ROLES } from '../modules/billing/creditNoteList.js';
 import { canOfferCancel, renderCancelBill, renderCancelledBills } from '../modules/ipd/ipdBillCancel.js';
-import { stayDays, admissionTimeOf } from '../modules/ipd/stayDays.js';
+import { stayDays, admissionTimeOf, dischargeOrderedDateOf } from '../modules/ipd/stayDays.js';
 import { attachNamasteLabels, ayurvedaDiagnosisText } from '../utils/namasteLabel.js';
 import { abdmOn } from '../modules/abdm/comingSoon.js';   // Session 379a
 import { exitPowers, exitOpen, exitTimeBounds, exitTimeProblem } from '../modules/ipd/ipdExit.js';   // Session 381 (§471)
@@ -574,7 +574,8 @@ function renderTable(rows) {
     const bed     = a.beds || {};
     const dept    = a.departments || {};
     const doctor  = a.profiles || {};
-    const days    = stayDays(a);   // A2a §818: the one rule (chosen admission date; stops at discharge)
+    const days    = stayDays(a);   // A2a §818: the one rule (chosen admission date; stops when the bed is vacated, owner 16 Dec 17:35)
+    const disOrdered = dischargeOrderedDateOf(a);
     // Session 314 -- icon visibility now matches who can actually write the underlying table
     // (see sql/session314_ipd_clinical_write_lockdown.sql), so a shown button is never one
     // RLS silently blocks.
@@ -613,6 +614,7 @@ function renderTable(rows) {
       <td>
         <div>${_fmt(a.admission_date)}${admissionTimeOf(a) ? ' ' + admissionTimeOf(a) : ''}</div>
         <span class="days-chip">${days}d</span>
+        ${disOrdered ? `<div class="pt-meta" style="margin-top:3px">Discharge ordered ${_fmt(disOrdered)}</div>` : ''}
         ${needsCarePlan ? `<div style="font-size:9px;color:#c0392b;font-weight:700;margin-top:3px">⚠ No Care Plan</div>` : ''}
       </td>
       <td>${_statusBadgeHtml(a)}${_forcedTagHtml(a.id)}</td>

@@ -14,7 +14,7 @@ import { deptRangeModel } from '../modules/screening/deptStrip.js';   // D3: the
 import { addOpdBillFeeItems } from '../modules/billing/opdBillItems.js';
 import { getOpdBillingRegime } from '../modules/billing/opdGstBilling.js';
 import { getEffectivePrice } from '../modules/billing/effectivePrice.js';
-import { LAB_PANELS, computeLabBillingLines, findUnpricedTests } from '../modules/billing/labBilling.js';
+import { LAB_PANELS, computeLabBillingLines, findUnpricedTests, loadLabPriceBook } from '../modules/billing/labBilling.js';
 import { loadFeeSelect, feeIdOf } from '../modules/billing/feeSelect.js';   // Session 386b-2a
 import { openIpdRound, closeIpdRound, getOpenIpdAdmission, refreshIpdInvestigations, askLeaveIpdRound } from '../modules/ipd/wardRounds.js';
 import { computeRoomTariff } from '../modules/billing/roomTariff.js';
@@ -2749,8 +2749,8 @@ const _PK_NIRUHA_COMPONENT_PLACEHOLDER = {
 };
 
 // Session 285 follow-up -- maps each classical Niruha component onto its matching
-// column in pk_pediatric_dosing_bands (the NIA document's "Yapana Basti Karma: Age
-// Wise Doses" table). Kashaya = Kwatha (decoction); the document's "Gomutra" column
+// column in pk_pediatric_dosing_bands (the reference table "Yapana Basti Karma: Age
+// Wise Doses"). Kashaya = Kwatha (decoction); the document's "Gomutra" column
 // is exactly this app's existing Avapa slot (its own placeholder was always
 // "e.g. Gomutra", confirmed before adding this mapping, not a new assumption).
 const _PK_PEDIATRIC_NIRUHA_DOSE_FIELD = {
@@ -3499,7 +3499,7 @@ function _pkRenderPediatricSwedanaPanel(p, pi) {
       </div>`;
 }
 
-// Session 291 -- pediatric Shirodhara, the 7th and last of the NIA document's procedures.
+// Session 291 -- pediatric Shirodhara, the 7th and last of the paediatric reference procedures.
 // Single dedicated procedure_key ('shirodhara'), not a technique-family generalization --
 // the document's other Dhara-family catalog entries (Dhanyamla/Kashaya/Ksheera Dhara,
 // Thakra-dhara, Nethra-dhara) use different substances this document never covers.
@@ -3946,8 +3946,8 @@ window._pkTogglePediatricConsent = function(pi, field, checkboxEl) {
   p[field] = !!checkboxEl.checked;
 };
 
-// Session 285 -- below this age, a child cannot meaningfully assent (per the NIA
-// document's own age-group developmental justification -- Toddlers "limited
+// Session 285 -- below this age, a child cannot meaningfully assent (per the paediatric
+// reference's own age-group developmental justification -- Toddlers "limited
 // communication skills to express issues"); guardian consent alone is required and
 // the assent checkbox shows as not-applicable rather than blocking save. This
 // threshold is a reasonable clinical default, not something stated as a fixed number
@@ -3969,7 +3969,7 @@ function _pkRenderPediatricBastiPanel(p, pi) {
 
         ${!doseBand ? `
         <div style="background:#fff3f3;border:1px solid var(--red);border-radius:5px;padding:7px 10px;font-size:11.5px;color:#7a1a1a;margin-bottom:8px">
-          ⚠ No age-band dose reference available below 1 year — the NIA document's own Basti Age Group section does not recommend classical Basti this young (Acharya opinion ranges from birth to 5-6 months to 1-3 years for the earliest safe age). Use extreme clinical caution; dose is entirely at your discretion if proceeding.
+          ⚠ No age-band dose reference available below 1 year — classical Basti is generally not advised this young (Acharya opinion on the earliest safe age ranges from birth to 5-6 months to 1-3 years). Use extreme clinical caution; dose is entirely at your discretion if proceeding.
         </div>` : `
         <div style="font-size:11px;color:var(--text-dark);margin-bottom:8px">
           Reference dose for this band (Yapana Basti Karma, age-wise) — Kashaya ${doseBand.kashaya_ml}ml · Sneha ${doseBand.sneha_ml}ml · Gomutra ${doseBand.gomutra_ml}ml · Saindhava ${doseBand.saindhava_g}g · Kalka ${doseBand.kalka_g}g · Madhu ${doseBand.madhu_ml}ml (total ${doseBand.dose_ml}ml). Auto-filled into the Niruha Madhu/Lavana/Sneha/Kalka/Kwatha/Avapa formula in Step 3 — edit the exact per-ingredient doses there, not here.
@@ -9830,10 +9830,9 @@ async function _billLabOrder(labSelected, labOrderId) {
     const bill = billRows.find(b => b.visit_id === _activeVisitId) || billRows[0] || null;
     if (!bill) return { billed: [], unmatched: [], noBill: true };
 
-    const { data: feeRows } = await supabase.from('fee_structures')
-      .select('id,label,amount,gst_percent,promo_price,promo_valid_until').eq('tenant_id', tenantId).eq('is_active', true).in('category', ['lab','radiology']);
-
-    const { lines, unmatched } = computeLabBillingLines(labSelected, feeRows || []);
+    const book = await loadLabPriceBook(supabase);   // Session 405 (§686): the linked prices
+    if (book.error) return { billed: [], unmatched: [...labSelected.keys()] };
+    const { lines, unmatched } = computeLabBillingLines(labSelected, book);
 
     // Session 325 (TODO_LATER.md §95): only fee ids go to the server, which takes the label, the
     // promo-aware price and the GST % from the fee row itself -- one atomic call for the order.
@@ -10036,7 +10035,7 @@ window.submitLabOrder = async function() {
   // Session 330c: where nothing is billed at order time (GST, "before next visit"), still tell the doctor now which tests have no
   // price -- the order is saved, but reception cannot collect it until the admin adds the price (TODO_LATER.md §110).
   if (!_labOrderIpdAdm && (nextVisit || labGst)) {
-    unmatched = (await findUnpricedTests({ supabase, tenantId, labSelected: _labSelected })).unmatched;
+    unmatched = (await findUnpricedTests({ supabase, labSelected: _labSelected })).unmatched;
   }
   const unpricedNote = unmatched.length
     ? `\n\n⚠ No price set for: ${unmatched.join(', ')}. The order is saved, but reception cannot collect it until the admin adds the price in the fee master.`

@@ -10,7 +10,7 @@ import { safeErrorMessage } from '../utils/errors.js';
 import { pendingBalanceLabel } from '../utils/billReadScope.js';   // Session 401 (§782): what the pending total covers
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { getEffectivePrice } from '../modules/billing/effectivePrice.js';
-import { computeLabBillingLines, labItemsToSelection, labCollectGate } from '../modules/billing/labBilling.js';
+import { computeLabBillingLines, labItemsToSelection, labCollectGate, loadLabPriceBook } from '../modules/billing/labBilling.js';
 import { getOpdBillingRegime, previewOpdBill, createOpdBill, createInvestigationBill, DOCUMENT_TYPE_LABEL } from '../modules/billing/opdGstBilling.js';
 // Session 392 T1b (D19): the 386d-1 procedure list is replaced by the one "🩹 Procedures to pay" desk (the treatment accounts)
 import { loadTreatmentDesk, watchTreatmentCount } from '../modules/billing/treatmentAccounts.js';
@@ -5672,11 +5672,10 @@ async function loadPendingLabBills() {
   _labPriced = {};
   _labOnBill = {};
   if (openOrders.length) {
-    const { data: feeRows } = await supabase.from('fee_structures')
-      .select('id,label,amount,gst_percent,promo_price,promo_valid_until')
-      .eq('tenant_id', tenantId).eq('is_active', true).in('category', ['lab', 'radiology']);
+    const book = await loadLabPriceBook(supabase);   // Session 405 (§686): the linked prices (the server checks every line)
+    if (book.error) _alert('error', safeErrorMessage(book.error, 'Could not load the lab prices.'));
     openOrders.forEach(o => {
-      _labPriced[o.id] = computeLabBillingLines(labItemsToSelection(o.lab_order_items), feeRows || []);
+      _labPriced[o.id] = computeLabBillingLines(labItemsToSelection(o.lab_order_items), book);
     });
   }
 

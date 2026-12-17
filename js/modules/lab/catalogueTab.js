@@ -10,7 +10,7 @@ import { xlsxBlob, csvText, downloadBlob } from '../../utils/xlsxWriter.js';
 import { safeErrorMessage } from '../../utils/errors.js';
 import { todayISTStr } from '../../utils/dateUtils.js';
 import { notify } from '../../components/notify.js';
-import { computeLabBillingLines } from '../billing/labBilling.js';
+import { loadLabPriceBook, bookTest } from '../billing/labBilling.js';
 
 function el(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -38,10 +38,11 @@ export function initCatalogueTab({ supabase, tenantId, profile, onChange }) {
   // computeLabBillingLines = the server's _lab_order_price); every active test with no matching fee is listed as UNPRICED here, so a
   // renamed / removed fee is noticed before a patient is refused at the counter. null = the fee list could not be read.
   let fees = null;
+  // Session 405 (§686): the price is the test's LINKED fee (fee_lab_links, the fee approval) -- "Unpriced" = not billable until linked
   const priceOf = t => {
     if (!fees) return undefined;
-    const { lines, unmatched } = computeLabBillingLines(new Map([[t.name, null]]), fees);
-    return unmatched.length || !lines.length ? null : lines[0].price;
+    const b = bookTest(fees, t.name);
+    return b?.fee_id ? Number(b.price) : null;
   };
   const unpricedBox = el('div', { class: 'cat-unpriced', role: 'status' });
 
@@ -71,12 +72,10 @@ export function initCatalogueTab({ supabase, tenantId, profile, onChange }) {
       importBox, formBox, listBox));
 
   async function reload() {
-    const [c, f] = await Promise.all([loadLabCatalogue(supabase, tenantId),
-      supabase.from('fee_structures').select('id,label,amount,gst_percent,promo_price,promo_valid_until')
-        .eq('tenant_id', tenantId).eq('is_active', true).in('category', ['lab', 'radiology'])]);
+    const [c, f] = await Promise.all([loadLabCatalogue(supabase, tenantId), loadLabPriceBook(supabase)]);
     cat = c;
     if (cat.error) { notify(safeErrorMessage(cat.error, 'Could not load the lab test catalogue.'), 'error'); return; }
-    fees = f.error ? null : (f.data || []);
+    fees = f.error ? null : f;
     renderList();
     onChange?.();
   }
@@ -161,8 +160,40 @@ export function initCatalogueTab({ supabase, tenantId, profile, onChange }) {
         field('is_active', 'Active', chk('is_active', v.is_active))),
       el('div', { class: 'cat-sub' }, 'Reference bands', btn('+ Band', () => addBand(null))),
       el('div', { class: 'cat-note' }, 'Changing the bands makes them "not verified" again until the lab in-charge / pathologist verifies them.'),
-      bands, reason, err,
+      bands, limitsBox(), reason, err,
       el('div', { class: 'cat-actions' }, btn('💾 Save', () => save(), 'btn btn-primary btn-sm', { id: 'cat-save-btn' }), btn('Cancel', () => { formBox.hidden = true; })));
+    // Session 404 (§671 / §815, owner Q3 / Q5 / decision 5): the impossible range (refused) and the "re-check" range, tightened only by the
+    // pathologist / lab in-charge (never wider than the platform's -- the server refuses it); point-of-care = no "Mark Collected" step.
+    // Each change needs the reason above and is audited.
+    function limitsBox() {
+      if (!t || !canEdit) return null;
+      const num = (val, label) => el('input', { type: 'number', step: 'any', value: val ?? '', 'aria-label': label });
+      const L = { il: num(t.impossible_low, 'Impossible below'), ih: num(t.impossible_high, 'Impossible above'),
+                  pl: num(t.plausible_low, 'Re-check below'), ph: num(t.plausible_high, 'Re-check above') };
+      const poc = el('input', { type: 'checkbox', checked: !!t.point_of_care, 'aria-label': 'Point-of-care test' });
+      const nv = x => x.value === '' ? null : Number(x.value);
+      const saveLimits = async () => {
+        err.textContent = '';
+        const { data, error } = await supabase.rpc('set_lab_test_limits', { p_test: t.id, p_impossible_low: nv(L.il), p_impossible_high: nv(L.ih),
+          p_plausible_low: nv(L.pl), p_plausible_high: nv(L.ph), p_reason: reason.value.trim() });
+        if (error || !data?.id) { err.textContent = safeErrorMessage(error, 'Could not save the limits.'); return; }
+        notify('Limits saved.', 'success'); await reload();
+      };
+      const savePoc = async () => {
+        err.textContent = '';
+        const { data, error } = await supabase.rpc('set_lab_test_point_of_care', { p_test: t.id, p_on: poc.checked, p_reason: reason.value.trim() });
+        if (error || !data?.id) { err.textContent = safeErrorMessage(error, 'Could not save point-of-care.'); return; }
+        notify(poc.checked ? 'Marked point-of-care.' : 'No longer point-of-care.', 'success'); await reload();
+      };
+      return el('div', { class: 'cat-limits' },
+        el('div', { class: 'cat-sub' }, 'Result limits and point-of-care'),
+        t.result_type === 'numeric' ? el('div', { class: 'cat-note' },
+          'Refused outside the impossible range (a typing or unit error). Outside the re-check range the technician ticks "value re-checked" before the release. You can only tighten the impossible range.') : null,
+        t.result_type === 'numeric' ? el('div', { class: 'cat-band' }, 'impossible below', L.il, 'above', L.ih, '· re-check below', L.pl, 'above', L.ph,
+          btn('Save limits', () => saveLimits(), 'btn btn-secondary btn-sm', { id: 'cat-limits-btn' })) : null,
+        el('div', { class: 'cat-band' }, el('label', null, poc, ' Point-of-care (bedside) test — no "Mark Collected" step'),
+          btn('Save point-of-care', () => savePoc(), 'btn btn-secondary btn-sm', { id: 'cat-poc-btn' })));
+    }
     const list = s => String(s || '').split('|').map(x => x.trim()).filter(Boolean);
     async function save() {
       err.textContent = '';

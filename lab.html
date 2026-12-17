@@ -263,6 +263,16 @@ button.adv-item:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .cat-err{color:var(--red,#a01a1a);font-size:12px;margin:6px 0}
 .cat-errs{color:var(--red,#a01a1a);font-size:12px}
 .cat-actions{display:flex;gap:8px;margin-top:8px}
+/* Session 404 (A2b): collect first, DLC parts, limits, the "value re-checked" tick */
+.collect-first-note{flex-basis:100%;margin-top:8px;font-size:12.5px;font-weight:600;color:#7a4a00}
+.dlc-parts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dlc-part{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700}
+.dlc-input{width:56px;min-height:44px}
+.dlc-total{font-size:12px;font-weight:700;color:#a01a1a}
+.dlc-total.ok{color:var(--green-deep)}
+.test-limits{font-size:11px;color:#475569;margin-top:2px}
+.recheck-tick{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#7a4a00;min-height:44px}
+.recheck-tick input{width:20px;height:20px}
 </style>
 <link rel="stylesheet" href="css/notify.css"/>
 <link rel="stylesheet" href="css/print.css"/>
@@ -337,6 +347,11 @@ button.adv-item:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
         <summary class="adv-hdr">📅 Advised for next visit <span id="adv-count"></span></summary>
         <div id="adv-list"></div>
       </details>
+      <!-- Session 404 (Q6): orders whose results were typed before "Mark Collected" became required -- one click each -->
+      <details class="adv-wrap" id="uncol-wrap" hidden>
+        <summary class="adv-hdr">⚠ Results typed, sample not marked collected <span id="uncol-count"></span></summary>
+        <div id="uncol-list"></div>
+      </details>
       <div class="queue-list" id="queue-list"></div>
     </div>
 
@@ -380,11 +395,12 @@ button.adv-item:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 
           <!-- Sample collection bar -->
           <div class="sample-bar" id="sample-bar">
-            <div class="sample-field" style="max-width:220px">
+            <div class="sample-field" id="s-collect-field" style="max-width:220px">
               <label>Collection Time</label>
-              <input id="s-collect-time" type="datetime-local"/>
+              <input id="s-collect-time" type="datetime-local" readonly/>
             </div>
             <button class="btn btn-primary btn-sm" id="collect-btn" data-onclick="markSampleCollected" style="margin-top:16px">✓ Mark Collected</button>
+            <div id="collect-first-note" class="collect-first-note" style="display:none">Mark the sample collected first — results and the release open after that. The time is recorded when you press ✓ Mark Collected.</div>
           </div>
 
           <!-- Clinical notes from doctor -->

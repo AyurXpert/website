@@ -10,7 +10,7 @@ import { createPatient } from '../patient/patientService.js';
 import { safeErrorMessage } from '../../utils/errors.js';
 import { uhidOf } from '../../utils/uhid.js';
 import { genderLabel } from '../../utils/gender.js';   // Session 371B
-import { computeLabBillingLines } from '../billing/labBilling.js';
+import { loadLabPriceBook, bookTest } from '../billing/labBilling.js';
 
 function el(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -37,7 +37,7 @@ export function openWalkinPanel({ supabase, tenantId, slot, getPatient, onBooked
   let patient = getPatient?.() || null;
   let cat = { tests: [] };
   let fees = null;   // owner B1: a test with no matching fee is shown "no price" and cannot be ticked (the server refuses it anyway)
-  const unpriced = t => !!fees && computeLabBillingLines(new Map([[t.name, null]]), fees).unmatched.length > 0;
+  const unpriced = t => !!fees && !bookTest(fees, t.name)?.fee_id;   // Session 405 (§686): not linked to an active fee
   const chosen = new Set();
   const msg = el('div', { class: 'wk-msg', role: 'alert' });
   const ptBox = el('div', { class: 'wk-pt' });
@@ -171,11 +171,10 @@ export function openWalkinPanel({ supabase, tenantId, slot, getPatient, onBooked
   drawPatient();
   testsBox.textContent = 'Loading the test list…';
   Promise.all([loadLabCatalogue(supabase, tenantId, { activeOnly: true }),
-    supabase.from('fee_structures').select('id,label,amount,gst_percent,promo_price,promo_valid_until')
-      .eq('tenant_id', tenantId).eq('is_active', true).in('category', ['lab', 'radiology'])]).then(([c, f]) => {
+    loadLabPriceBook(supabase)]).then(([c, f]) => {
     if (c.error) { testsBox.textContent = safeErrorMessage(c.error, 'Could not load the test list.'); return; }
     cat = c;
-    fees = f.error ? null : (f.data || []);
+    fees = f.error ? null : f;
     if (!cat.tests.length) { testsBox.textContent = 'Your organisation has no lab test catalogue yet -- ask the lab in-charge (lab.html → 📚 Test catalogue).'; return; }
     draw();
   });

@@ -1,5 +1,6 @@
 import { requireAuth, getCurrentProfile, getCurrentTenant, getCurrentTenantId, getCurrentRole, getCurrentSecondaryRole } from '../core/auth.js';
 import { canOpenFeeAdmin, canMakeFee, canEditFeeContent, feeDecision, isFeeFinalApprover, canChangeAdvancePolicy } from '../utils/staffPowers.js';   // Session 359
+import { openFeeLabLinks } from '../modules/billing/feeLabLinks.js';   // Session 405 (§686)
 import { ROLE_HOME } from '../config/constants.js';
 import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
@@ -533,8 +534,15 @@ function feeActions(f) {
     }
     out.push({ label: 'Delete', act: 'deleteFee', cls: 'act-delete', title: DELETE_TITLE });
   }
+  // Session 405 (§686, decision 11): which lab tests / which panel a lab fee prices -- changing an approved fee's tests sends it back to Pending
+  if (['lab', 'radiology'].includes(f.category) && (canMakeFee(profile) || canEditFeeContent(profile) || role === 'super_admin')) {
+    out.push({ label: '🔗 Lab tests', act: 'openLabLinks', cls: 'act-edit', title: 'Choose the lab tests (or the panel) this fee prices — a test with no linked fee cannot be billed' });
+  }
   return out;
 }
+window.openLabLinks = function(id) {
+  openFeeLabLinks({ supabase, tenantId, fee: _allFees.find(f => f.id === id), toast: (m, t) => toast(m, t), onSaved: loadFees });
+};
 // the price as plain text (the grouped list builds DOM text, never HTML)
 function _amountText(f) {
   const base = parseFloat(f.amount || 0);

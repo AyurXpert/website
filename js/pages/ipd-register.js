@@ -196,7 +196,7 @@ function _updateSummary(from, to) {
 
   // Average LOS for discharged patients -- charges_locked_at (bed-vacate
   // moment), not discharged_at (now trails to MRD's final release).
-  // A2a §818 (owner decision 8): the one stay rule -- from the chosen admission date to the discharge, by IST midnights
+  // A2a §818 (owner decision 8): the one stay rule -- from the chosen admission date to the bed vacated (owner 16 Dec 17:35), IST midnights
   const disRows = _rows.filter(r => r.disposition === 'discharged' && stayEndDateOf(r));
   const avgLOS  = disRows.length
     ? (disRows.reduce((sum, r) => sum + stayDays(r), 0) / disRows.length).toFixed(1)
