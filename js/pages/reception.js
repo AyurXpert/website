@@ -5,7 +5,7 @@ import { supabase } from '../core/db/supabaseClient.js';
 import { createPatient } from '../modules/patient/patientService.js';
 import { logAudit } from '../core/auditLogger.js';
 import { escapeHtml as _esc } from '../utils/validators.js';
-import { canRecordClinical } from '../utils/clinicalWriters.js';   // Session 385a (§497, owner Q4)
+import { canRecordClinical, allergyVerifyNote } from '../utils/clinicalWriters.js';   // Session 385a (§497, owner Q4); 406 (§841)
 import { safeErrorMessage } from '../utils/errors.js';
 import { pendingBalanceLabel } from '../utils/billReadScope.js';   // Session 401 (§782): what the pending total covers
 import { wireDelegatedEvents } from '../utils/domEvents.js';
@@ -6921,7 +6921,7 @@ async function _loadReceptionAllergies(patientId) {
   panel.style.display = '';
   display.textContent = 'Loading allergies…';
   const { data, error } = await supabase.from('patient_allergies')
-    .select('id,allergen,allergen_type,severity,status')
+    .select('id,allergen,allergen_type,severity,status,verification')
     .eq('patient_id', patientId).eq('tenant_id', tenantId).eq('status','active')
     .order('created_at', { ascending: false });
   if (seq !== _allergyLoadSeq || _receptionPatientId !== patientId) return;   // another patient was chosen meanwhile
@@ -6941,7 +6941,7 @@ async function _loadReceptionAllergies(patientId) {
   const sevColor = { mild:'#f39c12', moderate:'#e67e22', severe:'#e74c3c', anaphylaxis:'#c0392b' };
   display.innerHTML = _receptionAllergies.map(a =>
     `<span style="display:inline-flex;align-items:center;gap:3px;background:${sevColor[a.severity]||'#e74c3c'}18;border:1px solid ${sevColor[a.severity]||'#e74c3c'};border-radius:12px;padding:2px 8px;margin:2px;font-size:11px">
-      <strong>${_esc(a.allergen)}</strong>${a.severity ? ` <span style="color:${sevColor[a.severity]||'#e74c3c'}"> [${_esc(a.severity)}]</span>` : ''}
+      <strong>${_esc(a.allergen)}</strong>${a.severity ? ` <span style="color:${sevColor[a.severity]||'#e74c3c'}"> [${_esc(a.severity)}]</span>` : ''}${allergyVerifyNote(a) ? ` <em style="color:var(--text-mid)">· ${_esc(allergyVerifyNote(a))}</em>` : ''}
     </span>`
   ).join('');
 }
@@ -6949,7 +6949,8 @@ async function _loadReceptionAllergies(patientId) {
 window.openReceptionAllergyModal = function() {
   if (!_allergyPatientIsCurrent()) return;   // Session 399b-P (T1)
   document.getElementById('rx-allergy-modal').style.display = 'flex';
-  // Session 385a (§497, owner Q4): only a doctor, PG scholar, intern or nurse records an allergy (the server decides; this hides the form)
+  // Session 385a (§497, owner Q4) / 406 (§841): a doctor, PG scholar, intern, nurse or receptionist records an allergy (the server decides; this
+  // hides the form); a receptionist's is saved "reported by patient -- to be verified" by a nurse / doctor
   const canAdd = canRecordClinical(getCurrentProfile(), 'allergy');
   document.getElementById('rx-allergy-add').style.display = canAdd ? '' : 'none';
   document.getElementById('rx-allergy-readonly').style.display = canAdd ? 'none' : '';
@@ -6964,7 +6965,7 @@ function renderReceptionAllergyList() {
   const sevColor = { mild:'#f39c12', moderate:'#e67e22', severe:'#e74c3c', anaphylaxis:'#c0392b' };
   el.innerHTML = _receptionAllergies.map(a =>
     `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f0f4f2">
-      <span style="flex:1;font-size:13px"><strong>${_esc(a.allergen)}</strong> <span style="color:var(--text-muted)">(${_esc(a.allergen_type)})</span></span>
+      <span style="flex:1;font-size:13px"><strong>${_esc(a.allergen)}</strong> <span style="color:var(--text-muted)">(${_esc(a.allergen_type)})</span>${allergyVerifyNote(a) ? `<div style="font-size:11px;color:var(--text-mid)">${_esc(allergyVerifyNote(a))}</div>` : ''}</span>
       ${a.severity ? `<span style="font-size:11px;font-weight:600;color:${sevColor[a.severity]||'#e74c3c'}">${_esc(a.severity)}</span>` : ''}
     </div>`
   ).join('');
@@ -6984,9 +6985,9 @@ window.saveReceptionAllergy = async function() {
     allergen, allergen_type: document.getElementById('rx-new-type').value,
     severity: document.getElementById('rx-new-severity').value || null,
   });
-  // Session 385a: never a silent failure (no false "saved")
+  // Session 385a: never a silent failure (no false "saved"). Session 406 (§841, owner Q13): the server sets patients.has_allergies itself
   if (alErr) { _alert('error', safeErrorMessage(alErr, 'Could not save the allergy.')); return; }
-  await supabase.from('patients').update({ has_allergies: true }).eq('id', pid);
+  if (!canRecordClinical(getCurrentProfile(), 'allergy_verify')) _alert('success', 'Allergy saved as "reported by patient — to be verified" by a nurse or doctor.');
   document.getElementById('rx-new-allergen').value = '';
   if (_receptionPatientId !== pid) return;   // the form moved on meanwhile: do not redraw another patient's panel
   await _loadReceptionAllergies(pid);

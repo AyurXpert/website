@@ -19,6 +19,8 @@ const canItemMaster = ITEM_MASTER_ROLES.includes(profile?.role) || profile?.seco
 // Session 386c (owner 4a), display only -- the server decides: who may change an MRP after it is entered (set_inventory_mrp), and who
 // writes stock rows at all (_pharmacy_writer_ok); an accountant without a pharmacy role only views + "Change MRP"
 const _has = r => profile?.role === r || profile?.secondary_role === r;
+// Session 406 (§814, decision 4 / owner Q14), display only -- the server decides: who may change a sold batch's expiry (set_inventory_expiry)
+const canChangeExpiry = profile?.role === 'super_admin' || (profile?.designation === 'chief_pharmacist' && _has('pharmacist'));
 const canChangeMrp = profile?.role === 'super_admin' || _has('accountant') || _has('finance_manager') || (profile?.designation === 'chief_pharmacist' && _has('pharmacist'));
 const pharmacyWriter = ['pharmacist', 'super_admin', 'dept_admin'].includes(profile?.role) || profile?.secondary_role === 'dept_admin';
 if (!pharmacyWriter) ['btn-add-med', 'btn-import-csv'].forEach(id => { const b = document.getElementById(id); if (b) b.style.display = 'none'; });   // hidden, not removed: the page wires them below
@@ -168,6 +170,8 @@ function renderTable() {
     else if (reorder > 0 && qty <= reorder) { stockClass = 'stock-low'; badgeClass = 'sb-low'; badgeText = 'Low'; }
     // A2a §814: an expired batch is never "OK" / "Low" -- it cannot be sold
     if (qty > 0 && _isExpired(i)) { stockClass = 'stock-out'; badgeClass = 'sb-out'; badgeText = 'Expired — not sellable'; }
+    // Session 406 (§814, decision 4): a batch with no expiry date is never sold
+    if (qty > 0 && !i.expiry_date) { stockClass = 'stock-out'; badgeClass = 'sb-out'; badgeText = 'No expiry — not sellable'; }
 
     const isActive  = i.medicine.is_active !== false;
     const mrp       = Number(i.mrp || 0);
@@ -506,6 +510,9 @@ function openPanel(invId) {
   // Session 386c (owner 4a): an entered MRP is read-only here for everyone; "Change MRP" (Chief Pharmacist / accountant, a reason) changes it
   document.getElementById('f-mrp').disabled = isEdit;
   document.getElementById('mrp-change').hidden = !(isEdit && canChangeMrp);
+  document.getElementById('expiry-change').hidden = !(isEdit && canChangeExpiry);   // Session 406 (§814)
+  document.getElementById('expiry-change-form').hidden = true;
+  document.getElementById('btn-expiry-change').style.display = '';
   document.getElementById('mrp-change-form').hidden = true;
   document.getElementById('btn-mrp-change').style.display = '';
   const mrpNote = document.getElementById('mrp-note');
@@ -645,6 +652,36 @@ document.getElementById('btn-mrp-save').addEventListener('click', async () => {
   await loadInventory();
 });
 
+// ── Change expiry (Session 406, §814, decision 4) ───────
+document.getElementById('btn-expiry-change').addEventListener('click', () => {
+  document.getElementById('btn-expiry-change').style.display = 'none';
+  document.getElementById('expiry-change-form').hidden = false;
+  document.getElementById('f-expiry-new').value = document.getElementById('f-expiry').value;
+  document.getElementById('f-expiry-reason').value = '';
+  document.getElementById('f-expiry-new').focus();
+});
+document.getElementById('btn-expiry-cancel').addEventListener('click', () => {
+  document.getElementById('expiry-change-form').hidden = true;
+  document.getElementById('btn-expiry-change').style.display = '';
+});
+document.getElementById('btn-expiry-save').addEventListener('click', async () => {
+  const invId = document.getElementById('edit-inv-id').value;
+  const newExp = document.getElementById('f-expiry-new').value;
+  const reason = document.getElementById('f-expiry-reason').value.trim();
+  if (!newExp) { _alert('error', 'Enter the expiry date printed on the batch.'); return; }
+  const btn = document.getElementById('btn-expiry-save');
+  btn.disabled = true;
+  const { data, error } = await supabase.rpc('set_inventory_expiry', { p_inventory_id: invId, p_expiry: newExp, p_reason: reason });
+  btn.disabled = false;
+  if (error) { _alert('error', safeErrorMessage(error, 'The expiry could not be changed.')); return; }
+  if (!data?.expiry_date) { _alert('error', 'Not changed: the server did not confirm. Reload the page and check.'); return; }   // no false "saved" (353A)
+  document.getElementById('f-expiry').value = data.expiry_date;
+  document.getElementById('expiry-change-form').hidden = true;
+  document.getElementById('btn-expiry-change').style.display = '';
+  _alert('success', `Expiry changed to ${_fmtDate(data.expiry_date)} (recorded with your reason).`);
+  await loadInventory();
+});
+
 // ── Save medicine ────────────────────────────────────
 document.getElementById('btn-save-med').addEventListener('click', async () => {
   const name    = document.getElementById('f-name').value.trim();
@@ -726,6 +763,11 @@ document.getElementById('btn-save-med').addEventListener('click', async () => {
       }
       if (!document.getElementById('f-form').value) {
         _alert('error', 'Choose the form (tablet, churna, kashaya …).');
+        btn.disabled = false; btn.textContent = 'Save Medicine'; return;
+      }
+      // Session 406 (§814, owner Q14): a new batch needs its expiry date (the server refuses one without -- checked before the medicine is created)
+      if (!expiry) {
+        _alert('error', 'Enter the expiry date — a batch without one cannot be sold.');
         btn.disabled = false; btn.textContent = 'Save Medicine'; return;
       }
       const exists = _items.find(i => i.medicine.name.toLowerCase() === name.toLowerCase());

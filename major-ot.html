@@ -151,6 +151,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn btn-secondary" data-onclick="openLogbook">📖 OT Logbook</button>
+      <button class="btn btn-secondary" id="btn-consent-missing" hidden data-onclick="openConsentMissing">⚠️ Consent missing</button>
       <button class="btn btn-primary" data-onclick="openNewCase">+ New OT Case</button>
     </div>
   </div>
@@ -305,7 +306,9 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
 
       <!-- NABH — Surgical + Anaesthesia Consent -->
       <div class="msec">Informed Consent <span style="font-size:10px;font-weight:400;color:#888">(NABH — mandatory for all OT cases)</span></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px">
+      <!-- Session 406 (§820, owner decision 12): the case may be scheduled without it; Start and Complete need the written SURGICAL consent with the OT nurse as witness -->
+      <div style="font-size:12px;color:var(--text-mid);margin-bottom:8px">You may schedule the case now and record the consent later. The case can be <strong>started and completed only after the patient's written surgical consent</strong> is recorded, with the OT nurse as witness.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;margin-bottom:8px">
         <div>
           <label style="font-size:10px;font-weight:600;color:#666;display:block;margin-bottom:3px;text-transform:uppercase">Consent Type</label>
           <select id="ot-consent-type" style="width:100%;height:32px;border:1.5px solid #ddd;border-radius:6px;padding:0 8px;font-size:12px;font-family:inherit">
@@ -324,6 +327,10 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
             <option value="self">Self</option><option value="spouse">Spouse</option>
             <option value="parent">Parent</option><option value="guardian">Guardian</option><option value="other">Other</option>
           </select>
+        </div>
+        <div>
+          <label for="ot-consent-witness" style="font-size:10px;font-weight:600;color:#666;display:block;margin-bottom:3px;text-transform:uppercase">Witness (OT nurse) *</label>
+          <select id="ot-consent-witness" style="width:100%;height:32px;border:1.5px solid #ddd;border-radius:6px;padding:0 8px;font-size:12px;font-family:inherit"><option value="">— choose the nurse —</option></select>
         </div>
       </div>
       <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px">
@@ -490,6 +497,70 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
 
 <!-- Print template -->
 <div id="ot-print"></div>
+
+<!-- ── Session 406 (§820): record the consent for a case ── -->
+<div class="ot-overlay" id="consent-overlay" style="display:none" data-onclick="_closeIfSelf" data-onclick-a0="@isTarget" data-onclick-a1="closeConsent">
+  <div class="ot-modal" role="dialog" aria-modal="true" aria-labelledby="consent-title">
+    <div class="ot-modal-hdr">
+      <div><div class="ot-modal-hdr-title" id="consent-title">Record the patient's consent</div><div class="ot-modal-hdr-sub" id="consent-sub">—</div></div>
+      <button class="ot-modal-close" data-onclick="closeConsent" aria-label="Close">✕</button>
+    </div>
+    <div class="ot-modal-body">
+      <div style="font-size:12px;color:var(--text-mid);margin-bottom:10px">Record it only after the patient (or guardian) has signed the written consent. A <strong>surgical</strong> consent with the OT nurse as witness opens Start and Complete.</div>
+      <div class="mrow2">
+        <div class="mfield"><label for="c-type">Consent type</label>
+          <select id="c-type"><option value="surgical">Surgical consent</option><option value="anaesthesia">Anaesthesia consent</option><option value="blood_transfusion">Blood transfusion consent</option></select></div>
+        <div class="mfield"><label for="c-by">Given by *</label><input id="c-by" type="text" maxlength="120" placeholder="Patient / guardian name"/></div>
+      </div>
+      <div class="mrow2">
+        <div class="mfield"><label for="c-rel">Relationship</label>
+          <select id="c-rel"><option value="self">Self</option><option value="spouse">Spouse</option><option value="parent">Parent</option><option value="guardian">Guardian</option><option value="other">Other</option></select></div>
+        <div class="mfield"><label for="c-witness">Witness (OT nurse) *</label><select id="c-witness"><option value="">— choose the nurse —</option></select></div>
+      </div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 4px">
+        <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="c-risks"/> Risks explained</label>
+        <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="c-alts"/> Alternatives discussed</label>
+        <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="c-questions"/> Questions answered</label>
+      </div>
+      <div id="consent-err" role="alert" style="display:none;color:var(--red);font-size:12px;margin-top:8px"></div>
+    </div>
+    <div class="ot-modal-foot">
+      <button class="btn btn-secondary btn-sm" data-onclick="closeConsent">Cancel</button>
+      <button class="btn btn-primary btn-sm" id="btn-consent-save" data-onclick="saveConsent">Save consent</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Session 406 (§820, owner Q5): an emergency case started without consent (the surgeon or the MS, a written reason) ── -->
+<div class="ot-overlay" id="override-overlay" style="display:none" data-onclick="_closeIfSelf" data-onclick-a0="@isTarget" data-onclick-a1="closeOverride">
+  <div class="ot-modal" role="dialog" aria-modal="true" aria-labelledby="override-title">
+    <div class="ot-modal-hdr">
+      <div><div class="ot-modal-hdr-title" id="override-title">⚠ Emergency — start without consent</div><div class="ot-modal-hdr-sub" id="override-sub">—</div></div>
+      <button class="ot-modal-close" data-onclick="closeOverride" aria-label="Close">✕</button>
+    </div>
+    <div class="ot-modal-body">
+      <div style="font-size:12px;color:var(--text-mid);margin-bottom:10px">Only for an emergency that cannot wait for the written consent. The case starts now; it <strong>cannot be completed until the consent is recorded</strong>. After 24 hours without it the Medical Superintendent is alerted.</div>
+      <div class="mfield"><label for="o-reason">Why must it start now? *</label><textarea id="o-reason" maxlength="500" placeholder="e.g. active bleeding, patient unconscious, no relative reachable" style="height:70px"></textarea></div>
+      <div id="override-err" role="alert" style="display:none;color:var(--red);font-size:12px;margin-top:8px"></div>
+    </div>
+    <div class="ot-modal-foot">
+      <button class="btn btn-secondary btn-sm" data-onclick="closeOverride">Cancel</button>
+      <button class="btn btn-sm" id="btn-override-save" style="background:var(--red);color:#fff" data-onclick="saveOverride">Start without consent</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Session 406 (§820): the MS's "Consent missing" list ── -->
+<div class="ot-overlay" id="missing-overlay" style="display:none" data-onclick="_closeIfSelf" data-onclick-a0="@isTarget" data-onclick-a1="closeConsentMissing">
+  <div class="ot-modal" role="dialog" aria-modal="true" aria-labelledby="missing-title">
+    <div class="ot-modal-hdr">
+      <div><div class="ot-modal-hdr-title" id="missing-title">Major OT — consent missing</div><div class="ot-modal-hdr-sub">Open cases without the patient's written surgical consent</div></div>
+      <button class="ot-modal-close" data-onclick="closeConsentMissing" aria-label="Close">✕</button>
+    </div>
+    <div class="ot-modal-body" id="missing-body">Loading…</div>
+    <div class="ot-modal-foot"><button class="btn btn-secondary btn-sm" data-onclick="closeConsentMissing">Close</button></div>
+  </div>
+</div>
 
 <script type="module" src="./js/pages/major-ot.js"></script>
 </body>

@@ -162,7 +162,7 @@ function _nameScore(rx, stock) {
   return Math.max(whole, contains, words);
 }
 const _stockLabel = i => [i.medicine.name, i.medicine.strength, i.medicine.dosage_form].filter(Boolean).join(' · ')
-  + (i.only_expired ? ' — Expired — not sellable' : ` — ₹${i.mrp || 0} · stock ${i.stock_quantity ?? 0}`);   // A2a §814
+  + (i.only_expired ? (i.no_expiry_only ? ' — No expiry — not sellable' : ' — Expired — not sellable') : ` — ₹${i.mrp || 0} · stock ${i.stock_quantity ?? 0}`);   // A2a §814; 406
 
 // ── Load prescription queue ───────────────────────
 const _QUEUE_SELECT = `
@@ -420,7 +420,7 @@ window.openRx = async function(rxId) {
     let allergies = [];
     if (rx.patient?.id) {
       const { data: al, error: alErr } = await supabase.from('patient_allergies')
-        .select('allergen,severity').eq('patient_id', rx.patient.id)
+        .select('allergen,severity,verification').eq('patient_id', rx.patient.id)
         .eq('tenant_id', tenantId).eq('status', 'active');
       if (!live()) return;
       if (alErr) throw alErr;
@@ -497,7 +497,7 @@ window.openRx = async function(rxId) {
     document.querySelector('#rx-hdr .pt-rxline').title = document.querySelector('#rx-hdr .pt-rxline').textContent.trim();
     const allergyBanner = document.getElementById('allergy-banner');
     document.getElementById('allergy-banner-text').textContent =
-      allergies.map(a => `${a.allergen}${a.severity ? ' (' + a.severity + ')' : ''}`).join(' · ');
+      allergies.map(a => `${a.allergen}${a.severity ? ' (' + a.severity + ')' : ''}${a.verification === 'reported' ? ' — reported by patient, to be verified' : ''}`).join(' · ');   // Session 406 (§841)
     allergyBanner.style.display = allergies.length ? 'flex' : 'none';
 
     _syncPayment();
@@ -781,7 +781,7 @@ medSearch.addEventListener('input', function() {
   medTa.innerHTML = results.map(i => {
     const cls = i.stock_quantity <= 0 ? 'stock-out' : i.stock_quantity < 10 ? 'stock-low' : 'stock-in';
     // A2a §814: when the only stock left is expired, say so (the server never sells it) -- never "Out" or a price
-    const lbl = i.only_expired ? 'Expired — not sellable' : i.stock_quantity <= 0 ? 'Out' : `${i.stock_quantity} in stock`;
+    const lbl = i.only_expired ? (i.no_expiry_only ? 'No expiry — not sellable' : 'Expired — not sellable') : i.stock_quantity <= 0 ? 'Out' : `${i.stock_quantity} in stock`;   // 406
     const inFormulary = _formularyNames.has(i.medicine.name.toLowerCase());
     const ctrl = _mode === 'counter' ? _ctrlLabel(i.medicine_id) : null;   // Session 341: marked, never hidden
     return `<div class="ta-item" data-mid="${i.medicine_id}" data-name="${_esc(i.medicine.name)}" data-price="${i.mrp||0}" data-stock="${i.stock_quantity}" data-gst="${i.gst_percent||0}" data-cost="${i.cost_price||0}" data-highrisk="${i.is_high_risk?'1':''}">

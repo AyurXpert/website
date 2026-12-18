@@ -610,6 +610,21 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
       <div class="field">
         <label>Expiry Date</label>
         <input id="f-expiry" type="date"/>
+        <!-- Session 406 (§814, decision 4): once the batch has been sold from, its expiry changes only here -- the Chief Pharmacist (with no
+             active Chief Pharmacist, the Super Admin), with a reason; audited -->
+        <div id="expiry-change" hidden>
+          <button type="button" class="btn btn-ghost btn-xs" id="btn-expiry-change">Change expiry…</button>
+          <div id="expiry-change-form" hidden>
+            <label for="f-expiry-new">New expiry date</label>
+            <input id="f-expiry-new" type="date"/>
+            <label for="f-expiry-reason">Reason</label>
+            <input id="f-expiry-reason" type="text" maxlength="300" placeholder="e.g. date misread from the label"/>
+            <div style="display:flex;gap:6px;margin-top:6px">
+              <button type="button" class="btn btn-primary btn-xs" id="btn-expiry-save">Save expiry</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-expiry-cancel">Cancel</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
     <div class="field-row">

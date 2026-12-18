@@ -29,6 +29,9 @@ let _activeFilter= 'all';
 let _activeId    = null;
 let _foundPt     = null;
 let _doctors     = [];
+let _consentOk   = new Set();   // Session 406 (§820): case ids with a valid written surgical consent (display only -- the server decides)
+let _consentCase = null;
+let _overrideCase = null;
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 async function init() {
@@ -48,6 +51,16 @@ async function init() {
   });
   // default surgeon to logged-in doctor
   if (profile?.role === 'doctor') surgSel.value = userId;
+  // Session 406 (§820, owner Q4): the consent's witness is the OT nurse, chosen from staff (the server checks an active nurse)
+  const { data: nurses } = await supabase.from('profiles')
+    .select('id,full_name,role,secondary_role,designation').eq('tenant_id', tenantId).eq('is_active', true).eq('status', 'active')
+    .or('role.eq.nurse,secondary_role.eq.nurse').order('full_name');
+  ['ot-consent-witness', 'c-witness'].forEach(id => {
+    const sel = document.getElementById(id);
+    (nurses || []).filter(n => n.id !== userId && n.designation !== 'nursing_intern').forEach(n => sel.appendChild(new Option(n.full_name, n.id)));
+  });
+  // the MS / the Super Admin see the "Consent missing" list (the server answers only them)
+  document.getElementById('btn-consent-missing').hidden = !_canSeeConsentList();
   renderDateNav();
   loadCases();
 }
@@ -80,8 +93,26 @@ async function loadCases() {
 
   if (error) { _alert('error',safeErrorMessage(error, 'Failed to load OT cases.')); return; }
   _allCases = data || [];
+  await _loadConsents();
   renderStats();
   renderTable();
+}
+
+// Session 406 (§820): which open cases already have a valid written surgical consent (same rule as the server's _ot_case_consent_ok)
+async function _loadConsents() {
+  _consentOk = new Set();
+  const ids = _allCases.filter(c => c.status === 'scheduled' || c.status === 'in_progress').map(c => c.id);
+  if (!ids.length) return;
+  const { data, error } = await supabase.from('consent_records')
+    .select('ot_case_id,valid_until').in('ot_case_id', ids).eq('consent_type', 'surgical').eq('consent_given', true)
+    .not('witness_staff_id', 'is', null);
+  if (error) return;   // shown as "Consent missing" -- the server still decides at Start / Complete
+  const today = todayLocalStr();
+  (data || []).forEach(r => { if (!r.valid_until || r.valid_until >= today) _consentOk.add(r.ot_case_id); });
+}
+
+function _canSeeConsentList() {
+  return profile?.designation === 'medical_superintendent' || getCurrentRole() === 'super_admin';
 }
 
 async function loadStats() {
@@ -128,6 +159,7 @@ function renderTable() {
     const tLbl = {elective:'Elective',emergency:'Emergency',semi_elective:'Semi-elective'}[c.case_type]||c.case_type;
     const dur  = c.actual_start && c.actual_end
       ? Math.round((new Date(c.actual_end)-new Date(c.actual_start))/60000)+' min' : '—';
+    const noConsent = (c.status === 'scheduled' || c.status === 'in_progress') && !_consentOk.has(c.id);   // Session 406 (§820)
     return `<tr data-onclick="viewCase" data-onclick-a0="${c.id}">
       <td style="font-weight:600;min-width:40px">${c.serial_no||'—'}</td>
       <td>${time}</td>
@@ -141,9 +173,12 @@ function renderTable() {
       <td><span class="anaes-lbl">${_anaesLabel(c.anaesthesia_type)}</span></td>
       <td>${dur}</td>
       <td><span class="case-type-chip ${tCls}">${_esc(tLbl)}</span></td>
-      <td><span class="status-chip ${sCls}">${_esc(sLbl)}</span></td>
+      <td><span class="status-chip ${sCls}">${_esc(sLbl)}</span>${noConsent ? `<div><span class="case-type-chip ct-emergency" style="margin-top:4px;display:inline-block">⚠ Consent missing</span></div>` : ''}</td>
       <td data-onclick="_stopProp" data-onclick-a0="@event" style="white-space:nowrap">
-        ${c.status==='scheduled'   ? `<button class="btn btn-secondary btn-sm" data-onclick="startCase" data-onclick-a0="${c.id}">▶ Start</button>` : ''}
+        ${noConsent ? `<button class="btn btn-secondary btn-sm" data-onclick="openConsent" data-onclick-a0="${c.id}">📝 Record consent</button>` : ''}
+        ${c.status==='scheduled' && !noConsent ? `<button class="btn btn-secondary btn-sm" data-onclick="startCase" data-onclick-a0="${c.id}">▶ Start</button>` : ''}
+        ${c.status==='scheduled' && noConsent && c.case_type==='emergency' && (c.surgeon_id===userId || profile?.designation==='medical_superintendent')
+          ? `<button class="btn btn-sm" style="background:var(--red);color:#fff;margin-left:4px" data-onclick="openOverride" data-onclick-a0="${c.id}">⚠ Emergency start</button>` : ''}
         ${c.status==='in_progress' ? `<button class="btn btn-primary btn-sm" data-onclick="openIntra" data-onclick-a0="${c.id}">📝 Complete</button>` : ''}
         ${c.status==='scheduled'   ? `<button class="btn btn-sm" style="background:#f1f5f4;border:1px solid var(--border);margin-left:4px" data-onclick="cancelCase" data-onclick-a0="${c.id}">✕</button>` : ''}
       </td>
@@ -255,11 +290,13 @@ window.saveNewCase = async function() {
   if (error) { alert(safeErrorMessage(error, 'Could not save case.')); return; }
   if (!saved?.id) { alert('Not saved: the server did not confirm the record. Reload the page and check.'); return; }   // no false "saved" (353A)
 
-  // NABH — Save surgical consent record
+  // NABH — Save surgical consent record. Session 406 (§820): linked to this case, the OT nurse as witness (the server checks both)
   const consentBy = document.getElementById('ot-consent-by').value.trim();
   let consentErr = null;
   if (consentBy) {
     ({ error: consentErr } = await supabase.from('consent_records').insert({
+      ot_case_id:             saved.id,
+      witness_staff_id:       document.getElementById('ot-consent-witness').value || null,
       tenant_id:              tenantId,
       patient_id:             _foundPt.id,
       consent_type:           document.getElementById('ot-consent-type').value,
@@ -276,7 +313,9 @@ window.saveNewCase = async function() {
   closeNew();
   // Session 385a (§497, owner Q4): a consent is recorded by a consultant or a PG scholar only -- never a silent failure
   if (consentErr) {
-    _alert('error', `OT Case #${serial} scheduled, but the consent was NOT recorded: ${safeErrorMessage(consentErr, 'Could not save the consent.')}`);
+    _alert('error', `OT Case #${serial} scheduled, but the consent was NOT recorded: ${safeErrorMessage(consentErr, 'Could not save the consent.')} Use "📝 Record consent" on the case.`);
+  } else if (!consentBy) {
+    _alert('success', `OT Case #${serial} scheduled for ${_foundPt.name}. Record the patient's written consent before the case is started ("📝 Record consent").`);
   } else {
     _alert('success', `OT Case #${serial} scheduled for ${_foundPt.name}.`);
   }
@@ -291,6 +330,100 @@ window.startCase = async function(id) {
   _alert('success','OT Case started.');
   loadCases();
 };
+
+// ── Session 406 (§820): record the consent for an existing case ──────────────────
+window.openConsent = function(id) {
+  const c = _allCases.find(x => x.id === id);
+  if (!c) return;
+  _consentCase = c;
+  document.getElementById('consent-sub').textContent = `${c.procedure_name} · ${c.patients?.name || '—'}`;
+  ['c-by'].forEach(i => { document.getElementById(i).value = ''; });
+  document.getElementById('c-type').value = 'surgical';
+  document.getElementById('c-rel').value = 'self';
+  document.getElementById('c-witness').value = '';
+  ['c-risks', 'c-alts', 'c-questions'].forEach(i => { document.getElementById(i).checked = false; });
+  document.getElementById('consent-err').style.display = 'none';
+  document.getElementById('consent-overlay').style.display = 'flex';
+  document.getElementById('c-by').focus();
+};
+window.closeConsent = () => { document.getElementById('consent-overlay').style.display = 'none'; _consentCase = null; };
+window.saveConsent = async function() {
+  const c = _consentCase; if (!c) return;
+  const err = document.getElementById('consent-err');
+  const by = document.getElementById('c-by').value.trim();
+  const wit = document.getElementById('c-witness').value;
+  const show = m => { err.textContent = m; err.style.display = 'block'; };
+  if (!by)  { show('Enter who gave the consent (the patient or the guardian).'); return; }
+  if (!wit) { show('Choose the OT nurse who witnessed the consent.'); return; }
+  const btn = document.getElementById('btn-consent-save'); btn.disabled = true;
+  const { data, error } = await supabase.from('consent_records').insert({
+    tenant_id: tenantId, patient_id: c.patients?.id, ot_case_id: c.id, witness_staff_id: wit,
+    consent_type: document.getElementById('c-type').value, consent_given: true, consent_by: by,
+    relationship: document.getElementById('c-rel').value,
+    risks_explained: document.getElementById('c-risks').checked,
+    alternatives_explained: document.getElementById('c-alts').checked,
+    questions_answered: document.getElementById('c-questions').checked,
+    procedure_details: c.procedure_name,
+  }).select('id').single();
+  btn.disabled = false;
+  if (error) { show(safeErrorMessage(error, 'Could not save the consent.')); return; }
+  if (!data?.id) { show('Not saved: the server did not confirm the record. Reload the page and check.'); return; }   // no false "saved" (353A)
+  closeConsent();
+  _alert('success', 'Consent recorded.');
+  loadCases();
+};
+
+// ── Session 406 (§820, owner Q5): an emergency case started without consent ─────
+window.openOverride = function(id) {
+  const c = _allCases.find(x => x.id === id);
+  if (!c) return;
+  _overrideCase = c;
+  document.getElementById('override-sub').textContent = `${c.procedure_name} · ${c.patients?.name || '—'}`;
+  document.getElementById('o-reason').value = '';
+  document.getElementById('override-err').style.display = 'none';
+  document.getElementById('override-overlay').style.display = 'flex';
+  document.getElementById('o-reason').focus();
+};
+window.closeOverride = () => { document.getElementById('override-overlay').style.display = 'none'; _overrideCase = null; };
+window.saveOverride = async function() {
+  const c = _overrideCase; if (!c) return;
+  const err = document.getElementById('override-err');
+  const reason = document.getElementById('o-reason').value.trim();
+  if (reason.length < 5) { err.textContent = 'Write why the case must start now (at least 5 characters).'; err.style.display = 'block'; return; }
+  const btn = document.getElementById('btn-override-save'); btn.disabled = true;
+  const { data, error } = await supabase.rpc('ot_case_consent_override', { p_case: c.id, p_reason: reason });
+  btn.disabled = false;
+  if (error) { err.textContent = safeErrorMessage(error, 'Could not start the case.'); err.style.display = 'block'; return; }
+  if (data?.status !== 'in_progress') { err.textContent = 'Not started: the server did not confirm. Reload the page and check.'; err.style.display = 'block'; return; }
+  closeOverride();
+  _alert('success', 'Case started without consent. Record the consent before completing it.');
+  loadCases();
+};
+
+// ── Session 406 (§820): the MS's "Consent missing" list ─────────────────────────
+window.openConsentMissing = async function() {
+  const body = document.getElementById('missing-body');
+  body.textContent = 'Loading…';
+  document.getElementById('missing-overlay').style.display = 'flex';
+  const { data, error } = await supabase.rpc('ot_consent_pending_list');
+  if (error) { body.textContent = safeErrorMessage(error, 'Could not load the list.'); return; }
+  const list = Array.isArray(data) ? data : [];
+  if (!list.length) { body.textContent = 'None right now — every open case has its written consent.'; return; }
+  const tbl = document.createElement('table'); tbl.className = 'ot-table';
+  const hd = tbl.createTHead().insertRow();
+  ['Sl#', 'Patient', 'Procedure', 'Date', 'Status', 'Surgeon', 'Started without consent'].forEach(h => { const th = document.createElement('th'); th.textContent = h; hd.appendChild(th); });
+  const tb = tbl.createTBody();
+  list.forEach(r => {
+    const tr = tb.insertRow();
+    const cells = [r.serial_no ?? '—', `${r.patient || '—'}${r.uhid ? ' · ' + r.uhid : ''}`, r.procedure || '—', r.scheduled_date || '—',
+                   r.status === 'in_progress' ? 'In progress' : 'Scheduled', r.surgeon || '—',
+                   r.override_at ? `${new Date(r.override_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}${r.overdue ? ' — OVERDUE (over 24 h)' : ''} — ${r.override_reason || ''}` : '—'];
+    cells.forEach(v => { const td = tr.insertCell(); td.textContent = String(v); });
+    if (r.overdue) tr.style.color = 'var(--red)';
+  });
+  body.textContent = ''; body.appendChild(tbl);
+};
+window.closeConsentMissing = () => { document.getElementById('missing-overlay').style.display = 'none'; };
 
 // ── Cancel case ───────────────────────────────────────────────────────────────
 window.cancelCase = async function(id) {

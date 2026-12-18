@@ -36,6 +36,26 @@ const ANC_VITALS_FIELDS = { 'v-weight': 'weight', 'v-bp-sys': 'bp_systolic', 'v-
 const ANC_VISIT_FIELDS = ['v-date', 'v-poa', 'v-visit-no', 'v-remarks'];
 const ANC_NUMERIC = { weight: parseFloat, bp_systolic: parseInt, bp_diastolic: parseInt, pulse: parseInt, temperature: parseFloat, fhr: parseInt, haemoglobin: parseFloat };
 let _vitalsVisitId = null;
+// Session 407 (§272): every ANC reading is its own anc_vitals row ("Update vitals" adds one; nothing is overwritten). Newest first.
+let _readings = [];
+let _readingsError = false;
+// who may press Update vitals: a nurse on today's visit; a doctor / Dept Admin / Super Admin on any visit (the server decides: the PSR
+// doctor or head, add_anc_vitals)
+function _canUpdateVitals(v) {
+  if (_ancNurseOnly()) return v.visit_date === todayLocalStr();
+  const r = [getCurrentRole(), getCurrentSecondaryRole()];
+  return r.includes('doctor') || r.includes('dept_admin') || r.includes('super_admin');
+}
+// the newest reading's value of a column, else the visit's own value (reading 1)
+function _latest(v, col) {
+  const r = _readings.find(x => x.anc_visit_id === v.id && x[col] !== null && x[col] !== undefined && x[col] !== '');
+  return r ? r[col] : v[col];
+}
+function _latestBp(v) {
+  const r = _readings.find(x => x.anc_visit_id === v.id && x.bp_systolic !== null && x.bp_systolic !== undefined);
+  const src = r || v;
+  return src.bp_systolic && src.bp_diastolic ? src.bp_systolic + '/' + src.bp_diastolic : '—';
+}
 
 let _patient      = null;
 let _ancVisits     = [];
@@ -111,6 +131,13 @@ async function loadAncVisits() {
     .order('visit_date');
   if (error) { _alert('error', safeErrorMessage(error, 'Could not load visits.')); return; }
   _ancVisits = data || [];
+  // Session 407 (§272): the readings of this patient, newest first (the visit's own vitals stay reading 1)
+  const rd = await supabase.from('anc_vitals')
+    .select('id,anc_visit_id,recorded_at,weight,bp_systolic,bp_diastolic,pulse,temperature,edema,pallor,fhr,fetal_movements,haemoglobin,blood_sugar,urine_albumin,urine_sugar,profiles!recorded_by(full_name)')
+    .eq('tenant_id', tenantId).eq('patient_id', _patient.id).order('recorded_at', { ascending: false });
+  _readingsError = !!rd.error;
+  _readings = rd.error ? [] : (rd.data || []);
+  if (rd.error) _alert('error', 'Could not load the later vitals readings -- the table shows each visit\'s first reading only.');
   renderAncTable();
   updateStats();
 }
@@ -128,18 +155,18 @@ function renderAncTable() {
       <td><strong>${i + 1}</strong></td>
       <td>${_fmtDate(v.visit_date)}</td>
       <td>${v.gestational_age || '—'}</td>
-      <td>${v.weight || '—'}</td>
-      <td>${v.bp_systolic && v.bp_diastolic ? v.bp_systolic + '/' + v.bp_diastolic : '—'}</td>
-      <td>${v.pulse || '—'}</td>
+      <td>${_esc(_latest(v, 'weight') ?? '') || '—'}</td>
+      <td>${_esc(_latestBp(v))}</td>
+      <td>${_esc(_latest(v, 'pulse') ?? '') || '—'}</td>
       <td>${v.fundal_height || '—'}</td>
-      <td>${v.fhr || '—'}</td>
+      <td>${_esc(_latest(v, 'fhr') ?? '') || '—'}</td>
       <td>${v.presentation || '—'}</td>
-      <td style="font-weight:600;color:${v.haemoglobin && v.haemoglobin < 10 ? 'var(--red)' : 'inherit'}">${v.haemoglobin || '—'}</td>
-      <td>${v.urine_albumin || '—'} / ${v.urine_sugar || '—'}</td>
+      <td style="font-weight:600;color:${_latest(v, 'haemoglobin') && _latest(v, 'haemoglobin') < 10 ? 'var(--red)' : 'inherit'}">${_esc(_latest(v, 'haemoglobin') ?? '') || '—'}</td>
+      <td>${_esc(_latest(v, 'urine_albumin') || '—')} / ${_esc(_latest(v, 'urine_sugar') || '—')}</td>
       <td><span class="risk-badge risk-${v.risk_category||'normal'}">${_riskLabel(v.risk_category)}</span></td>
       <td>${v.next_visit_date ? _fmtDate(v.next_visit_date) : '—'}</td>
       <td class="no-print"><button class="btn btn-secondary btn-sm" data-onclick="viewVisit" data-onclick-a0="${v.id}">View</button>${
-        _ancNurseOnly() && v.visit_date === todayLocalStr() ? ` <button class="btn btn-primary btn-sm" data-onclick="openVitalsModal" data-onclick-a0="${v.id}">Add vitals</button>` : ''}</td>
+        _canUpdateVitals(v) ? ` <button class="btn btn-primary btn-sm" data-onclick="openVitalsModal" data-onclick-a0="${v.id}">Update vitals</button>` : ''}</td>
     </tr>`).join('');
 
   // Risk factors
@@ -173,7 +200,7 @@ function updateStats() {
 // ── New visit modal ───────────────────────────────────────────────────────────
 window.openVisitModal = function() {
   if (!_patient) return;
-  if (_ancNurseOnly()) { _alert('error', 'A Prasuti & Stri Roga doctor opens the ANC visit; add the vitals to today\'s visit with "Add vitals".'); return; }
+  if (_ancNurseOnly()) { _alert('error', 'A Prasuti & Stri Roga doctor opens the ANC visit; add the vitals to today\'s visit with "Update vitals".'); return; }
   _vitalsVisitId = null;
   document.getElementById('visit-modal-title').textContent = 'New ANC Visit';
   document.getElementById('visit-save-btn').textContent = 'Save ANC Visit';
@@ -193,20 +220,21 @@ window.closeVisitModal = function() {
   _vitalsVisitId = null;
 };
 
-// §252: the nurse's "Add vitals" -- the same form, only the vitals / lab values editable, saved as an UPDATE of today's visit
+// §252 / Session 407 (§272): "Update vitals" -- the same form, only the vitals / lab values editable, saved as a NEW reading
+// (add_anc_vitals); the earlier readings are kept. A nurse: today's visit only.
 window.openVitalsModal = function(id) {
   const v = _ancVisits.find(x => x.id === id);
   if (!v || !_patient) return;
-  if (v.visit_date !== todayLocalStr()) { _alert('error', 'Vitals are added only to today\'s ANC visit.'); return; }
+  if (!_canUpdateVitals(v)) { _alert('error', 'A nurse adds vitals only to today\'s ANC visit.'); return; }
   _vitalsVisitId = v.id;
-  document.getElementById('visit-modal-title').textContent = 'Add vitals';
-  document.getElementById('visit-save-btn').textContent = 'Save vitals';
+  document.getElementById('visit-modal-title').textContent = 'Update vitals';
+  document.getElementById('visit-save-btn').textContent = 'Save reading';
   document.getElementById('modal-pt-label').textContent = _patient.name + ' — Visit ' + (v.visit_number || '') + ' · ' + _fmtDate(v.visit_date);
   document.getElementById('v-date').value = v.visit_date || '';
   document.getElementById('v-visit-no').value = v.visit_number || '';
   document.getElementById('v-poa').value = v.gestational_age || '';
   document.getElementById('v-remarks').value = v.remarks || '';
-  Object.entries(ANC_VITALS_FIELDS).forEach(([el, col]) => { const f = document.getElementById(el); if (f) f.value = v[col] ?? ''; });
+  Object.keys(ANC_VITALS_FIELDS).forEach(el => { const f = document.getElementById(el); if (f) f.value = ''; });   // a new reading starts empty
   document.getElementById('risk-alert').classList.remove('show');
   document.getElementById('anc-nurse-note').hidden = false;
   Object.keys(ANC_DOCTOR_FIELDS).concat(ANC_VISIT_FIELDS).forEach(i => { const el = document.getElementById(i); if (el) el.disabled = true; });
@@ -243,20 +271,26 @@ window.assessRisk = function() {
 window.saveVisit = async function() {
   if (!_patient) return;
   if (_vitalsVisitId) {
-    const upd = {};
-    Object.entries(ANC_VITALS_FIELDS).forEach(([el, col]) => {
+    // Session 407 (§272): ONE new reading (add_anc_vitals) with only the values entered; nothing earlier is overwritten
+    const vitals = {};
+    for (const [el, col] of Object.entries(ANC_VITALS_FIELDS)) {
       const raw = (document.getElementById(el)?.value ?? '').trim();
-      upd[col] = raw === '' ? null : ANC_NUMERIC[col] ? (ANC_NUMERIC[col](raw) || null) : raw;
-    });
-    // no false "saved" (353A): the update must come back with the row, else it was refused
-    const { data, error } = await supabase.from('anc_visits').update(upd).eq('id', _vitalsVisitId).eq('tenant_id', tenantId).select('id');
-    if (error || !data?.length) { _alert('error', safeErrorMessage(error, 'The vitals were not saved (the visit may not be today\'s, or your role cannot change it).')); return; }
-    _alert('success', 'Vitals saved.');
+      if (raw === '') continue;
+      if (ANC_NUMERIC[col]) {
+        const n = Number(raw);
+        if (!Number.isFinite(n)) { _alert('error', 'Enter a number for ' + col.replace(/_/g, ' ') + '.'); return; }
+        vitals[col] = n;
+      } else vitals[col] = raw;
+    }
+    if (!Object.keys(vitals).length) { _alert('error', 'Enter at least one value.'); return; }
+    const { data, error } = await supabase.rpc('add_anc_vitals', { p_visit: _vitalsVisitId, p_vitals: vitals });
+    if (error || !data?.id) { _alert('error', safeErrorMessage(error, 'The reading was not saved.')); return; }   // no false "saved" (353A)
+    _alert('success', data.alerts > 0 ? 'Reading saved. BP ≥ 140/90 — the Prasuti & Stri Roga doctor has been alerted.' : 'Reading saved.');
     closeVisitModal();
     await loadAncVisits();
     return;
   }
-  if (_ancNurseOnly()) { _alert('error', 'A Prasuti & Stri Roga doctor opens the ANC visit; add the vitals to today\'s visit with "Add vitals".'); return; }
+  if (_ancNurseOnly()) { _alert('error', 'A Prasuti & Stri Roga doctor opens the ANC visit; add the vitals to today\'s visit with "Update vitals".'); return; }
   const payload = {
     tenant_id:       tenantId,
     patient_id:      _patient.id,
@@ -334,8 +368,43 @@ window.viewVisit = function(id) {
       ${_row('Next Visit', v.next_visit_date ? _fmtDate(v.next_visit_date) : '—')}
     </div>
     ${v.remarks ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)"><strong>Advice / Remarks:</strong><br><span style="white-space:pre-line">${_esc(v.remarks)}</span></div>` : ''}`;
+  document.getElementById('detail-body').appendChild(_readingsBlock(v));
   document.getElementById('detail-overlay').style.display = 'flex';
 };
+
+// Session 407 (§272): the vitals readings of a visit, newest first; the visit's own vitals = reading 1. DOM nodes + textContent only.
+function _readingLine(r) {
+  const parts = [];
+  if (r.bp_systolic) parts.push('BP ' + r.bp_systolic + '/' + r.bp_diastolic + ' mmHg' + (r.bp_systolic >= 140 || r.bp_diastolic >= 90 ? ' ⚠' : ''));
+  if (r.weight) parts.push('Wt ' + r.weight + ' kg');
+  if (r.pulse) parts.push('Pulse ' + r.pulse);
+  if (r.temperature) parts.push('Temp ' + r.temperature + '°F');
+  if (r.fhr) parts.push('FHR ' + r.fhr);
+  if (r.haemoglobin) parts.push('Hb ' + r.haemoglobin + ' g/dL');
+  if (r.blood_sugar) parts.push('Sugar ' + r.blood_sugar);
+  if (r.edema) parts.push('Oedema ' + r.edema);
+  if (r.pallor) parts.push('Pallor ' + r.pallor);
+  if (r.fetal_movements) parts.push('Foetal mvts ' + r.fetal_movements);
+  if (r.urine_albumin) parts.push('Urine alb ' + r.urine_albumin);
+  if (r.urine_sugar) parts.push('Urine sugar ' + r.urine_sugar);
+  return parts.join(' · ');
+}
+function _readingsBlock(v) {
+  const box = document.createElement('div');
+  box.style.cssText = 'margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:13px';
+  const h = document.createElement('strong'); h.textContent = 'Vitals readings (newest first)'; box.appendChild(h);
+  const add = (txt, style) => { const d = document.createElement('div'); d.textContent = txt; d.style.cssText = 'padding:4px 0' + (style || ''); box.appendChild(d); };
+  if (_readingsError) add('Could not load the later readings.', ';color:var(--red)');
+  const rows = _readings.filter(r => r.anc_visit_id === v.id);
+  rows.forEach((r, i) => {
+    const when = new Date(r.recorded_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    add('Reading ' + (rows.length - i + 1) + ' — ' + when + ' — ' + (_readingLine(r) || '—') + ' — by ' + (r.profiles?.full_name || '—'),
+      r.bp_systolic >= 140 || r.bp_diastolic >= 90 ? ';color:var(--red);font-weight:600' : '');
+  });
+  const first = _readingLine(v);
+  add('Reading 1 — recorded with the visit — ' + (first || 'no vitals'));
+  return box;
+}
 
 // Register = letterhead + patient bar + stats + visits table only (css/print.css allowlist).
 window.printRegister = function() {

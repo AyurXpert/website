@@ -13,6 +13,7 @@
 // realtime channel usage of its own to lose -- every use throughout this file is a plain
 // .from(...) query, a mechanical, behavior-preserving substitution.
 import { supabase } from '../core/db/supabaseClient.js';
+import { canRecordClinical, allergyVerifyNote } from '../utils/clinicalWriters.js';   // Session 406 (§841)
 import { requireAuth, getCurrentProfile, getCurrentTenant } from '../core/auth.js';
 import { canWardCharge, isServerPosted } from '../utils/chargeRights.js';   // Session 386b-1 (§548)
 import { initNavbar } from '../components/navbar.js';
@@ -589,20 +590,28 @@ async function _loadNurseAllergies() {
   const pid = _activeAdm?.patient_id || _activeAdm?.patients?.id;
   if (!pid) { sum.textContent = '—'; return; }
   const { data, error } = await supabase.from('patient_allergies')
-    .select('id, allergen, allergen_type, severity, reaction, status, created_at')
+    .select('id, allergen, allergen_type, severity, reaction, status, created_at, verification')
     .eq('tenant_id', tenantId).eq('patient_id', pid).order('created_at', { ascending: false });
   if (my !== _nurseAllergySeq) return;
   if (error) { sum.textContent = "Could not load this patient's allergies — ask the patient and check the record before any medicine."; return; }
   const rows = (data || []).sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1));
   const active = rows.filter(r => r.status === 'active');
-  sum.textContent = active.length ? active.map(a => a.allergen + (a.severity ? ` (${_ALLERGY_SEV[a.severity] || a.severity})` : '')).join(' · ') : 'No known allergies recorded';
+  sum.textContent = active.length ? active.map(a => a.allergen + (a.severity ? ` (${_ALLERGY_SEV[a.severity] || a.severity})` : '')
+    + (allergyVerifyNote(a) ? ' — ' + allergyVerifyNote(a).toLowerCase() : '')).join(' · ') : 'No known allergies recorded';
   for (const a of rows) {
     const line = document.createElement('div');
     line.style.cssText = 'padding:3px 0;border-top:1px solid #f0f4f2' + (a.status === 'active' ? '' : ';color:var(--text-muted)');
     const name = document.createElement('strong'); name.textContent = a.allergen;
     const meta = document.createElement('span');   // text only (never markup): every part through textContent
-    meta.textContent = ` (${a.allergen_type || 'other'})` + (a.severity ? ` · ${_ALLERGY_SEV[a.severity] || a.severity}` : '') + (a.reaction ? ` — ${a.reaction}` : '') + ` · recorded ${fmtISTDate(a.created_at, { day: '2-digit', month: 'short', year: 'numeric' })}` + (a.status === 'active' ? '' : ' · Resolved');
+    meta.textContent = ` (${a.allergen_type || 'other'})` + (a.severity ? ` · ${_ALLERGY_SEV[a.severity] || a.severity}` : '') + (a.reaction ? ` — ${a.reaction}` : '') + ` · recorded ${fmtISTDate(a.created_at, { day: '2-digit', month: 'short', year: 'numeric' })}` + (a.status === 'active' ? '' : ' · Resolved') + (allergyVerifyNote(a) ? ` · ${allergyVerifyNote(a)}` : '');
     line.append(name, meta);
+    // Session 406 (§841): a nurse (or consultant / PG scholar) confirms an allergy the patient reported -- the server stamps who and when
+    if (a.status === 'active' && a.verification === 'reported' && canRecordClinical(getCurrentProfile(), 'allergy_verify')) {
+      const vb = document.createElement('button');
+      vb.type = 'button'; vb.className = 'btn btn-secondary btn-sm'; vb.style.marginLeft = '8px'; vb.textContent = '✓ Verify';
+      vb.dataset.onclick = 'nurseAllergyVerify'; vb.dataset.onclickA0 = a.id;
+      line.append(vb);
+    }
     list.append(line);
   }
 }
@@ -614,6 +623,13 @@ window.nurseAllergyOpen = function() {
   document.getElementById('rp-allergen-type').value = 'drug';
   document.getElementById('rp-allergy-severity').value = '';
   document.getElementById('rp-allergen').focus();
+};
+window.nurseAllergyVerify = async function(id) {
+  const { data, error } = await supabase.from('patient_allergies').update({ verification: 'verified' }).eq('id', id).eq('tenant_id', tenantId).select('id');
+  if (error) { _alert('error', safeErrorMessage(error, 'Could not verify the allergy.')); return; }
+  if (!(data || []).length) { _alert('error', 'Not verified: the server did not confirm the change. Reload and check.'); return; }   // no false "saved" (353A)
+  _alert('success', 'Allergy verified.');
+  await _loadNurseAllergies();
 };
 window.nurseAllergyCancel = function() { document.getElementById('rp-allergy-form').hidden = true; };
 let _nurseAllergySaving = false;
@@ -635,11 +651,8 @@ window.nurseAllergySave = async function() {
     reaction: document.getElementById('rp-allergy-reaction').value.trim() || null,
   });
   if (error) { _alert('error', safeErrorMessage(error, 'Could not save the allergy.')); return; }
-  // the patient's allergy flag (a nurse may set it, never clear it -- _patients_column_guard); a refusal is reported, the allergy stays saved
-  const { data: flagRows, error: flagErr } = await supabase.from('patients').update({ has_allergies: true }).eq('id', pid).eq('tenant_id', tenantId).select('id');
-  const flagOk = !flagErr && (flagRows || []).length > 0;   // 0 rows = refused by the row rules (353A: never a false "done")
-  _alert(flagOk ? 'success' : 'warning', flagOk ? 'Allergy saved.'
-    : 'Allergy saved. The patient\'s allergy flag could not be updated' + (flagErr ? ': ' + safeErrorMessage(flagErr, 'error') : ' (your role cannot change it) — ask the doctor or reception.'));
+  // Session 406 (§841, owner Q13): the server sets the patient's allergy flag itself
+  _alert('success', 'Allergy saved.');
   if (_activeAdm?.id === adm.id) await _loadNurseAllergies();
   } finally {
     _nurseAllergySaving = false;

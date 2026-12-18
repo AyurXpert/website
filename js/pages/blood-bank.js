@@ -6,11 +6,25 @@ import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { todayLocalStr, istDayStartUTC } from '../utils/dateUtils.js';
 import { notify } from '../components/notify.js';
+import { bloodBankOn, BLOOD_BANK_OFF_TEXT } from '../utils/bloodSwitch.js';   // Session 406 (§269)
 
 // Session 353B (D5): + lab_tech -- the blood bank technician (designation blood_bank_technician) records stock, cross-match and issue
 await requireAuth(['super_admin','dept_admin','doctor','nurse','lab_tech']);
 initNavbar();
 wireDelegatedEvents();
+
+// Session 406 (§269, owner Q6): while the platform switch is OFF the page says so and hides its forms (the server refuses every write)
+if (!(await bloodBankOn(supabase))) {
+  const page = document.querySelector('.page');
+  const note = document.createElement('div');
+  note.setAttribute('role', 'status');
+  note.style.cssText = 'max-width:760px;margin:40px auto;padding:20px 24px;border:1.5px solid var(--border);border-radius:10px;background:#fff;font-size:14px;line-height:1.6';
+  const h = document.createElement('div'); h.style.cssText = 'font-weight:700;font-size:16px;margin-bottom:6px;color:var(--green-deep)';
+  h.textContent = '🩸 Blood bank — switched off';
+  const p = document.createElement('div'); p.textContent = BLOOD_BANK_OFF_TEXT;
+  note.append(h, p);
+  if (page) { page.hidden = true; page.before(note); }
+}
 
 const profile  = getCurrentProfile();
 const tenantId = getCurrentTenantId();

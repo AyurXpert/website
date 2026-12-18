@@ -1,4 +1,5 @@
 import { requireAuth, getCurrentProfile, getCurrentTenantId, getCurrentTenant } from '../core/auth.js';
+import { canRecordClinical, allergyVerifyNote } from '../utils/clinicalWriters.js';   // Session 406 (§841): verify a reported allergy
 import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
 import { escapeHtml as _esc } from '../utils/validators.js';
@@ -2180,6 +2181,7 @@ async function _startConsultation(visitId) {
 
   // NABH — Load patient allergies and show banner
   _loadPatientAllergies(_activePatient?.id);
+  _loadMhHistory(_activePatient?.id);   // Session 406 (§517)
 
   // §18y — High-Risk Pregnancy banner (shown on any OPD when patient has a high-risk ANC record)
   const ancRiskBanner = document.getElementById('anc-risk-banner');
@@ -6682,6 +6684,8 @@ async function completeConsultation() {
       },
     };
     if (disposition === 'referral' && !payload.referral.type) return _stop('Choose the referral type.', 'disp');
+    // Session 406 (decision 7, owner Q16): every referral -- internal too -- needs its reason (the server refuses fewer than 5 characters)
+    if (disposition === 'referral' && String(payload.referral.reason || '').trim().length < 5) return _stop('Write the reason for the referral (at least 5 characters).', 'disp');
     // Session 391 T1a-2: a planned department procedure is never dropped silently -- order it or remove it first
     if (_deptPlanner?.pending()) return _stop('Order the planned procedures first (🩹 Procedures → Order these procedures), or remove them.', 'assess');
     if (payload.referral?.type === 'internal' && !payload.referral.target_opd_id) return _stop('Choose the OPD the patient is referred to.', 'disp');
@@ -8874,6 +8878,7 @@ function _clearForm() {
   _setPain(null);   // T27: back to "Not recorded"
   // T4: the 🧠 mental-health flag summary belongs to the patient it was saved for
   { const s = document.getElementById('mha-flag-summary'); if (s) { s.style.display = 'none'; s.replaceChildren(); } }
+  { const h = document.getElementById('mha-history'); if (h) h.replaceChildren(); }   // Session 406 (§517): the history belongs to its patient
   // T7: the notifiable-disease banner
   document.getElementById('notifiable-alert').style.display = 'none';
   document.getElementById('notifiable-disease-name').textContent = '';
@@ -10165,6 +10170,40 @@ async function saveMhaFlag() {
   document.getElementById('mha-flag-summary').style.display = 'block';
   document.getElementById('mha-flag-summary').innerHTML = `${badge} <strong>${_esc(label)}</strong> — ${_esc(severity)} | ${crisis ? '<span style="color:var(--red)">Crisis intervention flagged</span>' : 'Flagged'}`;
   closeMhaFlag();
+  _loadMhHistory(_activePatient.id);   // Session 406 (§517): the new flag joins the history below
+}
+
+// ── Session 406 (§517, decision 18): the patient's mental-health flags and MHA consents, newest first. The server returns them only to the
+// author, the treating doctor (an open or today's visit / an open admission), a PG scholar posted there, the MS and the Super Admin; an
+// empty list for anyone else. DOM nodes + textContent only.
+let _mhSeq = 0;
+async function _loadMhHistory(patientId) {
+  const my = ++_mhSeq;
+  const box = document.getElementById('mha-history');
+  if (!box) return;
+  box.replaceChildren();
+  if (!patientId) return;
+  const [f, c] = await Promise.all([
+    supabase.from('mental_health_flags').select('id,concern_type,severity,crisis_intervention,refer_psychiatrist,observations,followup_plan,created_at,profiles!doctor_id(full_name)')
+      .eq('tenant_id', tenantId).eq('patient_id', patientId).order('created_at', { ascending: false }),
+    supabase.from('mha_consents').select('id,consent_status,consent_date,rep_name,rep_relationship,created_at,profiles!doctor_id(full_name)')
+      .eq('tenant_id', tenantId).eq('patient_id', patientId).order('created_at', { ascending: false }),
+  ]);
+  if (my !== _mhSeq || patientId !== _activePatient?.id) return;
+  const add = (txt, style) => { const d = document.createElement('div'); d.textContent = txt; if (style) d.style.cssText = style; box.appendChild(d); return d; };
+  if (f.error || c.error) { add('Could not load the mental-health history.', 'color:var(--red)'); return; }
+  const rows = [
+    ...(f.data || []).map(r => ({ at: r.created_at, txt: `🚩 ${String(r.concern_type || 'concern').replace(/_/g, ' ')} — ${r.severity || '—'}`
+        + `${r.crisis_intervention ? ' — CRISIS intervention' : ''}${r.refer_psychiatrist ? ' — referred to psychiatrist' : ''}`
+        + `${r.observations ? ' — ' + r.observations : ''}${r.followup_plan ? ' — plan: ' + r.followup_plan : ''}`, who: r.profiles?.full_name, crisis: r.crisis_intervention })),
+    ...(c.data || []).map(r => ({ at: r.created_at, txt: `📋 MHA 2017 consent — ${r.consent_status || '—'}${r.rep_name ? ` — representative ${r.rep_name}${r.rep_relationship ? ' (' + r.rep_relationship + ')' : ''}` : ''}`, who: r.profiles?.full_name })),
+  ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  if (!rows.length) return;
+  add('Mental-health history (visible only to the treating doctor, the MS and the Super Admin)', 'font-weight:600;color:var(--purple);margin-bottom:4px');
+  rows.forEach(r => {
+    const when = r.at ? new Date(r.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '—';
+    add(`${when} · ${r.txt} · by ${r.who || '—'}`, 'padding:4px 0;border-top:1px solid var(--purple-border)' + (r.crisis ? ';color:var(--red);font-weight:600' : ''));
+  });
 }
 
 // ── §18aj MHA 2017 Consent ────────────────────────────────────────────────────
@@ -10236,6 +10275,7 @@ async function saveMhaConsent(doPrint) {
   }
   closeMhaConsent();
   alert('MHA 2017 Consent saved.');
+  _loadMhHistory(_activePatient?.id);   // Session 406 (§517)
 }
 
 subscribeRealtime();
@@ -10443,7 +10483,7 @@ async function _loadPatientAllergies(patientId) {
   list.replaceChildren();
   if (!patientId) return;
   const { data, error } = await supabase.from('patient_allergies')
-    .select('id,allergen,allergen_type,severity,reaction,status')
+    .select('id,allergen,allergen_type,severity,reaction,status,verification')
     .eq('patient_id', patientId).eq('tenant_id', tenantId).eq('status','active')
     .order('created_at', { ascending: false });
   if (my !== _allergyLoadSeq || patientId !== _activePatient?.id) return;
@@ -10460,13 +10500,13 @@ async function _loadPatientAllergies(patientId) {
   const sevColor = { mild:'#f39c12', moderate:'#e67e22', severe:'#e74c3c', anaphylaxis:'#c0392b' };
   list.innerHTML = _patientAllergies.map(a =>
     `<span style="display:inline-flex;align-items:center;gap:4px;background:${sevColor[a.severity]||'#e74c3c'}20;border:1px solid ${sevColor[a.severity]||'#e74c3c'};border-radius:12px;padding:2px 8px;margin:2px;font-size:11px;color:#333">
-      <strong>${_esc(a.allergen)}</strong>${a.severity?` <span style="color:${sevColor[a.severity]||'#e74c3c'};font-size:10px">[${_esc(a.severity)}]</span>`:''}
+      <strong>${_esc(a.allergen)}</strong>${a.severity?` <span style="color:${sevColor[a.severity]||'#e74c3c'};font-size:10px">[${_esc(a.severity)}]</span>`:''}${allergyVerifyNote(a) ? ` <em style="font-size:10px;color:var(--text-mid)">· ${_esc(allergyVerifyNote(a))}</em>` : ''}
     </span>`
   ).join('');
   document.getElementById('dh-allergy').value = _patientAllergies.map(a => a.allergen).join(', ');
   banner.style.display = 'flex';
   document.getElementById('allergy-banner-text').textContent =
-    _patientAllergies.map(a => `${a.allergen}${a.severity ? ' ('+a.severity+')' : ''}`).join(' · ');
+    _patientAllergies.map(a => `${a.allergen}${a.severity ? ' ('+a.severity+')' : ''}${allergyVerifyNote(a) ? ' — ' + allergyVerifyNote(a).toLowerCase() : ''}`).join(' · ');
 }
 
 window.openAllergyModal = function() {
@@ -10484,12 +10524,21 @@ function renderAllergyList() {
   const sevColor = { mild:'#f39c12', moderate:'#e67e22', severe:'#e74c3c', anaphylaxis:'#c0392b' };
   el.innerHTML = _patientAllergies.map(a =>
     `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f0f4f2">
-      <span style="flex:1;font-size:13px"><strong>${_esc(a.allergen)}</strong> <span style="color:var(--text-muted)">(${_esc(a.allergen_type)})</span>${a.reaction ? ' — '+_esc(a.reaction) : ''}</span>
+      <span style="flex:1;font-size:13px"><strong>${_esc(a.allergen)}</strong> <span style="color:var(--text-muted)">(${_esc(a.allergen_type)})</span>${a.reaction ? ' — '+_esc(a.reaction) : ''}${allergyVerifyNote(a) ? `<div style="font-size:11px;color:var(--text-mid)">${_esc(allergyVerifyNote(a))}</div>` : ''}</span>
       ${a.severity ? `<span style="font-size:11px;font-weight:600;color:${sevColor[a.severity]||'#e74c3c'};background:${sevColor[a.severity]||'#e74c3c'}15;padding:2px 7px;border-radius:10px">${_esc(a.severity)}</span>` : ''}
+      ${a.verification === 'reported' && canRecordClinical(profile, 'allergy_verify') ? `<button data-onclick="verifyAllergy" data-onclick-a0="${_esc(a.id)}" style="font-size:11px;min-height:32px;padding:2px 8px;border:1px solid var(--green-deep);background:#fff;border-radius:5px;cursor:pointer;color:var(--green-deep)">✓ Verify</button>` : ''}
       <button data-onclick="resolveAllergy" data-onclick-a0="${_esc(a.id)}" style="font-size:11px;padding:2px 8px;border:1px solid var(--border);background:#fff;border-radius:5px;cursor:pointer;color:var(--text-muted)">Resolved</button>
     </div>`
   ).join('');
 }
+// Session 406 (§841): a consultant / PG scholar / nurse confirms an allergy the patient reported (the server stamps who and when)
+window.verifyAllergy = async function(allergyId) {
+  const { data, error } = await supabase.from('patient_allergies').update({ verification: 'verified' }).eq('id', allergyId).select('id');
+  if (error) { alert(safeErrorMessage(error, 'Could not verify the allergy.')); return; }
+  if (!data?.length) { alert('Not verified: the server did not confirm the change. Reload the page and check.'); return; }   // no false "saved" (353A)
+  await _loadPatientAllergies(_activePatient.id);
+  renderAllergyList();
+};
 window.resolveAllergy = async function(allergyId) {
   const { error: resErr } = await supabase.from('patient_allergies').update({ status:'resolved' }).eq('id', allergyId);
   if (resErr) { alert(safeErrorMessage(resErr, 'Could not mark the allergy resolved.')); return; }   // Session 385a: no silent failure
@@ -10509,8 +10558,7 @@ window.saveAllergy = async function() {
     recorded_by:   profile.id,
   });
   if (error) { alert(safeErrorMessage(error, 'Could not save allergy record.')); return; }
-  // Update has_allergies flag on patients table
-  await supabase.from('patients').update({ has_allergies: true }).eq('id', _activePatient.id);
+  // Session 406 (§841, owner Q13): the server sets patients.has_allergies itself
   document.getElementById('new-allergen').value   = '';
   document.getElementById('new-reaction').value   = '';
   document.getElementById('new-severity').value   = '';

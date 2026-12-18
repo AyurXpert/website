@@ -2,8 +2,8 @@
 // or a batch received through receive_stock()). Screens that list or sell MEDICINES use this to see one
 // entry per medicine: total sellable stock and the price of the batch that sells first.
 //
-// Sellable = not a student (teaching-pharmacy) batch and not expired (expiry before today, IST -- Session 332,
-// same rule as create_pharmacy_sale()). Sells first = earliest expiry, then earliest inward date, then id.
+// Sellable = not a student (teaching-pharmacy) batch, not expired (expiry before today, IST -- Session 332) and WITH an expiry date
+// (Session 406, §814 decision 4) -- the same rule as the server's _pharmacy_plan_stock / _pharmacy_take_stock. Sells first = earliest expiry, then earliest inward date, then id.
 
 const _byFirstOut = (a, b) =>
   (a.expiry_date || '9999-12-31').localeCompare(b.expiry_date || '9999-12-31')
@@ -22,12 +22,13 @@ export function aggregateByMedicine(rows, today = _todayIST()) {
     if (r.is_student_batch) continue;
     const k = r.medicine_id || r.medicine?.id;
     if (!k) continue;
-    if (!groups.has(k)) groups.set(k, { sellable: [], expired: [] });
-    (r.expiry_date && r.expiry_date < today ? groups.get(k).expired : groups.get(k).sellable).push(r);
+    if (!groups.has(k)) groups.set(k, { sellable: [], expired: [], noexp: [] });
+    const g = groups.get(k);
+    (!r.expiry_date ? g.noexp : r.expiry_date < today ? g.expired : g.sellable).push(r);   // Session 406: no expiry = not sellable
   }
   const out = [];
-  for (const { sellable, expired } of groups.values()) {
-    const list = sellable.length ? sellable.sort(_byFirstOut) : expired.sort(_byFirstOut);
+  for (const { sellable, expired, noexp } of groups.values()) {
+    const list = sellable.length ? sellable.sort(_byFirstOut) : expired.length ? expired.sort(_byFirstOut) : noexp;
     const lead = sellable.find(r => (r.stock_quantity || 0) > 0) || list[0];
     out.push({
       ...lead,
@@ -37,7 +38,10 @@ export function aggregateByMedicine(rows, today = _todayIST()) {
       batch_ids: sellable.map(r => r.id),
       // A2a §814 (16 Dec 2026): every batch with stock is expired -> the screens say "Expired — not sellable", never a price / OK
       only_expired: !sellable.some(r => (Number(r.stock_quantity) || 0) > 0)
-        && expired.some(r => (Number(r.stock_quantity) || 0) > 0),
+        && (expired.some(r => (Number(r.stock_quantity) || 0) > 0) || noexp.some(r => (Number(r.stock_quantity) || 0) > 0)),
+      // Session 406 (§814): the stock that cannot be sold has no expiry date (and none is expired) -> "No expiry — not sellable"
+      no_expiry_only: !sellable.some(r => (Number(r.stock_quantity) || 0) > 0) && !expired.some(r => (Number(r.stock_quantity) || 0) > 0)
+        && noexp.some(r => (Number(r.stock_quantity) || 0) > 0),
     });
   }
   return out;
