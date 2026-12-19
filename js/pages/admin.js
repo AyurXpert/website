@@ -7970,7 +7970,7 @@ window.exportStatsPDF = function() {
     { title: `Hospital Statistics — ${label}` });
 };
 
-// ── §21b NAMSTE Morbidity Export ──────────────────────────────────────────────
+// ── §21b NAMASTE Morbidity Export ──────────────────────────────────────────────
 let _namsteData = [];
 window.generateNAMSTE = async function() {
   const month = document.getElementById('namste-month').value;
@@ -7996,23 +7996,23 @@ window.generateNAMSTE = async function() {
   } catch { /* the stored labels stay */ }
   const ndLine = `<div id="namste-nondisease" style="font-size:12px;color:var(--text-mid);margin-bottom:10px">${_esc(NON_DISEASE_LABEL)}: ${nonDisease} (not counted as morbidity, not in the CSV)</div>`;
   if (!_namsteData.length) { el.innerHTML = `<div style="color:var(--text-muted)">No NAMASTE-coded disease diagnoses found. Ensure doctors are using dual-coding in consultations.</div>${ndLine}`; return; }
-  el.innerHTML = `${ndLine}<div style="font-weight:600;font-size:14px;color:var(--green-deep);margin-bottom:10px">NAMSTE Morbidity — ${month} (${_namsteData.length} conditions)</div>
+  el.innerHTML = `${ndLine}<div style="font-weight:600;font-size:14px;color:var(--green-deep);margin-bottom:10px">NAMASTE Morbidity — ${month} (${_namsteData.length} conditions)</div>
     <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px">
       <thead><tr style="background:#f5faf7"><th style="padding:6px 10px;text-align:left;border-bottom:1.5px solid var(--border)">NAMC Code</th><th style="padding:6px 10px;text-align:left;border-bottom:1.5px solid var(--border)">Condition</th><th style="padding:6px 10px;text-align:right;border-bottom:1.5px solid var(--border)">Cases</th></tr></thead>
       <tbody>${_namsteData.slice(0,20).map(d=>`<tr><td style="padding:6px 10px;border-bottom:1px solid #f0f4f2;font-weight:600;color:var(--green-deep)">${_esc(d.code)}</td><td style="padding:6px 10px;border-bottom:1px solid #f0f4f2">${_esc(d.label)}${d.english?`<div style="font-size:11px;color:var(--text-muted)">${_esc(d.english)}</div>`:''}</td><td style="padding:6px 10px;border-bottom:1px solid #f0f4f2;text-align:right;font-weight:600">${d.count}</td></tr>`).join('')}</tbody>
     </table>
     ${_namsteData.length>20?`<div style="font-size:11px;color:var(--text-muted);margin-bottom:8px">Showing top 20 of ${_namsteData.length}. Use CSV export for full list.</div>`:''}
-    <div style="font-size:11px;color:var(--text-muted);padding:10px;background:#f5faf7;border-radius:6px">Export CSV and upload to CCRAS NAMSTE portal. NCISM Reg 39(8).</div>`;
+    <div style="font-size:11px;color:var(--text-muted);padding:10px;background:#f5faf7;border-radius:6px">Export CSV and upload to CCRAS NAMASTE portal. NCISM Reg 39(8).</div>`;
 };
 window.exportNAMSTECSV = function() {
-  if (!_namsteData.length) { alert('Generate NAMSTE data first'); return; }
+  if (!_namsteData.length) { alert('Generate the NAMASTE data first'); return; }
   // A2a: this is the CCRAS / NCISM upload file -- kept EXACTLY as before (3 columns, the official term as stored, no byte-order mark)
   // until the owner decides whether the upload file may carry the Devanagari + readable names (A2a report, owner question)
   const rows = [['NAMC Code','Condition','Cases']].concat(_namsteData.map(d=>[d.code,d.storedLabel??d.label,d.count]));
   const csv = rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
   const a = document.createElement('a');
   a.href = 'data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
-  a.download = `NAMSTE-morbidity-${document.getElementById('namste-month').value}.csv`;
+  a.download = `NAMASTE-morbidity-${document.getElementById('namste-month').value}.csv`;
   a.click();
 };
 

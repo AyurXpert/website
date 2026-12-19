@@ -2,6 +2,7 @@
 // Medical Superintendent or the Super Admin. Slots: the weekdays, the hours, one slot's length and where the sittings are done, from a
 // date (never back-dated, a reason, audited; a change is a new row). Places: the department's procedure bays / chairs / tables -- one
 // place = one sitting at a time. The server decides who may (set_dept_procedure_slots / set_dept_procedure_place). DOM nodes only.
+import { todayISTStr } from '../../utils/dateUtils.js';   // A2d 408 (§713 / item 45): the shared IST date helper
 import { safeErrorMessage } from '../../utils/errors.js';
 
 const el = (tag, style, text) => {
@@ -13,7 +14,7 @@ const el = (tag, style, text) => {
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']];
 const KINDS = [['bay', 'Procedure bay'], ['chair', 'Procedure chair'], ['ot_table', 'Procedure table']];
 const FAMILY_CODES = ['SHAL', 'SHALYA_TANTRA', 'SHAK', 'SHALAKYA_TANTRA', 'SHNT', 'PST', 'STRI_ROGA_PRASUTI'];
-const todayIst = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+const todayIst = () => todayISTStr();
 const inputCss = 'min-height:40px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;font-size:13px';
 
 function btn(text, primary) {

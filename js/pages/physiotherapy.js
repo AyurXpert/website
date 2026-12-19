@@ -1,3 +1,4 @@
+import { orIlike } from '../utils/validators.js';   // A2d 408 (§873): typed search text never changes a PostgREST filter
 import { requireAuth, getCurrentProfile, getCurrentTenant } from '../core/auth.js';
 import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
@@ -86,7 +87,7 @@ window.debounceModalSearch = function(val) {
 async function searchPatients(q, resultsId, onSelectFnName) {
   const { data } = await supabase.from('patients')
     .select('id,name,phone,age').eq('tenant_id',tenantId)
-    .or(`name.ilike.%${q}%,phone.ilike.%${q}%`).limit(8);
+    .or(orIlike(['name', 'phone'], q) || 'id.is.null').limit(8);
   const el = document.getElementById(resultsId);
   if (!data?.length) { el.style.display='none'; return; }
   el.style.display = 'block';   // 386b-2b M2b (F19): the CSS hides .search-results

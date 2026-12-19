@@ -108,7 +108,7 @@ tr:hover td{background:#fafff8}
       <input class="fi" type="date" id="f-from" data-onchange="loadRecords"/>
       <span style="align-self:center;color:var(--text-muted);font-size:13px">to</span>
       <input class="fi" type="date" id="f-to"   data-onchange="loadRecords"/>
-      <input class="fi" type="text" id="f-name" placeholder="Search medicine…" data-oninput="loadRecords"/>
+      <input data-search-clear class="fi" type="text" id="f-name" placeholder="Search medicine…" data-oninput="loadRecords"/>
       <select class="fi-sel" id="f-method" data-onchange="loadRecords">
         <option value="">All methods</option>
         <option value="return_supplier">Return to Supplier</option>

@@ -5,11 +5,12 @@ import { getCurrentProfile, getCurrentTenant, getCurrentRole, getCurrentSecondar
 import { logoutChecked } from './shiftLogout.js';
 import { DESIG_MAP, ROLE_DUTY_FALLBACK } from '../config/designations.js';
 import '../utils/versionCheck.js';   // Session 357c (TODO §108 (c)): "AyurXpert has been updated — Reload" on every app page
-import { escapeHtml } from '../utils/validators.js';
+import { escapeHtml, safeHttpUrl } from '../utils/validators.js';
 import { isRuleDHod } from '../utils/hodAccess.js';   // Session 350 (TODO §231): "My Department" = rule D
 import { tenantTypeLabel } from '../utils/tenantTypeLabel.js';   // TODO §140: shared with admin.js
 import { roleLabel } from '../config/roleLabels.js';   // 386b-2b (F9)
 import { renderD3Menu, d3MenuToggle, setD3MenuContext, readD3MainCopy, setD3PageTitle } from './d3Menu.js';
+import { initSearchClear } from './searchClear.js';   // A2d 408 (§855): the one × in every search box
 import { mountD3MainMenu } from './d3MainMenu.js';   // owner OD17: the two-level menu   // D3 Tier B (OD12): the light pages' dark menu
 // d3Menu.js names two click actions. Every page that uses this navbar therefore defines them (385b: a used name must be defined): the
 // narrow-screen "☰ Menu" toggle, and d3Go -- a menu item WITHOUT a link. A D3 page's own d3Go (set later, by the page) replaces this one;
@@ -27,6 +28,7 @@ export function initNavbar() {
   const designation = profile?.designation || null;
   if (!profile || !tenant) return;
   _injectStyles();
+  try { initSearchClear(); } catch (e) { console.warn('[navbar] search clear:', e); }   // A2d 408 (§855): never blocks the page
   // D3 (spec §1.1 / §1.3): a page with <body class="d3"> gets the D3 header (css/d3.css) and NO white admin rail -- its own dark
   // left menu (js/components/d3Menu.js) replaces it. Every other page: unchanged.
   if (document.body.classList.contains('d3')) _injectD3Header(profile, tenant, role, secondaryRole, hasMonitoringAccess, isDeptScoped, designation);
@@ -286,9 +288,11 @@ function _injectNavbar(profile, tenant, role, secondaryRole, hasMonitoringAccess
   const _dd = r => r === 'office_staff' || r === 'store_keeper';   // the server's default-deny account (_office_staff_only)
   const refShelfOk = NCISM.includes(tenant.type) && !(_dd(role) && (!secondaryRole || _dd(secondaryRole)));
 
-  const logoHTML = tenant.logo_url
-    ? `<img src="${tenant.logo_url}" alt="${tenant.name}" class="ax-logo"/>`
-    : `<div class="ax-logo-fallback">${tenant.name.charAt(0).toUpperCase()}</div>`;
+  // A2d 408 (§874): the organisation's name and logo link are escaped / checked (shown on every page, to every user)
+  const logoSrc = safeHttpUrl(tenant.logo_url);
+  const logoHTML = logoSrc
+    ? `<img src="${escapeHtml(logoSrc)}" alt="${escapeHtml(tenant.name)}" class="ax-logo"/>`
+    : `<div class="ax-logo-fallback">${escapeHtml(tenant.name.charAt(0).toUpperCase())}</div>`;
 
   // Desktop dropdown groups
   const groupsHTML = groups.map(g => {
@@ -342,14 +346,14 @@ function _injectNavbar(profile, tenant, role, secondaryRole, hasMonitoringAccess
       <div class="ax-brand">
         ${logoHTML}
         <div class="ax-brand-text">
-          <span class="ax-name">${tenant.name}</span>
+          <span class="ax-name">${escapeHtml(tenant.name)}</span>
           <span class="ax-tagline">${tenantTypeLabel(tenant.type)}${tenant.tenant_code ? ' · ' + tenant.tenant_code : ''}${NCISM.includes(tenant.type) && tenant.ug_intake ? ' · UG ' + tenant.ug_intake : ''}</span>
         </div>
       </div>
       <div class="ax-groups" id="ax-groups">${groupsHTML}${helpGroupHTML}</div>
       <div class="ax-right">
         <div class="ax-user-info">
-          <span class="ax-user-name">${profile.full_name || 'User'}</span>
+          <span class="ax-user-name">${escapeHtml(profile.full_name || 'User')}</span>
           <span class="ax-user-role">${_userRoleLine(profile, role)}</span>
         </div>
         <a href="account-settings.html" class="ax-account-link" id="ax-account-link">Account</a>
@@ -361,7 +365,7 @@ function _injectNavbar(profile, tenant, role, secondaryRole, hasMonitoringAccess
     </div>
     <div class="ax-mobile-menu" id="ax-mobile-menu">
       <div class="ax-mobile-footer ax-mobile-top">
-        <span>${profile.full_name || ''} &nbsp;·&nbsp; ${_userRoleLine(profile, role)}</span>
+        <span>${escapeHtml(profile.full_name || '')} &nbsp;·&nbsp; ${_userRoleLine(profile, role)}</span>
         <a href="account-settings.html" class="ax-mobile-account">Account</a>
         <button class="ax-mobile-logout" id="ax-mobile-logout">Logout</button>
       </div>
@@ -637,7 +641,7 @@ function _injectAdminSidebarOverlay(tenant, profile, role) {
   rail.id = 'axsb-rail';
   rail.innerHTML = `
     <div class="axsb-head">
-      <div class="axsb-org">${tenant.name}</div>
+      <div class="axsb-org">${escapeHtml(tenant.name)}</div>
       <div class="axsb-meta">${roleLabel}</div>
     </div>
     <nav class="axsb-nav-inner">${navHTML}</nav>`;

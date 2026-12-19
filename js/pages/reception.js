@@ -4,7 +4,7 @@ import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
 import { createPatient } from '../modules/patient/patientService.js';
 import { logAudit } from '../core/auditLogger.js';
-import { escapeHtml as _esc } from '../utils/validators.js';
+import { escapeHtml as _esc, safeHttpUrl } from '../utils/validators.js';
 import { canRecordClinical, allergyVerifyNote } from '../utils/clinicalWriters.js';   // Session 385a (§497, owner Q4); 406 (§841)
 import { safeErrorMessage } from '../utils/errors.js';
 import { pendingBalanceLabel } from '../utils/billReadScope.js';   // Session 401 (§782): what the pending total covers
@@ -2996,7 +2996,7 @@ function _receiptDoc(title, rows, note = '') {
   el.innerHTML = `
 <div style="font-family:'DM Sans',Arial,sans-serif;color:#1c2b1f;max-width:150mm;margin:0 auto;border:1px solid #c8ddd0;border-radius:6px;overflow:hidden">
   <div style="text-align:center;padding:14px 18px 10px;border-bottom:2px solid #1a4a2e">
-    ${t.logo_url ? `<img src="${_esc(t.logo_url)}" alt="" style="height:44px;object-fit:contain;margin-bottom:4px">` : ''}
+    ${safeHttpUrl(t.logo_url) ? `<img src="${_esc(safeHttpUrl(t.logo_url))}" alt="" style="height:44px;object-fit:contain;margin-bottom:4px">` : ''}
     <div style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:600;color:#1a4a2e">${_esc(t.name || 'Hospital')}</div>
     ${place ? `<div style="font-size:11px;color:#4a6352;margin-top:2px">${_esc(place)}</div>` : ''}
     ${contact ? `<div style="font-size:11px;color:#4a6352">${_esc(contact)}</div>` : ''}

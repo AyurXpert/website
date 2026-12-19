@@ -163,7 +163,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
       <button class="tab-btn" data-onclick="setFilter" data-onclick-a0="completed" data-onclick-a1="@this">Completed</button>
       <button class="tab-btn" data-onclick="setFilter" data-onclick-a0="all" data-onclick-a1="@this">All</button>
     </div>
-    <input class="search-input" id="ks-search" type="text" placeholder="Search patient name…" data-oninput="renderCards"/>
+    <input data-search-clear class="search-input" id="ks-search" type="text" placeholder="Search patient name…" data-oninput="renderCards"/>
   </div>
 
   <!-- Cards -->
@@ -180,7 +180,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
     <div class="ks-modal-body">
       <div class="mfield">
         <label>Patient Phone / Name Search</label>
-        <input id="reg-search" type="text" placeholder="Enter phone number or name…" data-oninput="searchPatient"/>
+        <input data-search-clear id="reg-search" type="text" placeholder="Enter phone number or name…" data-oninput="searchPatient"/>
         <div class="pt-result" id="reg-pt-result">
           <div class="pt-result-name" id="reg-pt-name">—</div>
           <div class="pt-result-sub" id="reg-pt-sub">—</div>

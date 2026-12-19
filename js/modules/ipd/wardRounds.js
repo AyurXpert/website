@@ -15,6 +15,7 @@ import { openDischarge, closeDischarge } from './dischargeSummary.js';
 import { istDateStr, todayISTStr, istDateOf, istDateTimeLocalStr } from '../../utils/dateUtils.js';
 import { renderScheduleCard } from '../scheduler/planCalendar.js';   // Session 388s1
 import { safeErrorMessage } from '../../utils/errors.js';
+import { escapeHtml } from '../../utils/validators.js';   // A2d 408 (§878): the module escapes with the shared helper itself; an escaper handed in is not used
 
 let _c = null;        // { supabase, esc, tenantId, userId, isTrainee, toast, fmtDate, getInventory }
 let _adm = null;      // the open admission (row from doctor.js's IPD list)
@@ -62,7 +63,7 @@ export function refreshIpdInvestigations() { if (_adm) _loadInvestigations(_adm.
 export async function openIpdRound(adm, ctx) {
   _c = ctx; _adm = adm;
   const token = ++_token;
-  const e = _c.esc;
+  const e = escapeHtml;
   document.getElementById('welcome').style.display = 'none';
   document.getElementById('c-history').style.display = 'none';
   document.getElementById('c-ipd').style.display = '';
@@ -178,14 +179,14 @@ function _vitalsLine(v) {
 }
 function _renderVitals() {
   const box = document.getElementById('ipdws-vitals');
-  const e = _c.esc;
+  const e = escapeHtml;
   box.innerHTML = _vitals
     ? `<strong>Latest nursing vitals</strong> <span class="ipdws-muted">(${e(new Date(_vitals.recorded_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }))}${_vitals.shift ? ' · ' + e(_vitals.shift) : ''})</span><div>${e(_vitalsLine(_vitals)) || '—'}</div>`
     : '<span class="ipdws-muted">No nursing vitals recorded yet for this admission.</span>';
 }
 
 function _renderRail() {
-  const e = _c.esc;
+  const e = escapeHtml;
   document.getElementById('ipdws-count').textContent = `${_notes.length} round${_notes.length === 1 ? '' : 's'}`;
   document.getElementById('ipdws-list').innerHTML =
     `<div class="vh-item vh-today" aria-current="true"><span class="vh-date">Today — new round</span><span class="vh-sub">Day ${_day(_adm, new Date())}</span></div>` +
@@ -205,7 +206,7 @@ function _renderRail() {
 }
 
 const _row = (k, v) => v === null || v === undefined || String(v).trim() === '' ? '' :
-  `<div class="vh-row"><span class="vh-k">${k}</span><span class="vh-v">${_c.esc(v)}</span></div>`;
+  `<div class="vh-row"><span class="vh-k">${k}</span><span class="vh-v">${escapeHtml(v)}</span></div>`;
 const _sec = (t, b) => b ? `<section class="vh-sec"><h4>${t}</h4>${b}</section>` : '';
 
 window.openIpdRoundNote = function(id) {
@@ -219,9 +220,9 @@ window.openIpdRoundNote = function(id) {
   const canSign = !_c.isTrainee && n.author_is_trainee && !n.countersigned_at;
   document.getElementById('vh-panel-body').innerHTML = [
     n.author_is_trainee ? `<div class="ipdws-sign ${n.countersigned_at ? 'ok' : 'wait'}">${n.countersigned_at
-      ? '✓ Countersigned ' + _c.esc(new Date(n.countersigned_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }))
+      ? '✓ Countersigned ' + escapeHtml(new Date(n.countersigned_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }))
       : '⏳ PG / Intern note — awaiting a doctor’s countersign'}${canSign ? ` <button type="button" class="vh-btn vh-btn-primary" data-onclick="countersignIpdRound" data-onclick-a0="${n.id}">✓ Countersign</button>` : ''}</div>` : '',
-    _sec('🌡 Vitals at the time', n.vitals_snapshot ? `<div class="vh-v">${_c.esc(_vitalsLine(n.vitals_snapshot))}</div>` : ''),
+    _sec('🌡 Vitals at the time', n.vitals_snapshot ? `<div class="vh-v">${escapeHtml(_vitalsLine(n.vitals_snapshot))}</div>` : ''),
     _sec('📝 Subjective', _row('Complaints', n.subjective)),
     _sec('🩺 Objective', _row('Examination', n.objective)),
     _sec('🌿 Ayurvedic assessment', _row('Nadi', n.nadi) + _row('Agni', n.agni) + _row('Mala', n.mala) + _row('Mutra', n.mutra) + _row('Nidra', n.nidra) + _row('Koshtha', n.koshtha)),
@@ -305,7 +306,7 @@ function _resetOrderForm() {
 
 function _addOrderMedRow() {
   const id = ++_medRowSeq;
-  const e = _c.esc;
+  const e = escapeHtml;
   const div = document.createElement('div');
   div.className = 'ordm-row';
   div.id = `ordm-${id}`;
@@ -437,7 +438,7 @@ async function _loadActiveOrders(admissionId) {
 let _pkToday = null;
 async function _loadPkToday(admId) {
   const token = _token;
-  const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);   // IST
+  const today = todayISTStr();   // IST
   const { data, error } = await _c.supabase.from('pk_therapy_sessions').select('therapy_name, scheduled_time, status')
     .eq('tenant_id', _c.tenantId).eq('ipd_admission_id', admId).eq('scheduled_date', today).order('scheduled_time', { ascending: true });
   if (token !== _token) return;
@@ -472,7 +473,7 @@ function _renderRunning() {
 }
 
 function _renderActiveOrders() {
-  const e = _c.esc;
+  const e = escapeHtml;
   const box = document.getElementById('ordm-active');
   if (!box) return;
   if (!_activeOrders.length) { box.innerHTML = '<div class="ordm-empty">No medicine orders yet.</div>'; return; }
@@ -544,7 +545,7 @@ async function _loadInvestigations(admId) {
       label: `${o.modality?.toUpperCase() || ''} — ${o.study_name}` })),
   ].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
 
-  const e = _c.esc;
+  const e = escapeHtml;
   const box = document.getElementById('ordi-list');
   if (!box) return;
   box.innerHTML = !rows.length ? '<div class="ordm-empty">No investigations ordered yet.</div>'
@@ -569,7 +570,7 @@ async function _loadDietOrders(admId) {
 }
 
 function _renderDietOrders() {
-  const e = _c.esc;
+  const e = escapeHtml;
   const box = document.getElementById('ordd-list');
   if (!box) return;
   box.innerHTML = !_dietOrders.length ? '<div class="ordm-empty">No diet order recorded yet.</div>'
@@ -622,7 +623,7 @@ async function _loadPkForAdm(admId) {
 }
 
 function _renderPkTab() {
-  const e = _c.esc;
+  const e = escapeHtml;
   const box = document.getElementById('ordpk-body');
   if (!box) return;
   if (!_pkPlanForAdm) {

@@ -6,6 +6,7 @@ import { safeErrorMessage } from '../utils/errors.js';
 import { notify } from '../components/notify.js';
 import { monthEndStr, todayISTStr, istMonthStr, istDayStartUTC } from '../utils/dateUtils.js';
 import { teleconsultOn } from '../utils/teleSwitch.js';   // Session 386e (owner Q7)
+import { safeHttpUrl } from '../utils/validators.js';   // A2d 408 (§874): a stored link only through safeHttpUrl (385b rule)
 
 await requireAuth(['doctor','super_admin','dept_admin'], 'login.html');
 initNavbar();
@@ -109,7 +110,7 @@ async function loadTeleToday() {
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <button class="btn-copy" data-onclick="copyLink" data-onclick-a0="${_esc(meetUrl)}">📋 Copy Link</button>
-        <a class="btn-join" href="${_esc(meetUrl)}" target="_blank" rel="noopener">🎥 Join Call</a>
+        <a class="btn-join" href="${_esc(safeHttpUrl(meetUrl) || '#')}" target="_blank" rel="noopener">🎥 Join Call</a>
       </div>
     </div>`;
   }).join('');

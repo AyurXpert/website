@@ -1,10 +1,12 @@
+import { orIlike } from '../utils/validators.js';   // A2d 408 (§873): typed search text never changes a PostgREST filter
 import { requireAuth, getCurrentProfile, getCurrentTenantId, getCurrentRole, getCurrentSecondaryRole } from '../core/auth.js';
 import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { escapeHtml as _esc } from '../utils/validators.js';   // Session 385b (audit M3)
-import { todayLocalStr } from '../utils/dateUtils.js';
+import { todayLocalStr, fmtISTDateTime, fmtISTDate } from '../utils/dateUtils.js';
+import { genderCode } from '../utils/gender.js';   // A2d 408 (§870)
 import { notify } from '../components/notify.js';
 import { printDocument, docHeader, shown } from '../utils/printDocument.js';
 
@@ -73,18 +75,22 @@ async function searchPatients(q) {
   const { data } = await supabase.from('patients')
     .select('id,name,phone,age,gender,abha_number')
     .eq('tenant_id', tenantId)
-    .or(`name.ilike.%${q}%,phone.ilike.%${q}%,abha_number.ilike.%${q}%`)
+    .or(orIlike(['name', 'phone', 'abha_number'], q) || 'id.is.null')
     .limit(8);
 
   const el = document.getElementById('search-results');
-  if (!data || !data.length) {
+  // A2d 408 (§870, owner 18 Dec): ANC is offered for female patients and 'O'; a male record is never offered (the server refuses it in 409a)
+  const offered = (data || []).filter(p => genderCode(p.gender) !== 'M');
+  if (!offered.length) {
     el.style.display = 'block';
-    el.innerHTML = `<div style="padding:10px;font-size:13px;color:var(--text-muted)">No patients found</div>`;
+    el.innerHTML = (data || []).length
+      ? `<div style="padding:10px;font-size:13px;color:var(--text-muted)">No female patients found -- male patients are not offered for the antenatal register.</div>`
+      : `<div style="padding:10px;font-size:13px;color:var(--text-muted)">No patients found</div>`;
     return;
   }
-  _searchResults = data;
+  _searchResults = offered;
   el.style.display = 'block';
-  el.innerHTML = data.map(p => `
+  el.innerHTML = offered.map(p => `
     <div class="search-row-item" data-onclick="selectPatient" data-onclick-a0="${p.id}">
       <div>
         <div class="pt-name">${_esc(p.name)}</div>
@@ -97,6 +103,10 @@ async function searchPatients(q) {
 window.selectPatient = async function(id) {
   const p = _searchResults.find(x => x.id === id);
   if (!p) return;
+  // A2d 408 (§870): a male record is refused with a reason (never an empty register); a record with no gender asks first
+  const g = genderCode(p.gender);
+  if (g === 'M') { _alert('error', 'The antenatal register is for female patients -- this patient is recorded as Male. If that is wrong, correct the patient\'s details first.'); return; }
+  if (!g && !(await _askBlankGender(p))) return;
   _patient = p;
   document.getElementById('search-results').style.display = 'none';
   document.getElementById('pt-search').value = p.name;
@@ -203,6 +213,7 @@ window.openVisitModal = function() {
   if (_ancNurseOnly()) { _alert('error', 'A Prasuti & Stri Roga doctor opens the ANC visit; add the vitals to today\'s visit with "Update vitals".'); return; }
   _vitalsVisitId = null;
   document.getElementById('visit-modal-title').textContent = 'New ANC Visit';
+  _showLastReading(null);   // A2d 408 (§872): only "Update vitals" shows the last reading
   document.getElementById('visit-save-btn').textContent = 'Save ANC Visit';
   ANC_VISIT_FIELDS.forEach(id => { document.getElementById(id).disabled = false; });
   document.getElementById('modal-pt-label').textContent = _patient.name + ' — Visit ' + (_ancVisits.length + 1);
@@ -235,12 +246,63 @@ window.openVitalsModal = function(id) {
   document.getElementById('v-poa').value = v.gestational_age || '';
   document.getElementById('v-remarks').value = v.remarks || '';
   Object.keys(ANC_VITALS_FIELDS).forEach(el => { const f = document.getElementById(el); if (f) f.value = ''; });   // a new reading starts empty
+  _showLastReading(_lastReading());   // A2d 408 (§872): the last recorded values, as text above the empty boxes
   document.getElementById('risk-alert').classList.remove('show');
   document.getElementById('anc-nurse-note').hidden = false;
   Object.keys(ANC_DOCTOR_FIELDS).concat(ANC_VISIT_FIELDS).forEach(i => { const el = document.getElementById(i); if (el) el.disabled = true; });
   window.assessRisk();
   document.getElementById('visit-overlay').style.display = 'flex';
 };
+
+// A2d 408 (§870, owner 18 Dec: "asks before a blank record"): an in-page question (no confirm()), in the search results' place.
+// Resolves true (Continue) / false (Cancel). The buttons are built here with their own listeners (no page-action names).
+function _askBlankGender(p) {
+  const el = document.getElementById('search-results');
+  return new Promise(resolve => {
+    const box = document.createElement('div');
+    box.setAttribute('role', 'alertdialog');
+    box.style.cssText = 'padding:12px;font-size:13px;color:var(--text-dark)';
+    const msg = document.createElement('div');
+    msg.style.marginBottom = '10px';
+    msg.textContent = `${p.name || 'This patient'} has no gender recorded. The antenatal register is for female patients. Open it anyway?`;
+    const yes = document.createElement('button');
+    yes.type = 'button'; yes.className = 'btn btn-primary btn-sm'; yes.textContent = 'Continue';
+    const no = document.createElement('button');
+    no.type = 'button'; no.className = 'btn btn-secondary btn-sm'; no.textContent = 'Cancel'; no.style.marginLeft = '8px';
+    const done = ok => { el.replaceChildren(); el.style.display = 'none'; resolve(ok); };
+    yes.addEventListener('click', () => done(true));
+    no.addEventListener('click', () => done(false));
+    box.append(msg, yes, no);
+    el.replaceChildren(box);
+    el.style.display = 'block';
+    no.focus();
+  });
+}
+
+// A2d 408 (§872): the patient's newest reading -- a later "Update vitals" row (anc_vitals) or a visit's own first reading
+// (anc_visits) -- with its time. Shown as text beside the form; the boxes stay empty so an old value is never saved as a new one.
+const _LAST_PARTS = [['weight', 'Weight', ' kg'], ['bp', 'BP', ''], ['pulse', 'Pulse', ' bpm'], ['temperature', 'Temp', ' °F'],
+  ['fhr', 'FHR', ' bpm'], ['haemoglobin', 'Hb', ' g/dL'], ['blood_sugar', 'Sugar', '']];
+function _lastReading() {
+  const rows = [
+    ..._readings.map(r => ({ r, at: r.recorded_at, dateOnly: false })),
+    ..._ancVisits.map(v => ({ r: v, at: v.visit_date, dateOnly: true })),
+  ].filter(x => x.at && ['weight', 'bp_systolic', 'pulse', 'temperature', 'fhr', 'haemoglobin', 'blood_sugar'].some(k => x.r[k] != null && x.r[k] !== ''));
+  rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return rows[0] || null;
+}
+function _showLastReading(last) {
+  const box = document.getElementById('anc-last-reading');
+  if (!box) return;
+  if (!last) { box.hidden = true; box.textContent = ''; return; }
+  const r = last.r;
+  const val = k => k === 'bp' ? (r.bp_systolic != null && r.bp_diastolic != null ? `${r.bp_systolic}/${r.bp_diastolic} mmHg` : null)
+    : (r[k] != null && r[k] !== '' ? String(r[k]) : null);
+  const parts = _LAST_PARTS.map(([k, label, unit]) => { const v = val(k); return v == null ? null : `${label} ${v}${k === 'bp' ? '' : unit}`; }).filter(Boolean);
+  const when = last.dateOnly ? fmtISTDate(last.at) : fmtISTDateTime(last.at, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  box.textContent = `Last recorded (${when}): ${parts.join(' · ')}. Enter today's measurements below -- the boxes start empty.`;
+  box.hidden = false;
+}
 
 window.assessRisk = function() {
   const sys    = parseInt(document.getElementById('v-bp-sys').value) || 0;

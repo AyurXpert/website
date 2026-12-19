@@ -296,6 +296,9 @@ button.adv-item:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
       <button class="btn btn-secondary btn-sm" data-onclick="setDateOffset" data-onclick-a0="-1">◀ Prev Day</button>
       <span id="date-label" style="height:32px;display:flex;align-items:center;font-size:13px;font-weight:600;color:var(--text-dark);padding:0 6px"></span>
       <button class="btn btn-secondary btn-sm" data-onclick="setDateOffset" data-onclick-a0="1">Next Day ▶</button>
+      <!-- A2d 408 (§852): pick any day directly (was: only ◀ / ▶, ~76 clicks to reach 2 Oct) -->
+      <label class="d3-sr-only" for="lab-day-picker">Show the day</label>
+      <input type="date" id="lab-day-picker" class="d3-field" style="width:auto;min-height:44px" title="Show the day"/>
       <button class="btn btn-secondary btn-sm" data-onclick="goToday">Today</button>
     </div>
   </div>
@@ -339,7 +342,7 @@ button.adv-item:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
         <button class="qf-btn" data-onclick="setFilter" data-onclick-a0="@this" data-onclick-a1="completed"><span class="status-dot dot-completed"></span>Done</button>
       </div>
       <div class="queue-search">
-        <input id="q-search" type="text" placeholder="Search patient name…" data-oninput="renderQueue"/>
+        <input data-search-clear id="q-search" type="text" placeholder="Search patient name…" data-oninput="renderQueue"/>
       </div>
       <!-- Session 295 -- tests a doctor advised "before next visit": visible here on any
            day (the patient may come early), not billed until reception collects -->
@@ -466,7 +469,7 @@ button.adv-item:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
           <button class="qf-btn" data-onclick="setImgFilter" data-onclick-a0="@this" data-onclick-a1="outside">🔗 Outside</button>
         </div>
         <div class="queue-search">
-          <input id="img-q-search" type="text" placeholder="Search patient name…" data-oninput="renderImgQueue"/>
+          <input data-search-clear id="img-q-search" type="text" placeholder="Search patient name…" data-oninput="renderImgQueue"/>
         </div>
         <!-- Session 295 -- imaging advised "before next visit": open it here and perform on
              any day (imaging has no payment step) -->
@@ -554,7 +557,7 @@ button.adv-item:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
         <label id="rel-mod-wrap" hidden>Study<select id="rel-modality">
           <option value="">All</option><option value="xray">X-Ray</option><option value="usg">USG</option><option value="ecg">ECG</option>
           <option value="echo">ECHO</option><option value="doppler">Doppler</option><option value="ct">CT</option><option value="mri">MRI</option></select></label>
-        <label class="rel-q">Name, phone or UHID<input id="rel-q" type="search" maxlength="80" autocomplete="off" placeholder="Name, phone or the full UHID"/></label>
+        <label class="rel-q">Name, phone or UHID<input id="rel-q" data-search-clear="enter" type="search" maxlength="80" autocomplete="off" placeholder="Name, phone or the full UHID"/></label>
         <label>From<input id="rel-from" type="date"/></label>
         <label>To<input id="rel-to" type="date"/></label>
         <button class="btn btn-primary btn-sm" data-onclick="searchReleased">🔎 Search</button>
@@ -652,7 +655,7 @@ button.adv-item:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
     </div>
     <div class="img-modal-body imaging-form">
       <div class="field-row c2">
-        <div class="field"><label>Patient Name</label><input id="ni-pt-name" type="text" placeholder="Search patient name…" data-oninput="searchImgPatient" data-oninput-a0="@value"/><div id="ni-pt-results" style="margin-top:4px"></div></div>
+        <div class="field"><label>Patient Name</label><input data-search-clear id="ni-pt-name" type="text" placeholder="Search patient name…" data-oninput="searchImgPatient" data-oninput-a0="@value"/><div id="ni-pt-results" style="margin-top:4px"></div></div>
         <div class="field"><label>Priority</label><select id="ni-priority"><option value="routine">Routine</option><option value="urgent">Urgent</option><option value="stat">STAT</option></select></div>
       </div>
       <div class="field-row c2">

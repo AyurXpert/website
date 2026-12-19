@@ -4,6 +4,7 @@
 // (create_opd_procedure_bill); a doctor / nurse / therapist marks it done (never needs the payment); the orderer cancels an open order
 // with a reason. Every rule and every price is the SERVER's (order_opd_procedure, mark_opd_procedure_done, cancel_opd_procedure_order);
 // this module only shows them. DOM nodes + textContent only (procedure names and reasons are entered text); no confirm() / prompt().
+import { todayISTStr } from '../../utils/dateUtils.js';   // A2d 408 (§713 / item 45): the shared IST date helper
 import { safeErrorMessage } from '../../utils/errors.js'
 import { el } from '../billing/invoiceLayout.js'
 import { getEffectivePrice } from '../billing/effectivePrice.js'
@@ -165,7 +166,7 @@ export async function renderOpdProcedures(container, { supabase, visitId, isTrai
 export async function mountOpdProceduresToday(container, { supabase, tenantId, profile, canDone }) {
   if (!container) return
   const reload = () => mountOpdProceduresToday(container, { supabase, tenantId, profile, canDone })
-  const today = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10)   // IST date
+  const today = todayISTStr()   // IST date
   const { data: orders, error } = await supabase.from('opd_procedure_orders')
     .select('id, procedure_name, procedure_detail, ordered_at, done_at, bill_id, cancelled_at, cancel_reason, patients(name, uhid)')
     .eq('tenant_id', tenantId).eq('order_date', today).is('cancelled_at', null).order('ordered_at')

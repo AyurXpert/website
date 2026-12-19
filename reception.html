@@ -822,10 +822,17 @@ body.lab-bills-only #rx-work-pane{flex:1 1 600px!important;display:block!importa
 .wk-row,.wk-ref,.wk-out,.wk-actions,.wk-found{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .wk-panel input[type=text],.wk-panel input[type=tel],.wk-panel input[type=number],.wk-panel input[type=search],.wk-panel select{min-height:40px;border:1.5px solid var(--border);border-radius:7px;padding:0 8px;font:inherit;font-size:13px}
 .wk-panel .q-edit-btn{width:auto;min-height:40px;padding:0 10px}
-.wk-sec-t{font-size:11px;font-weight:700;color:var(--text-mid);text-transform:uppercase;letter-spacing:.3px;margin-top:4px}
+/* A2d 408 (§853): readable lists -- bold green headings, near-black names, the price beside each test, reasons as badges */
+.wk-sec-t{font-size:12px;font-weight:800;color:var(--d3-primary);text-transform:uppercase;letter-spacing:.4px;margin:12px 0 6px}
 .wk-chips{display:flex;flex-wrap:wrap;gap:5px}
-.wk-chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:4px 8px;border:1.5px solid var(--border);border-radius:12px;background:var(--white,#fff);min-height:32px}
-.wk-chip.off{opacity:.55}
+.wk-chip{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--d3-ink);padding:4px 8px;border:1.5px solid var(--border);border-radius:12px;background:var(--white,#fff);min-height:32px}
+.wk-chip.off{background:var(--d3-wait-bg);color:var(--d3-ink-2)}
+.wk-price{font-weight:700;color:var(--d3-ink-strong);margin-left:2px}
+.wk-badge{font-size:12px;font-weight:700;padding:1px 7px;border-radius:var(--d3-radius-pill);background:var(--d3-amber-bg);color:var(--d3-amber-ink)}
+.wk-badge.np{background:var(--d3-terra-bg);color:var(--d3-terra-ink)}
+.wk-total{font-size:14px;font-weight:700;color:var(--d3-ink-strong);padding:8px 0 4px}
+.wk-total .wk-est{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--d3-ink-2);margin-right:6px}
+.wk-total .wk-gst{font-size:12px;font-weight:500;color:var(--d3-ink-2);margin-left:6px}
 .wk-consent{font-size:12px;font-weight:600;color:#7a1a1a}
 .wk-msg,.wk-err{color:#a01a1a;font-size:12px}
 .wk-tests{max-height:320px;overflow-y:auto}
@@ -1392,7 +1399,7 @@ body.lab-bills-only #rx-work-pane{flex:1 1 600px!important;display:block!importa
             <div class="rx-field rx-find-wrap">
               <label class="rx-lbl" for="rx-find">Search by mobile, name or UHID (search only — nothing typed here is saved)</label>
               <span class="rx-find-ico" aria-hidden="true">🔍</span>
-              <input id="rx-find" type="search" inputmode="search" maxlength="50" autocomplete="off" placeholder="Mobile number, patient name, or UHID"/>
+              <input id="rx-find" data-search-clear="off" type="search" inputmode="search" maxlength="50" autocomplete="off" placeholder="Mobile number, patient name, or UHID"/>
               <button type="button" class="rx-clear" id="rx-find-clear" aria-label="Clear the search">✕</button>
             </div>
             <div class="field-hint" id="phone-hint" style="display:none" role="status"></div>

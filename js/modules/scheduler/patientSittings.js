@@ -1,6 +1,7 @@
 // Session 391 T1a-2 (plan §5) -- read-only: a patient's booked department-procedure sittings (Anushastra, Kshara sutra, Minor OT,
 // Shalakya, Prasuti), from the server's treatment_order_status(patient). Shown on the reception patient card and the nursing patient view;
 // no money, no action. DOM nodes + textContent only.
+import { todayISTStr } from '../../utils/dateUtils.js';   // A2d 408 (§713 / item 45): the shared IST date helper
 import { safeErrorMessage } from '../../utils/errors.js';
 
 const DEPT_KINDS = ['anushastra', 'kshara_sutra', 'minor_procedure', 'department_procedure'];
@@ -10,7 +11,7 @@ const el = (tag, style, text) => {
   if (text != null) n.textContent = text;
   return n;
 };
-const todayIst = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+const todayIst = () => todayISTStr();
 
 /** Fills container with the patient's next booked sittings (today and later); hides it when there are none. */
 export async function renderPatientSittings({ supabase, container, patientId }) {

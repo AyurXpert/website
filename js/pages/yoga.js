@@ -1,3 +1,4 @@
+import { orIlike } from '../utils/validators.js';   // A2d 408 (§873): typed search text never changes a PostgREST filter
 import { requireAuth, getCurrentTenantId, getCurrentProfile } from '../core/auth.js';
 import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
@@ -219,7 +220,7 @@ async function _searchPatients(q) {
   const { data } = await supabase.from('patients')
     .select('id,name,phone,age,gender')
     .eq('tenant_id', tenantId)
-    .or(`name.ilike.%${q}%,phone.ilike.%${q}%`)
+    .or(orIlike(['name', 'phone'], q) || 'id.is.null')
     .limit(8);
   const el = document.getElementById('search-results');
   if (!data?.length) { el.innerHTML = '<div style="padding:8px;font-size:12px;color:var(--text-muted)">No patients found</div>'; return; }

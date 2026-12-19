@@ -6,7 +6,7 @@ import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
-import { todayLocalStr } from '../utils/dateUtils.js';
+import { todayLocalStr, todayISTStr, istDateStr } from '../utils/dateUtils.js';
 import { BED_TYPE_LABELS, bedTypeLabel } from '../config/bedTypes.js';
 import { notify } from '../components/notify.js';
 import { mountFeeStructureList } from '../modules/billing/feeStructureList.js';   // Session 386b-2b (F7): ONE grouped list
@@ -108,10 +108,8 @@ if (isFeeFinalApprover(profile) || canEditFeeContent(profile)) {
   head.append(h, b); card.append(head, out);
   document.getElementById('advance-policy-card')?.after(card);
   b.addEventListener('click', async () => {
-    const to = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-    const from = new Date(to); from.setDate(from.getDate() - 31);
-    const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const { data, error } = await supabase.rpc('fee_approval_log', { p_from: iso(from), p_to: iso(to) });
+    // A2d 408 (§713): the last 31 IST days through the shared helpers
+    const { data, error } = await supabase.rpc('fee_approval_log', { p_from: istDateStr(new Date(Date.now() - 31 * 86400000)), p_to: todayISTStr() });
     out.replaceChildren();
     if (error) { out.textContent = safeErrorMessage(error, 'Could not load the approval log.'); return; }
     if (!data?.length) { out.textContent = 'No fee was approved or rejected in the last 31 days.'; return; }

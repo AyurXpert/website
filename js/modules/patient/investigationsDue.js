@@ -1,4 +1,6 @@
 import { todayISTStr } from '../../utils/dateUtils.js';
+import { escapeHtml } from '../../utils/validators.js';   // A2d 408 (§878): the module escapes with the shared helper itself; an escaper handed in is not used
+const esc = escapeHtml;
 import { AWAITING_SIGNOFF, DOCTOR_PROVISIONAL, isAwaitingSignOff, hiddenValueText } from '../lab/signOff.js';   // §267
 // Follow-up consultation layout, phase 4b (Session 295) -- "⏳ Investigations advised
 // last visit" card on doctor.html's History tab + outside-lab result entry.
@@ -33,7 +35,7 @@ export function resetInvestigationsDue() {
 export async function loadInvestigationsDue(ctx) {
   const token = ++_token;
   _ctx = ctx;
-  const { supabase, esc, prevVisits } = ctx;
+  const { supabase, prevVisits } = ctx;
   const card = document.getElementById('inv-due-card');
   if (!card) return;
   if (!prevVisits?.length) { card.hidden = true; return; }
@@ -75,12 +77,12 @@ export async function loadInvestigationsDue(ctx) {
   document.getElementById('inv-due-ref').textContent = `advised ${_fmtD(last.created_at)}`;
   document.getElementById('inv-due-body').innerHTML =
     (_orders.length || _imgOrders.length
-      ? _orders.map(o => _orderRow(o, esc)).join('') + _imgOrders.map(o => _imgRow(o, esc)).join('')
+      ? _orders.map(o => _orderRow(o)).join('') + _imgOrders.map(o => _imgRow(o)).join('')
       : '<div class="inv-empty">No lab or imaging order was placed last visit.</div>') + text;
   card.hidden = false;
 }
 
-function _testsSummary(o, esc) {
+function _testsSummary(o) {
   const items = o.lab_order_items || [];
   const withResult = items.filter(i => i.result_value !== null && i.result_value !== '');
   if (withResult.length) {
@@ -91,7 +93,7 @@ function _testsSummary(o, esc) {
   return esc([...Object.keys(byPanel), ...single].join(', ') || '—');
 }
 
-function _orderRow(o, esc) {
+function _orderRow(o) {
   let status, action = '';
   if (o.status === 'completed' && o.performed_outside) {
     status = `<span class="inv-st ok">✅ Outside lab: ${esc(o.outside_lab_name || '—')}${o.outside_report_date ? ' · ' + _fmtD(o.outside_report_date) : ''}</span>`;
@@ -106,7 +108,7 @@ function _orderRow(o, esc) {
   }
   return `<div class="inv-row">
     <div class="inv-main">
-      <div class="inv-tests">🧪 ${_testsSummary(o, esc)}</div>
+      <div class="inv-tests">🧪 ${_testsSummary(o)}</div>
       <div class="inv-meta">${status}${o.due_timing === 'next_visit' ? ' <span class="inv-tag">📅 advised for next visit</span>' : ''}</div>
       ${o.status === 'pending' && o.payment_status === 'pending' ? '<div class="inv-hint">Or send the patient to reception to pay and have it done at our lab today.</div>' : ''}
     </div>
@@ -115,7 +117,7 @@ function _orderRow(o, esc) {
 }
 
 const _MOD = { xray: 'X-Ray', usg: 'USG', ecg: 'ECG', echo: 'ECHO', doppler: 'Doppler', mri: 'MRI', ct: 'CT', outside: 'Imaging' };
-function _imgRow(o, esc) {
+function _imgRow(o) {
   const outside = o.outside_entered_at || o.is_outside_referral;
   const concl = o.impression || o.findings;
   let status, action = '';
@@ -142,7 +144,7 @@ function _imgRow(o, esc) {
 }
 
 // ── Outside-lab result modal ────────────────────────────────────────────────
-function _itemRow(it, editableName, esc) {
+function _itemRow(it, editableName) {
   return `<div class="oor-row"${it.id ? ` data-item-id="${it.id}"` : ''}>
     <input type="text" class="oor-test" value="${esc(it.test_name || '')}" placeholder="Test name" aria-label="Test name" ${editableName ? '' : 'readonly'}>
     <input type="text" class="oor-val" placeholder="Result" aria-label="Result for ${esc(it.test_name || 'test')}">
@@ -192,7 +194,6 @@ window.openOutsideImaging = function(orderId) {
 
 window.openOutsideResult = function(orderId) {
   if (!_ctx) return;
-  const { esc } = _ctx;
   _modalOrder = orderId ? _orders.find(o => o.id === orderId) || null : null;
   _resetCommon();
   // "+ Add outside report" (no order) can be either kind; an existing lab order is lab.
@@ -202,15 +203,15 @@ window.openOutsideResult = function(orderId) {
   document.getElementById('oor-img-study').textContent = '';
   document.getElementById('oor-title').textContent = _modalOrder ? 'Enter outside lab result' : 'Add outside lab report';
   document.getElementById('oor-rows').innerHTML = _modalOrder
-    ? (_modalOrder.lab_order_items || []).map(i => _itemRow(i, false, esc)).join('')
-    : _itemRow({}, true, esc);
+    ? (_modalOrder.lab_order_items || []).map(i => _itemRow(i, false)).join('')
+    : _itemRow({}, true);
   document.getElementById('oor-add-row').hidden = !!_modalOrder;
   document.getElementById('oor-overlay').style.display = 'flex';
   document.getElementById('oor-lab').focus();
 };
 window.closeOutsideResult = function() { document.getElementById('oor-overlay').style.display = 'none'; _modalOrder = null; };
 window.oorAddRow = function() {
-  document.getElementById('oor-rows').insertAdjacentHTML('beforeend', _itemRow({}, true, _ctx.esc));
+  document.getElementById('oor-rows').insertAdjacentHTML('beforeend', _itemRow({}, true));
   document.querySelector('#oor-rows .oor-row:last-child .oor-test')?.focus();
 };
 window.oorRemoveRow = function(btn) { btn.closest('.oor-row')?.remove(); };

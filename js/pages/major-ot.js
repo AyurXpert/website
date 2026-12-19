@@ -3,7 +3,7 @@ import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
-import { localDateStr, todayLocalStr, istDateTimeLocalStr, istInputToISO } from '../utils/dateUtils.js';
+import { localDateStr, todayLocalStr, istDateTimeLocalStr, istInputToISO, istMonthStr } from '../utils/dateUtils.js';
 import { notify } from '../components/notify.js';
 import { escapeHtml as _esc } from '../utils/validators.js';
 import { printDocument, docHeader } from '../utils/printDocument.js';
@@ -616,8 +616,7 @@ window.printOtRecord = async function() {
 
 // ── OT Logbook ────────────────────────────────────────────────────────────────
 window.openLogbook = function() {
-  const now = new Date();
-  document.getElementById('lb-month').value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  document.getElementById('lb-month').value = istMonthStr();   // A2d 408 (§875): the IST month, never the device's clock
   document.getElementById('logbook-overlay').style.display = 'flex';
   loadLogbook();
 };

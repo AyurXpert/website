@@ -140,7 +140,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
     <div class="search-row">
       <div class="search-field">
         <label>Name / Phone / ABHA</label>
-        <input id="pt-search" type="text" placeholder="Start typing to search…" data-oninput="debounceSearch" data-oninput-a0="@value"/>
+        <input data-search-clear id="pt-search" type="text" placeholder="Start typing to search…" data-oninput="debounceSearch" data-oninput-a0="@value"/>
       </div>
     </div>
     <div class="search-results" id="search-results"></div>
@@ -235,15 +235,17 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
         </div>
       </div>
 
+      <!-- A2d 408 (§872): the last reading is shown here, as text, when "Update vitals" opens -- never put into the boxes -->
+      <div id="anc-last-reading" role="note" hidden style="margin:4px 0 10px;padding:8px 12px;border:1px solid var(--border);border-radius:7px;background:#f5faf7;font-size:13px;color:var(--text-dark)"></div>
       <div class="section-title">Vitals & Anthropometry</div>
       <div class="field-row col4">
-        <div class="field"><label>Weight (kg)</label><input id="v-weight" type="number" step="0.1" placeholder="55.0"/></div>
-        <div class="field"><label>BP Systolic</label><input id="v-bp-sys" type="number" placeholder="120" data-oninput="assessRisk"/></div>
-        <div class="field"><label>BP Diastolic</label><input id="v-bp-dia" type="number" placeholder="80" data-oninput="assessRisk"/></div>
-        <div class="field"><label>Pulse (bpm)</label><input id="v-pulse" type="number" placeholder="80"/></div>
+        <div class="field"><label>Weight (kg)</label><input id="v-weight" type="number" step="0.1" placeholder="not entered"/></div>
+        <div class="field"><label>BP Systolic</label><input id="v-bp-sys" type="number" placeholder="not entered" data-oninput="assessRisk"/></div>
+        <div class="field"><label>BP Diastolic</label><input id="v-bp-dia" type="number" placeholder="not entered" data-oninput="assessRisk"/></div>
+        <div class="field"><label>Pulse (bpm)</label><input id="v-pulse" type="number" placeholder="not entered"/></div>
       </div>
       <div class="field-row col3">
-        <div class="field"><label>Temperature (°F)</label><input id="v-temp" type="number" step="0.1" placeholder="98.6"/></div>
+        <div class="field"><label>Temperature (°F)</label><input id="v-temp" type="number" step="0.1" placeholder="not entered"/></div>
         <div class="field"><label>Oedema</label>
           <select id="v-edema">
             <option value="absent">Absent</option>
@@ -266,7 +268,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
       <div class="section-title">Obstetric Examination</div>
       <div class="field-row col3">
         <div class="field"><label>Fundal Height (cm / weeks)</label><input id="v-fh" type="text" placeholder="e.g. 28 cm"/></div>
-        <div class="field"><label>Foetal Heart Rate (FHR)</label><input id="v-fhr" type="number" placeholder="140" data-oninput="assessRisk"/></div>
+        <div class="field"><label>Foetal Heart Rate (FHR)</label><input id="v-fhr" type="number" placeholder="not entered" data-oninput="assessRisk"/></div>
         <div class="field"><label>Foetal Movements</label>
           <select id="v-fetal-mov">
             <option value="good">Good (10+ / 12hrs)</option>
@@ -304,8 +306,8 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
 
       <div class="section-title">Investigations</div>
       <div class="field-row col4">
-        <div class="field"><label>Haemoglobin (g/dL)</label><input id="v-hb" type="number" step="0.1" placeholder="11.5" data-oninput="assessRisk"/></div>
-        <div class="field"><label>Blood Sugar (mg/dL)</label><input id="v-bs" type="text" placeholder="FBS 90 / RBS 120"/></div>
+        <div class="field"><label>Haemoglobin (g/dL)</label><input id="v-hb" type="number" step="0.1" placeholder="not entered" data-oninput="assessRisk"/></div>
+        <div class="field"><label>Blood Sugar (mg/dL)</label><input id="v-bs" type="text" placeholder="not entered (e.g. FBS / RBS and the value)"/></div>
         <div class="field"><label>Urine Albumin</label>
           <select id="v-urine-albumin" data-onchange="assessRisk">
             <option value="nil">Nil</option>

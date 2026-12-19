@@ -3,6 +3,7 @@
 // booked), ⏭ Skip (+ a new date, one call), ↔ Move, and the department head's entry without an order (open_procedure_without_order,
 // a reason, audited). The page records the register row from the started sitting (its own form); the server sets the patient, the fee,
 // the date and the doctor from the sitting. DOM nodes + textContent only; handlers on the nodes built here.
+import { todayISTStr } from '../../utils/dateUtils.js';   // A2d 408 (§713 / item 45): the shared IST date helper
 import { safeErrorMessage } from '../../utils/errors.js';
 import { openAdviseAdmission } from '../opd/adviseAdmissionPanel.js';   // Session 396 T1b-2 (Q-F27 b)
 
@@ -12,7 +13,7 @@ const el = (tag, style, text) => {
   if (text != null) n.textContent = text;
   return n;
 };
-const todayIst = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+const todayIst = () => todayISTStr();
 const STATUS = { scheduled: ['Scheduled', 'var(--green-light)', 'var(--green-deep)'], in_progress: ['In progress', '#e8eef8', '#1a4080'],
                  completed: ['Done', 'var(--green-light)', 'var(--green-deep)'], missed: ['Missed', '#fbeaea', '#8b1a1a'],
                  skipped: ['Skipped', '#f4f4f4', '#555'] };

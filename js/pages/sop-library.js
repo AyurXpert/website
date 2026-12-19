@@ -5,6 +5,7 @@ import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { todayLocalStr } from '../utils/dateUtils.js';
 import { notify } from '../components/notify.js';
+import { safeHttpUrl } from '../utils/validators.js';   // A2d 408 (§874): a stored link only through safeHttpUrl (385b rule)
 import { isNCISMType } from '../config/ncism.js';
 
 await requireAuth(['super_admin','dept_admin']);
@@ -91,7 +92,7 @@ window.renderTable = function() {
     const rv  = d.review_date ? d.review_date : '—';
     const cls = reviewClass(d.review_date);
     const bdg = {current:'b-current',draft:'b-draft',superseded:'b-superseded',withdrawn:'b-withdrawn'}[d.status]||'b-draft';
-    const urlBtn = d.file_url ? `<a href="${_esc(d.file_url)}" target="_blank" class="btn btn-outline btn-sm" style="text-decoration:none">↗ Open</a>` : '';
+    const urlBtn = safeHttpUrl(d.file_url) ? `<a href="${_esc(safeHttpUrl(d.file_url))}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="text-decoration:none">↗ Open</a>` : '';
     return `<tr>
       <td><strong>${_esc(d.sop_code||'—')}</strong></td>
       <td>${_esc(d.title)}</td>

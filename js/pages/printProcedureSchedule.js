@@ -2,6 +2,7 @@
 // every sitting with its date, time and place as it stands NOW (a reprint after a move shows the new schedule). The SERVER numbers the copies
 // (record_document_print 'procedure_schedule', fail closed): Original, then DUPLICATE COPY · No. N, the same in the header and the footer.
 // No amount, no internal reference. Paper size: paperSize.js (a size change never records a print).
+import { todayISTStr } from '../utils/dateUtils.js';   // A2d 408 (§713 / item 45): the shared IST date helper
 import { supabase } from '../core/db/supabaseClient.js'
 import { wireDelegatedEvents } from '../utils/domEvents.js'
 import { safeErrorMessage } from '../utils/errors.js'
@@ -33,7 +34,7 @@ export function buildScheduleModel(d, copy) {
   const org = d.organisation || {}, pt = d.patient || {}
   const name = org.name || 'Organisation'
   const mk = copyMarking(copy, { fmtDT })
-  const today = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10)
+  const today = todayISTStr()
   const next = (d.sittings || []).find(s => ['held', 'scheduled'].includes(s.status) && String(s.date || '') >= today)
   const rows = (d.sittings || []).map(s => ({ no: s.sitting_no, description: `${fmtD(s.date)}${s.time ? ' · ' + String(s.time).slice(0, 5) : ''}${s.place ? ' · ' + s.place : ''}`,
     qty: '', rate: '', amount: STATUS[s.status] || s.status || '—' }))

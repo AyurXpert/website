@@ -15,9 +15,11 @@
 
 import { loadInvestigationsDue, resetInvestigationsDue } from './investigationsDue.js';
 import { attachNamasteLabels } from '../../utils/namasteLabel.js';
+import { escapeHtml } from '../../utils/validators.js';
 import { AWAITING_SIGNOFF, DOCTOR_PROVISIONAL, isAwaitingSignOff, hiddenValueText } from '../lab/signOff.js';   // §267
 
-let _sb = null, _esc = s => String(s ?? '');
+let _sb = null;
+const _esc = escapeHtml;   // A2d 408 (§877 / §878): was a non-escaping default replaced at load; the passed `esc` is not used
 let _entries = [];          // merged visit + admission entries, newest first
 let _loadToken = 0;         // guards against a slow load rendering after a patient switch
 let _panelRx = [];          // prescription items of the visit open in the side panel (phase 2 copy)
@@ -52,7 +54,7 @@ export function resetVisitTimeline() {
 }
 
 export async function loadVisitTimeline({ supabase, esc, tenantId, patientId, currentVisitId, ncismCode, opdId, userId }) {
-  _sb = supabase; _esc = esc;
+  _sb = supabase;
   const token = ++_loadToken;
   const rail = document.getElementById('vh-rail');
   const list = document.getElementById('vh-list');

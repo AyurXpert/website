@@ -145,7 +145,7 @@ tr:hover td{background:#fbfdfb}
   <div class="tab-pane" id="tab-register">
     <div class="search-card">
       <div style="font-weight:600;font-size:13px;margin-bottom:10px">Search Patient</div>
-      <input type="text" id="pt-search" placeholder="Name or phone…" data-oninput="debounceSearch" data-oninput-a0="@value"
+      <input data-search-clear type="text" id="pt-search" placeholder="Name or phone…" data-oninput="debounceSearch" data-oninput-a0="@value"
         style="width:100%;height:38px;border:1.5px solid var(--border);border-radius:7px;padding:0 12px;font-size:14px;font-family:inherit"/>
       <div class="search-results" id="search-results"></div>
     </div>
@@ -197,7 +197,7 @@ tr:hover td{background:#fbfdfb}
     <!-- Patient search in modal -->
     <div class="field">
       <label>Patient *</label>
-      <input id="m-pt-search" type="text" placeholder="Search by name or phone…" data-oninput="debounceModalSearch" data-oninput-a0="@value"/>
+      <input data-search-clear id="m-pt-search" type="text" placeholder="Search by name or phone…" data-oninput="debounceModalSearch" data-oninput-a0="@value"/>
       <div id="m-search-results" class="search-results" style="display:none;max-height:180px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;margin-top:4px"></div>
       <input type="hidden" id="m-patient-id"/>
       <div id="m-patient-tag" style="display:none;margin-top:6px;padding:6px 10px;background:var(--green-light);border-radius:6px;font-size:12px;font-weight:500;color:var(--green-deep)"></div>
@@ -237,7 +237,7 @@ tr:hover td{background:#fbfdfb}
 
     <div class="field">
       <label>Referred By (Doctor)</label>
-      <input id="m-referral-search" type="text" placeholder="Search doctor by name…" data-oninput="debounceReferralSearch" data-oninput-a0="@value"/>
+      <input data-search-clear id="m-referral-search" type="text" placeholder="Search doctor by name…" data-oninput="debounceReferralSearch" data-oninput-a0="@value"/>
       <div id="m-referral-results" class="search-results" style="display:none;max-height:180px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;margin-top:4px"></div>
       <input type="hidden" id="m-referral-id"/>
       <div id="m-referral-tag" style="display:none;margin-top:6px;padding:6px 10px;background:var(--green-light);border-radius:6px;font-size:12px;font-weight:500;color:var(--green-deep)"></div>

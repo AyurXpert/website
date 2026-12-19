@@ -10,6 +10,7 @@
 // Print: js/modules/ipd/dischargePrint.js (shared with ipd.html).
 import { fetchSamsarjanaHomeChart, buildDischargeSummaryHtml, printDischargeHtml, loadDischargeSigner } from './dischargePrint.js';
 import { istDateStr } from '../../utils/dateUtils.js';
+import { escapeHtml } from '../../utils/validators.js';   // A2d 408 (§878): the module escapes with the shared helper itself; an escaper handed in is not used
 import { AWAITING_SIGNOFF, isAwaitingSignOff, hiddenValueText } from '../lab/signOff.js';   // §267: a re-opened value is hidden
 
 let _c = null;      // { supabase, esc, tenantId, userId, isTrainee, toast }
@@ -48,7 +49,7 @@ function _renderStatus() {
   const st = $('ds-status');
   const ordered = _adm.status === 'clinically_discharged';
   if (_row?.signed_at) {
-    st.innerHTML = `<span class="ipdws-sign ok" style="display:inline-flex;margin:0">✓ Signed ${_c.esc(new Date(_row.signed_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }))}${ordered ? ' · discharge ordered' : ''}</span>`;
+    st.innerHTML = `<span class="ipdws-sign ok" style="display:inline-flex;margin:0">✓ Signed ${escapeHtml(new Date(_row.signed_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }))}${ordered ? ' · discharge ordered' : ''}</span>`;
   } else if (_row) {
     st.innerHTML = `<span class="ipdws-sign wait" style="display:inline-flex;margin:0">📝 Draft saved${_row.author_is_trainee ? ' by PG/Intern' : ''} — awaiting a doctor’s signature</span>`;
   } else {
@@ -187,7 +188,7 @@ async function _prefillFromStay() {
 
 function _addMedRow(m = {}) {
   const id = ++_seq;
-  const e = _c.esc;
+  const e = escapeHtml;
   const div = document.createElement('div');
   div.className = 'ordm-row';
   div.id = `dsm-${id}`;
@@ -290,5 +291,5 @@ window.printDischargeFromRound = async function() {
   const homeChart = await fetchSamsarjanaHomeChart(_c.supabase, _adm.id);
   // Session 338: the signer's identity as stamped at signing (legacy: current verified values)
   const signer = await loadDischargeSigner(_c.supabase, _adm.id);
-  printDischargeHtml(buildDischargeSummaryHtml({ adm, admId: _adm.id, tenant, homeChart, esc: _c.esc, signer }));
+  printDischargeHtml(buildDischargeSummaryHtml({ adm, admId: _adm.id, tenant, homeChart, signer }));
 };

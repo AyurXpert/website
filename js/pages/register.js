@@ -1,8 +1,5 @@
-import { registerTenant } from '../core/auth.js';
-import { supabase } from '../core/db/supabaseClient.js';
 import { isValidEmail, isValidPhone, validatePassword } from '../utils/validators.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
-import { isNCISMType } from '../config/ncism.js';
 import { scorePasswordStrength, checkPasswordPwned, isObviouslyWeak } from '../utils/passwordSecurity.js';
 
 wireDelegatedEvents();
@@ -328,61 +325,13 @@ window.handleStep3Btn = async function(btn) {
    REGISTRATION
 ───────────────────────────────────────── */
 window.handleRegister = async function(btn) {
+  // A2d 408 (§667): an organisation is created only by AyurXpert (the platform admin, session 379a: register_tenant has no browser
+  // EXECUTE). This page used to sign the person up first and then fail, leaving an orphan sign-in account (and, with "Confirm email"
+  // ON, an unconfirmed one plus a confirmation mail). It now signs no one up and writes nothing.
   clearAlert();
-  setLoading(btn, true);
-  try {
-    const result = await registerTenant({
-      tenantName: document.getElementById('org-name').value.trim(),
-      tenantType: selectedOrgType,
-      fullName:   document.getElementById('admin-name').value.trim(),
-      email:      document.getElementById('admin-email').value.trim(),
-      password:   document.getElementById('admin-password').value,
-      phone:      document.getElementById('admin-phone').value.trim(),
-      city:       document.getElementById('org-city').value.trim(),
-      state:      document.getElementById('org-state').value,
-    });
-    if (!result.success) { showAlert(result.error || 'Registration failed. Please try again.'); setLoading(btn,false); return; }
-
-    const updates = {};
-    const tagline = document.getElementById('org-tagline').value.trim();
-    const address = document.getElementById('org-address').value.trim();
-    const gstin   = document.getElementById('org-gstin').value.trim();
-    if (tagline)   updates.tagline      = tagline;
-    if (address)   updates.full_address = address;
-    if (gstin)     updates.gstin        = gstin;
-    if (gpsCoords) { updates.lat = gpsCoords.lat; updates.lng = gpsCoords.lng; }
-
-    const logoFile = document.getElementById('logo-file').files[0];
-    if (logoFile) {
-      const ext  = logoFile.name.split('.').pop().toLowerCase();
-      const path = `${result.tenant.id}/logo.${ext}`;
-      const { error: uploadErr } = await supabase.storage.from('tenant-logos').upload(path, logoFile, { upsert:true });
-      if (!uploadErr) {
-        const { data: urlData } = supabase.storage.from('tenant-logos').getPublicUrl(path);
-        updates.logo_url = urlData.publicUrl;
-      }
-    }
-    if (Object.keys(updates).length) await supabase.from('tenants').update(updates).eq('id', result.tenant.id);
-
-    document.getElementById('tenant-code-display').textContent = result.tenant.tenant_code || '—';
-    if (isNCISMType(selectedOrgType)) {
-      document.getElementById('ncism-badge').style.display = 'inline-block';
-      document.getElementById('success-subtitle').innerHTML =
-        `Your Ayurveda college portal is live.<br>Set up your NCISM intake &amp; PG capacity from your dashboard's Subscription tab, then share the code below with your staff so they can join.`;
-      localStorage.setItem('ax_post_reg_open_subscription', '1');
-    }
-    document.getElementById('progress').style.display  = 'none';
-    document.getElementById('sel-chip').style.display  = 'none';
-    [1,2,3].forEach(i => { const el = document.getElementById(`step-${i}`); if(el) el.style.display='none'; });
-    document.getElementById('alert').classList.remove('show');
-    document.getElementById('success-screen').style.display = 'block';
-    window.scrollTo({ top:0, behavior:'smooth' });
-
-  } catch(err) {
-    console.error('Registration error:', err);
-    showAlert('Something went wrong. Please check your details and try again.');
-    setLoading(btn, false);
-  }
+  setLoading(btn, false);
+  showAlert('New organisations are created by AyurXpert. No account has been created. Please write to support@ayurxpert.com '
+    + 'with your organisation\'s name, type and city, and we will set it up and send the first administrator an invitation.');
 };
 
 /* ─────────────────────────────────────────

@@ -7,6 +7,7 @@
 // procedures ("booked sittings") and the quick procedures offered in OPD ("today, no booking": 1-30 dated sittings, the first today, no slot,
 // each paid at reception before it is done -- D19-a). A Kshara sutra course of 2+ sittings names its thread-change fee here (D20, required).
 // Every order goes to reception; it is paid before it is performed. The 386d-1 quick box is retired.
+import { todayISTStr } from '../../utils/dateUtils.js';   // A2d 408 (§713 / item 45): the shared IST date helper
 import { safeErrorMessage } from '../../utils/errors.js';
 
 const el = (tag, style, text) => {
@@ -19,7 +20,7 @@ const KIND = { anushastra: 'Anushastra', kshara_sutra: 'Kshara sutra', minor_pro
                opd_procedure: 'today, no booking' };
 const BASIS = [['opd', 'OPD'], ['day_care', 'Day Care'], ['admission', 'Admission']];
 const SIDE = [['', '— (no side)'], ['bilateral', 'Both sides'], ['right', 'Right'], ['left', 'Left']];
-const todayIst = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+const todayIst = () => todayISTStr();
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // 'YYYY-MM-DD' -> '29 Nov' (F13)
 function shortDate(iso) {

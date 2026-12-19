@@ -376,7 +376,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
           <div class="field">
             <label>Search by Phone or Name</label>
             <div class="search-box">
-              <input id="pt-search" type="text" placeholder="Enter phone number or patient name"
+              <input data-search-clear id="pt-search" type="text" placeholder="Enter phone number or patient name"
                 data-oninput="onPatientSearch" data-oninput-a0="@value" autocomplete="off"/>
               <div class="search-spinner" id="search-spinner"></div>
             </div>
@@ -1185,7 +1185,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
 
   <!-- Filter bar -->
   <div class="filter-bar">
-    <input id="filter-search" type="text" placeholder="Search patient name…"
+    <input data-search-clear id="filter-search" type="text" placeholder="Search patient name…"
       data-oninput="applyFilters" style="width:200px"/>
     <select id="filter-dept" data-onchange="applyFilters">
       <option value="">All Departments</option>

@@ -1,8 +1,10 @@
+import { orIlike } from '../utils/validators.js';   // A2d 408 (§873): typed search text never changes a PostgREST filter
 import { requireAuth, getCurrentProfile, getCurrentTenantId, getCurrentTenant } from '../core/auth.js';
 import { canRecordClinical, allergyVerifyNote } from '../utils/clinicalWriters.js';   // Session 406 (§841): verify a reported allergy
 import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
-import { escapeHtml as _esc } from '../utils/validators.js';
+import { escapeHtml as _esc, safeHttpUrl } from '../utils/validators.js';
+import { formatINR } from '../utils/money.js';   // A2d 408 (§853)
 import { genderLabel } from '../utils/gender.js';   // Session 371B
 import { SWASTHYA_NAMC, swasthyaIcd10ForAge } from '../config/healthyVisit.js';   // Session 807 (TODO §807)
 import { wireDelegatedEvents } from '../utils/domEvents.js';
@@ -15,7 +17,7 @@ import { deptRangeModel } from '../modules/screening/deptStrip.js';   // D3: the
 import { addOpdBillFeeItems } from '../modules/billing/opdBillItems.js';
 import { getOpdBillingRegime } from '../modules/billing/opdGstBilling.js';
 import { getEffectivePrice } from '../modules/billing/effectivePrice.js';
-import { LAB_PANELS, computeLabBillingLines, findUnpricedTests, loadLabPriceBook } from '../modules/billing/labBilling.js';
+import { LAB_PANELS, computeLabBillingLines, findUnpricedTests, loadLabPriceBook, bookTest } from '../modules/billing/labBilling.js';
 import { loadFeeSelect, feeIdOf } from '../modules/billing/feeSelect.js';   // Session 386b-2a
 import { openIpdRound, closeIpdRound, getOpenIpdAdmission, refreshIpdInvestigations, askLeaveIpdRound } from '../modules/ipd/wardRounds.js';
 import { computeRoomTariff } from '../modules/billing/roomTariff.js';
@@ -1048,7 +1050,7 @@ async function loadQueue() {
         ${isTele ? '<span class="badge" style="background:#dbeafe;color:#1d4ed8">🎥 TELE</span>' : ''}
       </div>
       <div class="q-complaint">${_esc(v.chief_complaint || '—')}</div>
-      ${isTele ? `<div style="margin-top:6px"><a href="${_esc(meetUrl)}" target="_blank" rel="noopener" data-onclick="_stopProp" data-onclick-a0="@event" style="display:inline-flex;align-items:center;gap:5px;background:#2563eb;color:#fff;border-radius:7px;padding:5px 12px;font-size:12px;font-weight:600;text-decoration:none">🎥 Join Call</a></div>` : ''}
+      ${isTele ? `<div style="margin-top:6px"><a href="${_esc(safeHttpUrl(meetUrl) || '#')}" target="_blank" rel="noopener" data-onclick="_stopProp" data-onclick-a0="@event" style="display:inline-flex;align-items:center;gap:5px;background:#2563eb;color:#fff;border-radius:7px;padding:5px 12px;font-size:12px;font-weight:600;text-decoration:none">🎥 Join Call</a></div>` : ''}
     </div>`;
   }).join('');
 }
@@ -1309,7 +1311,7 @@ async function searchPastPatients(query) {
     supabase.from('patients')
       .select('id, uhid, name, phone, abha_number, abha_address')
       .eq('tenant_id', tenantId)
-      .or(`name.ilike.%${query}%,phone.ilike.%${query}%`)
+      .or(orIlike(['name', 'phone'], query, { min: 1 }) || 'id.is.null')   // searched from 1 character before 408 too
       .limit(15),
     supabase.from('visits')
       .select('patient_id, chief_complaint, created_at, patients(id, uhid, name, phone, abha_number, abha_address)')
@@ -5800,7 +5802,8 @@ function _dxSearch(inputId, dropdownId, badgeId, table, codeField, termField, su
     const q = inp.value.trim();
     if (q.length < 2) { dd.classList.remove('open'); dd.innerHTML = ''; return; }
     _timer = setTimeout(async () => {
-      const orStr = `${codeField}.ilike.%${q}%,${termField}.ilike.%${q}%${subField ? ',' + subField + '.ilike.%' + q + '%' : ''}`;
+      const orStr = orIlike([codeField, termField, subField].filter(Boolean), q);   // A2d 408 (§873)
+      if (!orStr) { dd.classList.remove('open'); dd.innerHTML = ''; return; }
       const { data, error: dbErr } = await supabase.from(table)
         .select('*')
         .or(orStr)
@@ -9864,6 +9867,7 @@ async function _billLabOrder(labSelected, labOrderId) {
 // its panel association (null = individually selected) since that's a
 // deliberate choice on that one test, separate from the bundle.
 let _labSelected = new Map();
+let _labBook = null;   // A2d 408 (§853): the price book for the order list's prices and estimate (null = could not load)
 // Session 297 -- set only when openLabOrderModal() borrowed its patient/visit context
 // from an open IPD ward round (see that function + closeLabOrderModal()).
 let _labOrderIpdAdm = null;
@@ -9883,6 +9887,7 @@ async function _loadLabOrderCatalog() {
 }
 window.openLabOrderModal = async function openLabOrderModal() {
   await _loadLabOrderCatalog();   // Session 363: the organisation's catalogue
+  { const b = await loadLabPriceBook(supabase); _labBook = b.error ? null : b; }   // A2d 408 (§853): the prices shown + the estimate
   // Session 297 -- reused as-is from an open IPD ward round: borrow the admission's
   // patient/visit the same way openPkWizardForAdmission() does (see that function's
   // comment). Only kicks in when no OPD consultation is already the active context.
@@ -9906,16 +9911,40 @@ window.openLabOrderModal = async function openLabOrderModal() {
       ${p.label}
     </button>`).join('');
   // Build test checkboxes by category
-  document.getElementById('lo-cats').innerHTML = Object.entries(LAB_CATALOG).map(([cat, tests]) =>
-    `<div style="margin-bottom:10px">
-      <div style="font-size:11px;font-weight:600;color:var(--text-mid);margin-bottom:5px">${LAB_CAT_LABEL[cat]||cat}</div>
-      <div style="display:flex;flex-wrap:wrap;gap:5px">
-        ${tests.map(t => `<label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:3px 8px;border:1.5px solid var(--border);border-radius:12px;cursor:pointer;background:var(--white)">
-          <input type="checkbox" value="${t}" data-cat="${cat}" data-onchange="toggleLabTest" data-onchange-a0="${_esc(t)}" data-onchange-a1="@checked" style="accent-color:#1a4080"/>
-          ${t}
-        </label>`).join('')}
-      </div>
-    </div>`).join('');
+  // A2d 408 (§874): built from DOM nodes -- the test and section names come from the organisation's catalogue (editable by staff),
+  // so they are set as text / attribute values, never parsed as HTML. Same look, same attributes, same delegated toggleLabTest.
+  document.getElementById('lo-cats').replaceChildren(...Object.entries(LAB_CATALOG).map(([cat, tests]) => {
+    const sec = document.createElement('div');
+    sec.style.marginBottom = '10px';
+    const head = document.createElement('div');
+    head.style.cssText = 'font-size:12px;font-weight:800;color:var(--green-deep);margin:4px 0 6px;letter-spacing:.3px';   // §853: bold green
+    head.textContent = LAB_CAT_LABEL[cat] || cat;
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px';
+    row.append(...tests.map(t => {
+      const lab = document.createElement('label');
+      lab.style.cssText = 'display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:var(--text-dark);padding:3px 8px;border:1.5px solid var(--border);border-radius:12px;cursor:pointer;background:var(--white)';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.value = t;
+      cb.dataset.cat = cat;
+      cb.dataset.onchange = 'toggleLabTest';
+      cb.dataset.onchangeA0 = t;
+      cb.dataset.onchangeA1 = '@checked';
+      cb.style.accentColor = '#1a4080';
+      lab.append(cb, document.createTextNode(' ' + t));
+      if (_labBook) {   // §853: the price beside the test, or a "No price" badge (the test can still be ordered)
+        const e = bookTest(_labBook, t);
+        const p = document.createElement('span');
+        if (e?.fee_id) { p.style.cssText = 'font-weight:700;color:var(--green-deep)'; p.textContent = formatINR(Number(e.price) || 0); }
+        else { p.style.cssText = 'font-size:12px;font-weight:700;padding:0 6px;border-radius:999px;background:var(--d3-terra-bg);color:var(--d3-terra-ink)'; p.textContent = 'No price'; }
+        lab.append(p);
+      }
+      return lab;
+    }));
+    sec.append(head, row);
+    return sec;
+  }));
   updateLabCount();
   document.getElementById('lab-order-overlay').style.display = 'flex';
 };
@@ -9939,6 +9968,14 @@ window.toggleLabTest = function(name, checked) {
 
 function updateLabCount() {
   document.getElementById('lo-count').textContent = _labSelected.size;
+  // A2d 408 (§853): the estimate by the billing rule (a complete panel = its panel fee); the server prices the order itself
+  const est = document.getElementById('lo-estimate');
+  if (!est) return;
+  if (!_labSelected.size) { est.textContent = ''; return; }
+  if (!_labBook) { est.textContent = ' · Estimate: prices could not be loaded'; return; }
+  const { lines, unmatched } = computeLabBillingLines(_labSelected, _labBook);
+  const sum = lines.reduce((s, l) => s + (Number(l.price) || 0), 0);
+  est.textContent = ` · Estimate ${formatINR(sum)} + GST where applicable` + (unmatched.length ? ` · ${unmatched.length} with no price` : '');
 }
 
 window.closeLabOrderModal = function() {
@@ -10308,7 +10345,7 @@ async function loadMediaList() {
     const href = signed?.signedUrl || '#';
     return `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #f0f4f2">
         <span style="font-size:20px">${m.media_type==='video'?'🎥':'🖼️'}</span>
-        <div style="flex:1"><a href="${_esc(href)}" target="_blank" style="color:var(--green-mid);font-size:13px;font-weight:500">${_esc(m.caption||'Unnamed')}</a>
+        <div style="flex:1"><a href="${_esc(safeHttpUrl(href) || '#')}" target="_blank" style="color:var(--green-mid);font-size:13px;font-weight:500">${_esc(m.caption||'Unnamed')}</a>
         <div style="font-size:11px;color:var(--text-muted)">${_esc(m.media_type)} · Consent: ${m.consent_obtained?'✓ Yes':'⚠ Not recorded'} · Academic use: ${m.academic_use_approved?'✓':'✗'}</div></div>
       </div>`;
   }));

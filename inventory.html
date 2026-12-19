@@ -305,7 +305,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
   <div class="toolbar">
     <div class="search-wrap">
       <span class="search-icon">⌕</span>
-      <input type="text" id="search" placeholder="Search name, brand, indication…" autocomplete="off"/>
+      <input data-search-clear type="text" id="search" placeholder="Search name, brand, indication…" autocomplete="off"/>
     </div>
     <select class="filter-select" id="filter-cat">
       <option value="">All Categories</option>
@@ -496,7 +496,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
       <div class="tag-input-wrap" id="tag-wrap">
         <div class="tags-area" id="tags-area"></div>
         <div class="tag-input-row" style="position:relative">
-          <input type="text" id="tag-input" placeholder="Search NAMC disease / indication…" maxlength="80" autocomplete="off"/>
+          <input data-search-clear type="text" id="tag-input" placeholder="Search NAMC disease / indication…" maxlength="80" autocomplete="off"/>
           <button class="tag-add-btn" id="tag-add-btn" disabled>Add</button>
           <div id="namc-suggestions" class="namc-suggestions"></div>
         </div>

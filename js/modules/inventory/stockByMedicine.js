@@ -1,3 +1,4 @@
+import { todayISTStr } from '../../utils/dateUtils.js';   // A2d 408 (§713 / item 45): the shared IST date helper
 // Real batches (Session 331): a medicine can have several inventory rows -- one per batch (opening stock,
 // or a batch received through receive_stock()). Screens that list or sell MEDICINES use this to see one
 // entry per medicine: total sellable stock and the price of the batch that sells first.
@@ -10,7 +11,7 @@ const _byFirstOut = (a, b) =>
   || (a.inward_date || '9999-12-31').localeCompare(b.inward_date || '9999-12-31')
   || String(a.id).localeCompare(String(b.id));
 
-const _todayIST = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });   // YYYY-MM-DD
+const _todayIST = () => todayISTStr();   // YYYY-MM-DD
 
 // rows: inventory rows (must include id, medicine_id, stock_quantity, expiry_date, is_student_batch when selected).
 // Returns one object per medicine: the first-out sellable batch's columns, with stock_quantity = total sellable

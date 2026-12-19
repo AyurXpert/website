@@ -2,6 +2,7 @@
 // Every entry is recorded from a started sitting of a doctor's treatment order (Today's sittings → ▶ Start), or by the department head
 // without an order (a reason, audited). The server writes the record (save_dept_procedure_record) and sets the patient, the procedure,
 // the date and the doctor from the sitting; a correction is a new entry (correct_dept_procedure_record). DOM nodes + textContent only.
+import { istDateStr } from '../utils/dateUtils.js';   // A2d 408 (§713 / item 45): the shared IST date helper
 import { requireAuth, getCurrentTenantId } from '../core/auth.js';
 import { initNavbar } from '../components/navbar.js';
 import { supabase } from '../core/db/supabaseClient.js';
@@ -64,7 +65,7 @@ $('r-save').addEventListener('click', async () => {
 async function loadRecords() {
   const box = $('records');
   box.replaceChildren(el('div', 'muted', 'Loading…'));
-  const since = new Date(Date.now() + 330 * 60000 - 30 * 86400000).toISOString().slice(0, 10);
+  const since = istDateStr(new Date(Date.now() - 30 * 86400000));
   const { data, error } = await supabase.from('dept_procedure_records')
     .select('id, procedure_name, procedure_date, side, site, procedure_notes, status, corrects_id, correction_reason, entered_without_order, department_id, patient_id')
     .eq('tenant_id', tenantId).gte('procedure_date', since).order('procedure_date', { ascending: false }).order('created_at', { ascending: false }).limit(200);
@@ -148,7 +149,7 @@ initSlots();
 
 // D2-10: the Medical Superintendent's list of entries without an order (procedures_without_order: the MS or the Super Admin; the server refuses others)
 {
-  const ist = d => new Date(Date.now() + 330 * 60000 - d * 86400000).toISOString().slice(0, 10);
+  const ist = d => istDateStr(new Date(Date.now() - d * 86400000));   // the IST date d days ago
   $('wo-from').value = ist(6); $('wo-to').value = ist(0);
   $('wo-show').addEventListener('click', async () => {
     const box = $('wo-list');

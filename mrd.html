@@ -164,7 +164,7 @@ tr:hover td{background:#f8fdf9}
   <!-- ── TAB: PATIENT RECORDS ─────────────────────────── -->
   <div class="tab-pane active" id="tab-records">
     <div class="search-box">
-      <input id="rec-search" type="text" placeholder="Search patient by name, phone, or UHID"
+      <input data-search-clear id="rec-search" type="text" placeholder="Search patient by name, phone, or UHID"
         data-oninput="searchPatients" autocomplete="off"/>
       <button class="btn btn-primary" data-onclick="searchPatients">Search</button>
     </div>
@@ -259,7 +259,7 @@ tr:hover td{background:#f8fdf9}
   <!-- ── TAB: IPD REGISTRY ─────────────────────────────── -->
   <div class="tab-pane" id="tab-ipd">
     <div class="filter-bar">
-      <input id="ipd-search" type="text" placeholder="Search patient name…" data-oninput="filterIPD" style="width:200px"/>
+      <input data-search-clear id="ipd-search" type="text" placeholder="Search patient name…" data-oninput="filterIPD" style="width:200px"/>
       <select id="ipd-status" data-onchange="filterIPD">
         <option value="">All Statuses</option>
         <option value="admitted">Admitted</option>

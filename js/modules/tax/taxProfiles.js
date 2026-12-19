@@ -12,6 +12,7 @@
 // a rate not in the platform's usual list needs a tick ("X% is not one of the usual GST rates -- confirm"); D5 never back-dated; D9 the
 // name can change only before the first approval, the description always, no Deactivate button. No GST rate is written in this file.
 // DOM nodes + textContent only; no native confirm() / alert(); every message in-page.
+import { todayISTStr } from '../../utils/dateUtils.js';   // A2d 408 (§713 / item 45): the shared IST date helper
 import { safeErrorMessage } from '../../utils/errors.js';
 import { el } from '../pharmacy/returnPanel.js';
 import { isTaxMaker } from '../pharmacy/itemTax.js';
@@ -19,7 +20,7 @@ import { isTaxMaker } from '../pharmacy/itemTax.js';
 const btn = (label, cls, onClick, attrs = {}) => { const b = el('button', { type: 'button', class: cls, ...attrs }, label); b.addEventListener('click', onClick); return b; };
 let _n = 0;
 const uid = p => `${p}-${++_n}`;
-const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+const istToday = () => todayISTStr();
 const fmtD = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'; // ist-ok: local calendar date, same day everywhere
 const when = iso => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 const num = v => Number(Number(v).toFixed(3));                  // 2.50 -> 2.5, 0.125 stays

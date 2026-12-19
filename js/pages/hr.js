@@ -2,7 +2,7 @@ import { createClient } from '../../vendor/supabase@2.110.0/supabase-js.min.js';
 import { requireAuth, hasModule, getCurrentProfile, getCurrentTenantId } from '../core/auth.js';
 import { initNavbar } from '../components/navbar.js';
 import { ENV } from '../config/env.js';
-import { escapeHtml as _esc } from '../utils/validators.js';
+import { escapeHtml as _esc, safeHttpUrl } from '../utils/validators.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { localDateStr, todayLocalStr, istMonthStr, istDateOf } from '../utils/dateUtils.js';
@@ -588,7 +588,7 @@ window.renderTraining = function() {
     <td style="font-size:12px">${_esc(t.conducted_by||'—')}</td>
     <td style="text-align:center">${t.duration_hours||'—'}</td>
     <td style="text-align:center">${t.score!=null ? t.score+'%' : '—'}</td>
-    <td style="font-size:12px">${t.certificate_url ? `<a href="${_esc(t.certificate_url)}" target="_blank" style="color:var(--green-mid)">View</a>` : '—'}</td>
+    <td style="font-size:12px">${safeHttpUrl(t.certificate_url) ? `<a href="${_esc(safeHttpUrl(t.certificate_url))}" target="_blank" rel="noopener" style="color:var(--green-mid)">View</a>` : '—'}</td>
   </tr>`).join('') || '<tr><td colspan="9" class="empty">No training records found</td></tr>';
 };
 

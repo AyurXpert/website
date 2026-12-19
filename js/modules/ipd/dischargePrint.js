@@ -7,6 +7,7 @@
 import { printDocument } from '../../utils/printDocument.js';
 import { identityLines, identityOrLive } from '../../utils/signerIdentity.js';
 import { staffName } from '../../utils/prescriberName.js';
+import { escapeHtml } from '../../utils/validators.js';   // A2d 408 (§878): the module escapes with the shared helper itself; an escaper handed in is not used
 
 // Session 338: the signer of an admission's discharge summary -- the identity STAMPED when it was signed
 // (ipd_discharge_summaries.signer_identity), else (signed before 338) the signer's current verified values.
@@ -74,15 +75,16 @@ export async function fetchSamsarjanaHomeChart(supabase, admId) {
 
 const _daysSince = ts => ts ? Math.max(0, Math.floor((Date.now() - new Date(ts).getTime()) / 86400000)) : 0;
 
-const _block = (esc, label, text) => text ? `
+const _block = (label, text) => text ? `
   <div style="border:1px solid #c8ddd0;border-top:none;padding:8px 14px">
     <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#4a6352;margin-bottom:3px">${label}</div>
-    <div style="font-size:12px;white-space:pre-wrap">${esc(text)}</div>
+    <div style="font-size:12px;white-space:pre-wrap">${escapeHtml(text)}</div>
   </div>` : '';
 
 // adm: ipd_admissions row with patients/beds/departments/profiles embeds (profiles = the
 // admitting doctor). tenant: sessionStorage ayurxpert_tenant. esc: HTML escaper.
-export function buildDischargeSummaryHtml({ adm, admId, tenant, homeChart, esc, signerName, signer }) {
+export function buildDischargeSummaryHtml({ adm, admId, tenant, homeChart, signerName, signer }) {   // an `esc` passed in is ignored (§878)
+  const esc = escapeHtml;
   const pt   = adm.patients || {};
   const bed  = adm.beds || {};
   const dept = adm.departments || {};
@@ -141,13 +143,13 @@ export function buildDischargeSummaryHtml({ adm, admId, tenant, homeChart, esc, 
     ${adm.discharge_diagnosis_ayurveda ? `<div style="padding:8px 14px;border-right:1px solid #c8ddd0"><div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#4a6352;margin-bottom:2px">Final Ayurvedic Diagnosis</div><div style="font-weight:600">${esc(adm.discharge_diagnosis_ayurveda)}</div></div>` : '<div></div>'}
     ${adm.discharge_diagnosis_icd10 ? `<div style="padding:8px 14px"><div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#4a6352;margin-bottom:2px">ICD-10 Code</div><div>${esc(adm.discharge_diagnosis_icd10)}</div></div>` : '<div></div>'}
   </div>` : ''}
-  ${_block(esc, 'Course in Hospital', adm.discharge_course)}
-  ${_block(esc, 'Treatment Given', adm.discharge_treatment_given)}
-  ${_block(esc, 'Panchakarma / Procedures Performed', adm.discharge_pk_procedures)}
-  ${_block(esc, 'Investigations', adm.discharge_investigations)}
-  ${_block(esc, 'Condition at Discharge', adm.discharge_condition ? adm.discharge_condition.charAt(0).toUpperCase() + adm.discharge_condition.slice(1) : '')}
-  ${_block(esc, 'Medications on Discharge (with Anupana)', adm.discharge_medications)}
-  ${_block(esc, "Pathya (Do's) &amp; Apathya (Don'ts)", adm.discharge_pathya_apathya)}
+  ${_block('Course in Hospital', adm.discharge_course)}
+  ${_block('Treatment Given', adm.discharge_treatment_given)}
+  ${_block('Panchakarma / Procedures Performed', adm.discharge_pk_procedures)}
+  ${_block('Investigations', adm.discharge_investigations)}
+  ${_block('Condition at Discharge', adm.discharge_condition ? adm.discharge_condition.charAt(0).toUpperCase() + adm.discharge_condition.slice(1) : '')}
+  ${_block('Medications on Discharge (with Anupana)', adm.discharge_medications)}
+  ${_block("Pathya (Do's) &amp; Apathya (Don'ts)", adm.discharge_pathya_apathya)}
   ${homeChart ? `
   <div style="border:1px solid #c8ddd0;border-top:none;padding:8px 14px">
     <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#4a6352;margin-bottom:3px">🏠 Samsarjana Krama — Home Diet Chart (${esc(homeChart.grade.charAt(0).toUpperCase() + homeChart.grade.slice(1))} Shuddhi)</div>

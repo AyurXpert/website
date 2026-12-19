@@ -1277,7 +1277,7 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
 
     <!-- Search -->
     <div style="padding:6px 10px;border-bottom:1px solid var(--border);flex-shrink:0">
-      <input id="q-search" type="text" placeholder="🔍 Search past patients…"
+      <input data-search-clear id="q-search" type="text" placeholder="🔍 Search past patients…"
         style="width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px;color:var(--text-main);outline:none;font-family:'DM Sans',sans-serif;background:#fafdf8"
         data-oninput="onQueueSearch" data-oninput-a0="@value">
     </div>
@@ -3447,7 +3447,7 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
             <div class="field">
               <label>Search Ayurveda Diagnosis <span style="font-weight:400;color:var(--text-mid)">(Sanskrit / English keyword or NAMC code)</span></label>
               <div class="dx-search-wrap">
-                <input id="d-namc-search" class="dx-search-input" type="text"
+                <input data-search-clear id="d-namc-search" class="dx-search-input" type="text"
                        placeholder="e.g. Sandhigata, joint pain, AY-DIS…" autocomplete="off"/>
                 <span class="dx-search-icon">🔍</span>
                 <div id="d-namc-dropdown" class="dx-dropdown" role="listbox"></div>
@@ -3477,7 +3477,7 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
             <div class="field" style="margin-top:12px">
               <label>ICD-10 Code <span style="font-weight:400;color:var(--text-mid)">(optional — search by code or keyword)</span></label>
               <div class="dx-search-wrap">
-                <input id="d-icd10-search" class="dx-search-input" type="text"
+                <input data-search-clear id="d-icd10-search" class="dx-search-input" type="text"
                        placeholder="e.g. M19, cholera, A00…" autocomplete="off"/>
                 <span class="dx-search-icon">🔍</span>
                 <div id="d-icd10-dropdown" class="dx-dropdown" role="listbox"></div>
@@ -3967,7 +3967,7 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
               </div>
               <div class="field">
                 <label>Other Therapies</label>
-                <input type="text" id="pk-other-search" placeholder="🔍 Search Other Therapies…" autocomplete="off"
+                <input data-search-clear type="text" id="pk-other-search" placeholder="🔍 Search Other Therapies…" autocomplete="off"
                   data-oninput="_pkFilterOtherTherapies" data-oninput-a0="@this"
                   style="width:100%;max-width:340px;height:34px;border:1.5px solid var(--border);border-radius:20px;padding:0 14px;font-size:12.5px;margin-bottom:8px"/>
                 <div class="pathya-chips" id="pk-chips-other"></div>
@@ -4891,6 +4891,8 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
       <div id="lo-cats"></div>
       <div style="margin-top:12px;padding:10px 12px;background:var(--blue-light);border-radius:8px;font-size:12px;color:var(--blue)">
         Selected: <strong><span id="lo-count">0</span> tests</strong>
+        <!-- A2d 408 (§853): the running estimate (the server still prices the order) -->
+        <span id="lo-estimate" role="status" aria-live="polite"></span>
       </div>
     </div>
     <div class="mha-modal-foot">

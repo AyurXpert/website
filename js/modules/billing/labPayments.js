@@ -7,6 +7,7 @@
 //   Lists    list_lab_outstanding() (reception, cashier, accountant, finance manager, Super Admin; the MS views) and list_lab_waivers().
 // In-page panels only (no confirm() / prompt() in a money flow); built from DOM nodes + textContent. Who sees which button:
 // js/utils/staffPowers.js (the server decides).
+import { istMonthStr } from '../../utils/dateUtils.js';   // A2d 408 (§713 / item 45): the shared IST date helper
 import { safeErrorMessage } from '../../utils/errors.js';
 import { computeLabBillingLines, labItemsToSelection, loadLabPriceBook } from './labBilling.js';
 import { canWaiveLabBill } from '../../utils/staffPowers.js';
@@ -153,8 +154,7 @@ export async function loadLabWaivers({ supabase, container, countEl }) {
   const head = el('div', 'display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:8px');
   const m = el('input', 'height:36px;padding:0 8px;border:1.5px solid var(--border);border-radius:7px');
   m.type = 'month'; m.id = 'lw-month';
-  const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-  m.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  m.value = istMonthStr();
   const lab = el('label', 'display:flex;flex-direction:column;font-size:12px;font-weight:600;color:var(--text-mid)', 'Month');
   lab.htmlFor = 'lw-month';
   lab.append(m);

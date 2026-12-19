@@ -21,11 +21,13 @@
 // Imaging has no payment_status column (TODO_LATER.md §80) — shown as "Billing not tracked".
 
 import { todayISTStr, istDayRangeUTC } from '../../utils/dateUtils.js';
+import { escapeHtml } from '../../utils/validators.js';
 import { prescriberName } from '../../utils/prescriberName.js';
 import { attachNamasteLabels, ayurvedaDiagnosisText } from '../../utils/namasteLabel.js';
 import { AWAITING_SIGNOFF, DOCTOR_PROVISIONAL, isAwaitingSignOff, hiddenValueText } from '../lab/signOff.js';   // §267
 
-let _sb = null, _esc = s => String(s ?? '');
+let _sb = null;
+const _esc = escapeHtml;   // A2d 408 (§877 / §878): was a non-escaping default replaced at load; the passed `esc` is not used
 let _tenantId = null, _userId = null;
 let _pageRows = [];       // current page's list rows, cached for detail lookup by visit_id
 let _page = 0;
@@ -56,7 +58,7 @@ export function resetMyPatients() {
 }
 
 export function loadMyPatients({ supabase, esc, tenantId, userId }) {
-  _sb = supabase; _esc = esc; _tenantId = tenantId; _userId = userId;
+  _sb = supabase; _tenantId = tenantId; _userId = userId;
   _filterFrom = todayISTStr(); _filterTo = todayISTStr(); _page = 0;
   _fetchAndRenderList();
 }

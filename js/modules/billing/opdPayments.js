@@ -6,6 +6,7 @@
 // page (printReceipt.html) IPD payments already use. Used by reception's queue and
 // finance's Outstanding list.
 import { billCategory } from './billCategory.js';
+import { escapeHtml } from '../../utils/validators.js';   // A2d 408 (§878): the module escapes with the shared helper itself; an escaper handed in is not used
 
 // Who may print / reprint bills and receipts and use "Visits & Bills" (Session 328) = the database's own list in
 // record_document_print() / search_visits_bills(); doctors and nurses are deliberately NOT on it (financial records).
@@ -80,7 +81,8 @@ export function isCombinedPayment(bill, payments) {
 // Reprint buttons for one bill: its bill, and its receipt when a payment was recorded against it.
 // ids are uuids from our own queries; the receipt number is escaped by the caller-supplied esc().
 const _BILL_LABEL = { opd: 'Visit bill', investigation: 'Lab bill' };
-export function billReprintHtml(bill, payment, esc) {
+export function billReprintHtml(bill, payment, _pageEsc) {   // _pageEsc: kept for the callers, not used (§878)
+  const esc = escapeHtml;
   const label = _BILL_LABEL[billCategory(bill.bill_type)] || 'Bill';
   const combined = !!payment && isCombinedPayment(bill, [payment]);
   const btn = 'min-height:44px;min-width:44px;padding:0 10px;font-size:12px;font-weight:600;border:1px solid var(--border);border-radius:6px;cursor:pointer;background:#fff;color:var(--green-deep)';

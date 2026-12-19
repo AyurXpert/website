@@ -4,6 +4,7 @@
 // SHOWS that, and lets the people the server allows (Q4) choose the fee or cancel the item with a reason -- every rule and every
 // figure is the server's (resolve_ipd_unpriced_item, the admission trigger). Used by nursing.html (Discharge Reconciliation) and
 // ipd.html (Generate Bill). DOM nodes + textContent only (therapy names and reasons are entered text); no native confirm() / prompt().
+import { todayISTStr } from '../../utils/dateUtils.js';   // A2d 408 (§713 / item 45): the shared IST date helper
 import { safeErrorMessage } from '../../utils/errors.js'
 import { el } from './invoiceLayout.js'
 import { NO_CHARGE_POWER_DESIGS } from '../../utils/chargeRights.js'
@@ -16,7 +17,7 @@ const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDat
 const rupee = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })
 const WARN = 'padding:10px 12px;border:1px solid var(--gold, #c9902a);border-left-width:4px;border-radius:6px;background:#fff8e8;font-size:12.5px;margin:6px 0'
 const ERR = 'padding:10px 12px;border:1px solid var(--red, #b03a2e);border-left-width:4px;border-radius:6px;background:#fdf0ee;font-size:12.5px;margin:6px 0'
-const todayIst = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10)
+const todayIst = () => todayISTStr()
 
 // Page copy of the server rule (Q4): accountant / finance manager (primary or second role), the Medical Superintendent, the Super Admin;
 // active, not a trainee. The server re-checks every call.

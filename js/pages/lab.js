@@ -1,10 +1,11 @@
+import { orIlike } from '../utils/validators.js';   // A2d 408 (§873): typed search text never changes a PostgREST filter
 import { createClient } from '../../vendor/supabase@2.110.0/supabase-js.min.js';  // Session 386f (§614): served from our own site
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config/constants.js';
 import { requireAuth, getCurrentProfile, getCurrentTenant } from '../core/auth.js';
 import { initNavbar } from '../components/navbar.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
-import { localDateStr, todayLocalStr, monthEndStr, istMonthStr, istDateTimeLocalStr, istHourMinute, fmtISTTime } from '../utils/dateUtils.js';
+import { localDateStr, todayLocalStr, monthEndStr, istMonthStr, istDateTimeLocalStr, istHourMinute, fmtISTTime, todayISTStr, shiftDateStr } from '../utils/dateUtils.js';
 import { stageIpdLabCharges } from '../modules/billing/labBilling.js';
 import { loadFeeSelect, feeIdOf } from '../modules/billing/feeSelect.js';   // Session 386b-2a
 import { canWriteRegister, hideRegisterWrites, showViewOnlyNote } from '../utils/registerAccess.js';
@@ -88,7 +89,7 @@ let _orders      = [];
 let _activeOrder = null;
 let _activeItems = [];
 let _filter      = 'all';
-let _dateOffset  = 0;
+let _viewDate    = todayISTStr();   // A2d 408 (§852): the day shown ('YYYY-MM-DD', IST) -- was a count of days from today
 let _signatories = [];
 
 async function loadSignatories() {
@@ -135,19 +136,22 @@ const _testOf  = item => (item?.lab_test_id && _cat.tests.find(t => t.id === ite
 const _partsOf = item => (item?.lab_test_id && _parts.get(item.lab_test_id)) || null;
 
 // ── Date helpers ──────────────────────────────────────────────────────────────
-function getViewDate() {
-  const d = new Date();
-  d.setDate(d.getDate() + _dateOffset);
-  return localDateStr(d);
-}
+function getViewDate() { return _viewDate; }
 function updateDateLabel() {
-  const d = new Date(getViewDate()+'T00:00:00');
-  const today = todayLocalStr();
-  const label = _dateOffset === 0 ? 'Today — ' : '';
+  const d = new Date(_viewDate + 'T00:00:00');
+  const label = _viewDate === todayISTStr() ? 'Today — ' : '';
   document.getElementById('date-label').textContent = label + d.toLocaleDateString('en-IN',{weekday:'short',day:'2-digit',month:'short'}); // ist-ok: local calendar date, same day everywhere
+  const pick = document.getElementById('lab-day-picker');
+  if (pick && pick.value !== _viewDate) pick.value = _viewDate;
 }
-window.setDateOffset = function(n) { _dateOffset += Number(n); updateDateLabel(); loadOrders(); };
-window.goToday = function() { _dateOffset = 0; updateDateLabel(); loadOrders(); };
+window.setDateOffset = function(n) { _viewDate = shiftDateStr(_viewDate, Number(n)) || todayISTStr(); updateDateLabel(); loadOrders(); };
+window.goToday = function() { _viewDate = todayISTStr(); updateDateLabel(); loadOrders(); };
+// A2d 408 (§852): jump straight to any day (the lab, the imaging tab and the queue all follow it); an empty / partial value is ignored
+document.getElementById('lab-day-picker')?.addEventListener('change', e => {
+  const v = shiftDateStr(e.target.value, 0);   // rebuilt as a clean 'YYYY-MM-DD' (it goes into the queue's filter); '' if not a date
+  if (!v || v === _viewDate) return;
+  _viewDate = v; updateDateLabel(); loadOrders();
+});
 
 // ── Load orders ───────────────────────────────────────────────────────────────
 // A2a §816 (16 Dec 2026): the order's time in IST from its timestamp (created_at). lab_orders.order_time is filled by the database
@@ -1461,7 +1465,7 @@ window.searchImgPatient = function(val) {
   _imgPtTimer = setTimeout(async () => {
     const { data } = await supabase.from('patients')
       .select('id,name,age,gender,phone')
-      .eq('tenant_id',tenantId).or(`name.ilike.%${val}%,phone.ilike.%${val}%`).limit(5);
+      .eq('tenant_id',tenantId).or(orIlike(['name', 'phone'], val) || 'id.is.null').limit(5);
     _imgPtResults = data || [];
     document.getElementById('ni-pt-results').innerHTML = _imgPtResults.map(p=>
       `<div data-onclick="selectImgPt" data-onclick-a0="${p.id}" style="padding:5px 8px;cursor:pointer;border-radius:5px;font-size:12px;border:1px solid var(--border);margin-bottom:3px;background:var(--cream)">

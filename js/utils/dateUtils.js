@@ -45,6 +45,14 @@ export function todayISTStr() {
   return istDateStr(new Date());
 }
 
+// A2d 408 (§852): 'YYYY-MM-DD' plus n calendar days -> 'YYYY-MM-DD'. Pure calendar arithmetic (no clock, no device time zone):
+// the shared step of every day-by-day queue (lab / imaging, teaching OPD). '' or a malformed value -> ''.
+export function shiftDateStr(dateStr, n) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))) return '';
+  const t = Date.UTC(+dateStr.slice(0, 4), +dateStr.slice(5, 7) - 1, +dateStr.slice(8, 10)) + Number(n || 0) * 86400000;
+  return new Date(t).toISOString().slice(0, 10);   // a UTC-midnight calendar date, not "now" (dateUtils is the one place this is allowed)
+}
+
 // UTC instant bounds [startUTC, endUTC) covering one IST calendar day (fixed UTC+5:30,
 // no DST) -- for filtering a timestamptz column to that day without a UTC-boundary bug.
 export function istDayRangeUTC(dateStr) {

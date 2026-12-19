@@ -4,7 +4,7 @@ import { initNavbar } from '../components/navbar.js';
 import { escapeHtml as _esc } from '../utils/validators.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
-import { localDateStr, todayLocalStr } from '../utils/dateUtils.js';
+import { todayLocalStr, shiftDateStr } from '../utils/dateUtils.js';
 import { notify } from '../components/notify.js';
 import { printDocument, docHeader } from '../utils/printDocument.js';
 
@@ -46,8 +46,9 @@ function setDisplayDate() {
   document.getElementById('date-picker').value = _date;
   document.getElementById('card-title-date').textContent = _date === today ? 'Today\'s Cases' : 'Cases for ' + _fmtDate(_date);
 }
-window.changeDate = function(n) { const d = new Date(_date+'T00:00:00'); d.setDate(d.getDate()+Number(n)); _date = localDateStr(d); setDisplayDate(); renderTable(); };
-window.setDate   = function(v) { _date = v; setDisplayDate(); renderTable(); };
+// A2d 408 (§852): the shared calendar step (no device time zone), as on the lab / imaging queue
+window.changeDate = function(n) { _date = shiftDateStr(_date, Number(n)) || _today(); setDisplayDate(); renderTable(); };
+window.setDate   = function(v) { if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) return; _date = v; setDisplayDate(); renderTable(); };   // an empty / partial value is ignored
 window.setToday  = function()  { _date = _today(); setDisplayDate(); renderTable(); };
 
 // ── Load ──────────────────────────────────────────────────────────────────────

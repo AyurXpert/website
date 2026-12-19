@@ -10,7 +10,8 @@ import { createPatient } from '../patient/patientService.js';
 import { safeErrorMessage } from '../../utils/errors.js';
 import { uhidOf } from '../../utils/uhid.js';
 import { genderLabel } from '../../utils/gender.js';   // Session 371B
-import { loadLabPriceBook, bookTest } from '../billing/labBilling.js';
+import { loadLabPriceBook, bookTest, computeLabBillingLines } from '../billing/labBilling.js';
+import { formatINR } from '../../utils/money.js';   // A2d 408 (§853)
 
 function el(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -36,7 +37,7 @@ export function openWalkinPanel({ supabase, tenantId, slot, getPatient, onBooked
   slot.dataset.mode = mode;
   let patient = getPatient?.() || null;
   let cat = { tests: [] };
-  let fees = null;   // owner B1: a test with no matching fee is shown "no price" and cannot be ticked (the server refuses it anyway)
+  let fees = null;   // the price book; A2d 408 (§853, owner 18 Dec): a test with no price stays tickable with a "No price" badge, Book is refused on the screen
   const unpriced = t => !!fees && !bookTest(fees, t.name)?.fee_id;   // Session 405 (§686): not linked to an active fee
   const chosen = new Set();
   const msg = el('div', { class: 'wk-msg', role: 'alert' });
@@ -52,6 +53,7 @@ export function openWalkinPanel({ supabase, tenantId, slot, getPatient, onBooked
   const notes = el('input', { type: 'text', maxlength: '500', placeholder: 'Notes for the lab (optional)', 'aria-label': 'Notes' });
   const search = el('input', { type: 'search', placeholder: '🔍 Find a test', 'aria-label': 'Find a test', on: { input: () => draw() } });
   const book = el('button', { type: 'button', class: 'q-edit-btn wk-book', id: 'wk-book', on: { click: () => submit() } }, '🧪 Book lab tests');
+  const total = el('div', { class: 'wk-total', id: 'wk-total', role: 'status', 'aria-live': 'polite' });   // A2d 408 (§853): the running estimate
   const close = el('button', { type: 'button', class: 'q-edit-btn', on: { click: () => slot.replaceChildren() } }, 'Close');
 
   slot.replaceChildren(el('div', { class: 'wk-panel', role: 'region', 'aria-label': 'Lab only walk-in booking' },
@@ -59,7 +61,7 @@ export function openWalkinPanel({ supabase, tenantId, slot, getPatient, onBooked
     ptBox,
     el('div', { class: 'wk-ref' }, el('span', { class: 'wk-lbl' }, 'Referred by:'),
       el('label', null, refSelf, ' Self'), el('label', null, refOut, ' Outside doctor'), outBox),
-    search, testsBox, consentBox, notes, msg, el('div', { class: 'wk-actions' }, book, close)));
+    search, testsBox, consentBox, notes, total, msg, el('div', { class: 'wk-actions' }, book, close)));
 
   const isSelf = () => refSelf.checked;
   // Owner (31 Oct 2026, rehearsal): SEARCH FIRST -- the hospital's patients by name, UHID or mobile; only when the patient is not found,
@@ -131,8 +133,8 @@ export function openWalkinPanel({ supabase, tenantId, slot, getPatient, onBooked
     outBox.hidden = isSelf();
     const q = search.value.trim().toLowerCase();
     const active = cat.tests.filter(t => t.is_active && (!q || t.name.toLowerCase().includes(q) || t.code.toLowerCase().includes(q)));
-    // Q1: with "Self" a test that needs a doctor's referral cannot be ticked (and is unticked)
-    cat.tests.forEach(t => { if ((isSelf() && (!t.self_referral_allowed || t.consent_required)) || unpriced(t)) chosen.delete(t.id); });
+    // Q1: with "Self" a test that needs a doctor's referral cannot be ticked (and is unticked); a test with no price CAN be ticked (§853)
+    cat.tests.forEach(t => { if (isSelf() && (!t.self_referral_allowed || t.consent_required)) chosen.delete(t.id); });
     const bySec = {};
     active.forEach(t => { (bySec[t.section] ||= []).push(t); });
     testsBox.replaceChildren(...SECTION_ORDER.filter(s => bySec[s]).map(s => el('div', { class: 'wk-sec' },
@@ -140,22 +142,44 @@ export function openWalkinPanel({ supabase, tenantId, slot, getPatient, onBooked
       el('div', { class: 'wk-chips' }, bySec[s].map(t => {
         const needsDoc = !t.self_referral_allowed || t.consent_required;
         const noPrice = unpriced(t);
-        const off = (isSelf() && needsDoc) || noPrice;
+        const off = isSelf() && needsDoc;
+        const price = fees && !noPrice ? Number(bookTest(fees, t.name)?.price) : null;
         return el('label', { class: 'wk-chip' + (off ? ' off' : ''), title: noPrice ? 'No price in the fee master -- ask the admin' : off ? "Needs a doctor's referral" : '' },
           el('input', { type: 'checkbox', value: t.id, checked: chosen.has(t.id), disabled: off, 'data-code': t.code,
             on: { change: e => { e.target.checked ? chosen.add(t.id) : chosen.delete(t.id); draw(); } } }),
-          ' ' + t.name + (noPrice ? ' (no price)' : t.consent_required ? ' (consent)' : off ? ' (doctor only)' : ''));
+          el('span', { class: 'wk-name' }, t.name),
+          Number.isFinite(price) ? el('span', { class: 'wk-price' }, formatINR(price)) : null,
+          noPrice ? el('span', { class: 'wk-badge np' }, 'No price') : null,
+          t.consent_required ? el('span', { class: 'wk-badge' }, 'Consent') : off ? el('span', { class: 'wk-badge' }, "Doctor's referral") : null);
       })))));
     const consentNames = cat.tests.filter(t => chosen.has(t.id) && t.consent_required).map(t => t.name);
     consentBox.hidden = !consentNames.length;
     consentBox.querySelector('.wk-consent-text').textContent = ' Written consent taken from the patient for: ' + consentNames.join(', ');
     book.disabled = !chosen.size;
+    drawTotal();
+  }
+
+  // A2d 408 (§853): the running estimate above Book -- the item prices from the price book (the billing rule), "+ GST where applicable";
+  // the server still fixes the final price when it books. Prices not loaded -> said so, never a false ₹0.
+  function chosenNames() { return cat.tests.filter(t => chosen.has(t.id)).map(t => t.name); }
+  function drawTotal() {
+    const names = chosenNames();
+    if (!names.length) { total.replaceChildren(); return; }
+    if (!fees) { total.replaceChildren(el('span', { class: 'wk-est' }, 'Estimate'), 'Prices could not be loaded -- the server prices the booking.'); return; }
+    const { lines, unmatched } = computeLabBillingLines(new Map(names.map(n => [n, null])), fees);
+    const sum = lines.reduce((s, l) => s + (Number(l.price) || 0), 0);
+    total.replaceChildren(el('span', { class: 'wk-est' }, 'Estimate'), `${names.length} test${names.length > 1 ? 's' : ''} · ${formatINR(sum)}`,
+      el('span', { class: 'wk-gst' }, '+ GST where applicable'),
+      unmatched.length ? el('div', { class: 'wk-err' }, `No price set for: ${unmatched.join(', ')} -- it cannot be booked until the admin links it to a fee.`) : null);
   }
 
   async function submit() {
     msg.textContent = '';
     if (!patient) { msg.textContent = 'Choose or register the patient first.'; return; }
     if (!chosen.size) { msg.textContent = 'Tick at least one test.'; return; }
+    // A2d 408 (§853): a test with no price is refused HERE, before the server (which refuses it too) -- never billed at ₹0 (330c)
+    const noPrice = fees ? cat.tests.filter(t => chosen.has(t.id) && unpriced(t)).map(t => t.name) : [];
+    if (noPrice.length) { msg.textContent = `No price set for: ${noPrice.join(', ')}. Untick it, or ask the admin to link it to a fee (fee-admin → 🔗 Lab tests).`; return; }
     book.disabled = true;
     const { data, error } = await supabase.rpc('create_walkin_lab_order', {
       p_patient: patient.id, p_tests: [...chosen], p_referral_type: isSelf() ? 'self' : 'outside_doctor',

@@ -4,6 +4,7 @@
 //  (2) Casualty registrations to complete (patients.registration_incomplete, set by quick_register_emergency_patient): reception fills
 //      the BLANK fields (complete_patient_registration). An unidentified patient's identity is entered only by MRD / the Super Admin
 //      through Correct patient details (never here). Autofill off on every field (§285).
+import { todayISTStr } from '../../utils/dateUtils.js';   // A2d 408 (§713 / item 45): the shared IST date helper
 import { safeErrorMessage } from '../../utils/errors.js';
 import { notify } from '../../components/notify.js';
 
@@ -33,7 +34,7 @@ export async function loadPendingFollowups({ supabase, tenantId, container, coun
   out.push(_el('div', 'padding:10px 12px 4px;font-size:12.5px;font-weight:700;color:var(--blue,#1a4080)', `🔬 Waiting for reports (${awRows.length})`));
   if (aw.error) out.push(_el('div', 'padding:4px 12px;font-size:12px;color:var(--red,#a01a1a)', safeErrorMessage(aw.error, 'Could not load the visits waiting for reports.')));
   else if (!awRows.length) out.push(_el('div', 'padding:4px 12px 10px;font-size:12px;color:var(--text-muted)', 'No visit is waiting for reports.'));
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const today = todayISTStr();
   awRows.forEach(v => {
     const row = _el('div', 'padding:8px 12px;border-top:1px solid var(--border);font-size:12px;line-height:1.45');
     row.append(_el('div', 'font-weight:600', `${v.patient_name || '—'} · ${v.uhid || '—'}`));

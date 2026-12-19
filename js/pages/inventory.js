@@ -1,3 +1,4 @@
+import { orIlike } from '../utils/validators.js';   // A2d 408 (§873): typed search text never changes a PostgREST filter
 import { requireAuth, getCurrentTenantId, getCurrentProfile } from '../core/auth.js';
 import { fillFormSelect, ITEM_MASTER_ROLES } from '../modules/inventory/medicineForms.js';
 import { initNavbar } from '../components/navbar.js';
@@ -6,6 +7,7 @@ import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { localDateStr, todayLocalStr } from '../utils/dateUtils.js';
 import { notify } from '../components/notify.js';
+import { safeHttpUrl } from '../utils/validators.js';   // A2d 408 (§874): a stored link only through safeHttpUrl (385b rule)
 import { mountMedicineTaxPanel, mountBulkItemTax, mountItemTaxApprovals, isTaxMaker } from '../modules/pharmacy/itemTax.js';
 
 // Session 386c (owner 4a): + accountant / finance manager -- view only, and "Change MRP" (the server decides)
@@ -182,8 +184,8 @@ function renderTable() {
     const pa        = mrp * profPct / 100;
     const cp        = mrp - pa;
 
-    const imgHtml = i.medicine.image_url
-      ? `<img src="${_esc(i.medicine.image_url)}" class="med-thumb" loading="lazy"/>`
+    const imgHtml = safeHttpUrl(i.medicine.image_url)
+      ? `<img src="${_esc(safeHttpUrl(i.medicine.image_url))}" class="med-thumb" loading="lazy"/>`
       : `<img src="assets/icon.svg" class="med-thumb" style="padding:5px;background:var(--green-light)" loading="lazy"/>`;
 
     const inds = Array.isArray(i.medicine.indications) ? i.medicine.indications : [];
@@ -195,6 +197,8 @@ function renderTable() {
       ? `<span style="color:${i.expiry_date <= IN_90_DAYS ? 'var(--red)' : 'inherit'}">${_fmtDate(i.expiry_date)}</span>`
         + (_isExpired(i) ? ' <span class="stock-badge sb-out">Expired</span>'
            : i.expiry_date <= IN_90_DAYS ? ' <span class="stock-badge sb-low">Expiring</span>' : '')
+      // A2d 408 (§868): a batch in stock with no expiry date cannot be sold (406) -- say so in the expiry cell itself; no stock = "Not set"
+      : qty > 0 ? '<span class="stock-badge sb-out">No expiry — not sellable</span>'
       : '<span style="color:var(--text-muted)">Not set</span>';
 
     return `
@@ -366,11 +370,8 @@ async function searchNamc(q) {
   const norm = _namcNorm(q);
   // Build OR across both original and transliteration-normalised query
   const terms = [...new Set([q, norm])];
-  const orParts = terms.flatMap(t => [
-    `namc_term.ilike.%${t}%`,
-    `name_english.ilike.%${t}%`,
-    `name_english_index.ilike.%${t}%`
-  ]).join(',');
+  const orParts = orIlike(['namc_term', 'name_english', 'name_english_index'], terms);   // A2d 408 (§873)
+  if (!orParts) { hideSugg(); return; }
 
   const { data, error } = await supabase
     .from('namaste_codes')

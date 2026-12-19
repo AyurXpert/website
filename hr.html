@@ -188,7 +188,7 @@ textarea{resize:vertical;min-height:70px}
   <!-- ── TAB: DIRECTORY ─────────────────────────────── -->
   <div class="tab-pane active" id="tab-directory">
     <div class="filter-bar">
-      <input id="dir-search" type="text" placeholder="Search by name or phone…" data-oninput="filterStaff" style="width:220px"/>
+      <input data-search-clear id="dir-search" type="text" placeholder="Search by name or phone…" data-oninput="filterStaff" style="width:220px"/>
       <select id="dir-role" data-onchange="filterStaff">
         <option value="">All Roles</option>
         <option>doctor</option><option>receptionist</option><option>pharmacist</option>
@@ -314,7 +314,7 @@ textarea{resize:vertical;min-height:70px}
       <div class="card-hdr">
         <div><div class="card-title">Annual Health Check-up Status</div><div class="card-sub">NCISM §18f — periodic check-ups for all institutional employees</div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <input type="text" id="health-search" placeholder="Search staff…" data-oninput="filterHealthTable" style="padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:12px;width:170px;font-family:inherit"/>
+          <input data-search-clear type="text" id="health-search" placeholder="Search staff…" data-oninput="filterHealthTable" style="padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:12px;width:170px;font-family:inherit"/>
           <select id="health-filter-status" data-onchange="filterHealthTable" style="padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:12px;font-family:inherit">
             <option value="">All Fitness</option>
             <option value="fit">Fit</option>

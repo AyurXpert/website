@@ -190,14 +190,14 @@ tr:hover td{background:#f9fdfb}
     <div class="field-row">
       <div class="field">
         <label>Prepared By</label>
-        <input id="p-prepby-search" type="text" placeholder="Search pharmacist by name…" autocomplete="off" data-oninput="debouncePrepbySearch" data-oninput-a0="@value"/>
+        <input data-search-clear id="p-prepby-search" type="text" placeholder="Search pharmacist by name…" autocomplete="off" data-oninput="debouncePrepbySearch" data-oninput-a0="@value"/>
         <div id="p-prepby-results" class="search-results"></div>
         <input type="hidden" id="p-prepby-id"/>
         <div id="p-prepby-tag" class="staff-tag"></div>
       </div>
       <div class="field">
         <label>Supervised By</label>
-        <input id="p-supby-search" type="text" placeholder="Search doctor by name…" autocomplete="off" data-oninput="debounceSupbySearch" data-oninput-a0="@value"/>
+        <input data-search-clear id="p-supby-search" type="text" placeholder="Search doctor by name…" autocomplete="off" data-oninput="debounceSupbySearch" data-oninput-a0="@value"/>
         <div id="p-supby-results" class="search-results"></div>
         <input type="hidden" id="p-supby-id"/>
         <div id="p-supby-tag" class="staff-tag"></div>

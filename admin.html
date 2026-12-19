@@ -639,7 +639,7 @@ tr:hover td{background:#fafff8}
       <div id="hr-staff-panel">
         <div class="cc">
           <div class="filter-bar">
-            <input class="fi grow" type="text" id="hr-search" placeholder="Search by name…" data-oninput="filterStaff"/>
+            <input data-search-clear class="fi grow" type="text" id="hr-search" placeholder="Search by name…" data-oninput="filterStaff"/>
             <select class="fi" id="hr-role-filter" data-onchange="filterStaff">
               <option value="">All Roles</option>
               <option value="doctor">Doctor</option>
@@ -877,7 +877,7 @@ tr:hover td{background:#fafff8}
         <div style="background:var(--white);border-radius:var(--radius);padding:24px;width:min(480px,95vw);box-shadow:0 8px 40px rgba(0,0,0,.2)">
           <div style="font-size:16px;font-weight:600;color:var(--green-deep);margin-bottom:16px">💊 Sell Package to Patient</div>
           <div class="field"><label>Patient Phone / Name</label>
-            <input id="sell-pt-search" type="text" placeholder="Search patient…" data-oninput="searchSellPatient"/>
+            <input data-search-clear id="sell-pt-search" type="text" placeholder="Search patient…" data-oninput="searchSellPatient"/>
             <div id="sell-pt-results" style="border:1.5px solid var(--border);border-radius:8px;overflow:hidden;display:none;margin-top:4px"></div>
             <div id="sell-pt-tag" style="display:none;margin-top:6px;padding:8px 12px;background:var(--green-light);border-radius:8px;font-size:13px;font-weight:500;color:var(--green-deep)"></div>
           </div>
@@ -938,7 +938,7 @@ tr:hover td{background:#fafff8}
       <div class="sec-hd">
         <div>
           <div class="sec-title">NCISM Compliance Reports</div>
-          <div class="sec-sub">§21c Monthly SDF Export · §21w Hospital Statistics · §21b NAMSTE Morbidity Export</div>
+          <div class="sec-sub">§21c Monthly SDF Export · §21w Hospital Statistics · §21b NAMASTE Morbidity Export</div>
         </div>
       </div>
 
@@ -976,12 +976,12 @@ tr:hover td{background:#fafff8}
         <div id="stat-body" style="padding:14px 20px;font-size:13px;color:var(--text-muted)">Select a month and click Generate.</div>
       </div>
 
-      <!-- NAMSTE Morbidity Export -->
+      <!-- NAMASTE Morbidity Export -->
       <div class="cc">
         <div class="cc-hd">
           <div>
-            <span class="cc-title">NAMSTE Morbidity Export</span>
-            <div style="font-size:11px;color:var(--text-muted);margin-top:2px">§21b — NCISM Regulation 39(8) — OPD diagnosis counts by NAMC code for CCRAS NAMSTE portal submission</div>
+            <span class="cc-title">NAMASTE Morbidity Export</span>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:2px">§21b — NCISM Regulation 39(8) — OPD diagnosis counts by NAMC code for CCRAS NAMASTE portal submission</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center">
             <input type="month" id="namste-month" style="height:32px;border:1.5px solid var(--border);border-radius:6px;padding:0 10px;font-size:13px;font-family:'DM Sans',sans-serif"/>

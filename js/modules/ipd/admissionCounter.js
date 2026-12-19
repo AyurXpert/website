@@ -4,6 +4,7 @@
 // the advice), request_pre_auth / record_pre_auth_decision (unchanged, on the advice's case), waive_admission_deposit
 // (finance_manager / MS / super_admin, reason), list_awaiting_deposit, list_deposit_waivers. Built from DOM nodes + textContent
 // only; every refusal is the server's message (errors.js); a write counts as saved only when the server confirms it.
+import { istMonthStr } from '../../utils/dateUtils.js';   // A2d 408 (§713 / item 45): the shared IST date helper
 import { noAutofill } from '../../utils/noAutofill.js';   // Session 358 (§285)
 import { safeErrorMessage } from '../../utils/errors.js';
 
@@ -105,8 +106,7 @@ export async function loadDepositWaivers({ supabase, container, countEl }) {
   container.replaceChildren();
   const head = el('div', 'display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:8px');
   const m = input('month');
-  const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-  m.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  m.value = istMonthStr();
   const mf = field('Month', m);
   mf.style.cssText = 'margin:0;min-width:180px';
   head.append(mf);

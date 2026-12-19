@@ -2,9 +2,10 @@
 // department procedures and quick procedures over a date range (at most 3 months), with its state -- recorded, paid / not paid / urgent,
 // sent for billing, overdue. The SERVER decides who sees what (procedure_register: the department's own staff, the MS / Super Admin every
 // department; an intern / PG only the department of the posting and never an amount). DOM nodes + textContent only.
+import { todayISTStr } from '../../utils/dateUtils.js';   // A2d 408 (§713 / item 45): the shared IST date helper
 import { safeErrorMessage } from '../../utils/errors.js';
 
-const todayIst = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+const todayIst = () => todayISTStr();
 const plusDays = (d, n) => new Date(new Date(d + 'T00:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10);
 const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '—'; // ist-ok: local calendar date, same day everywhere
 function el(tag, style, text) { const n = document.createElement(tag); if (style) n.style.cssText = style; if (text != null) n.textContent = text; return n; }

@@ -113,7 +113,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--green-mid);cursor
       <button class="btn btn-outline btn-sm" data-onclick="exportCSV">↓ CSV</button>
     </div>
     <div class="filter-bar">
-      <input class="fi" type="text" id="f-name" placeholder="Search supplier…" style="width:200px" data-oninput="renderTable"/>
+      <input data-search-clear class="fi" type="text" id="f-name" placeholder="Search supplier…" style="width:200px" data-oninput="renderTable"/>
       <select class="fi-sel" id="f-gmp" data-onchange="renderTable">
         <option value="">All GMP statuses</option>
         <option value="valid">GMP Valid</option>

@@ -138,7 +138,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
   <div class="search-card">
     <div style="font-weight:600;font-size:13px;color:var(--text-dark);margin-bottom:12px">Search Patient</div>
     <div class="search-row">
-      <div class="sf"><label>Name / Phone</label><input id="pt-search" type="text" placeholder="Start typing…" data-oninput="debounceSearch" data-oninput-a0="@value"/></div>
+      <div class="sf"><label>Name / Phone</label><input data-search-clear id="pt-search" type="text" placeholder="Start typing…" data-oninput="debounceSearch" data-oninput-a0="@value"/></div>
     </div>
     <div class="search-results" id="search-results"></div>
   </div>

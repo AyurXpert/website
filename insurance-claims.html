@@ -510,7 +510,7 @@
       Package rates are indicative only.
     </div>
     <div class="filter-bar">
-      <input type="text" id="pmjay-search" placeholder="Search package name or code…" data-oninput="renderPmjayCodes" style="min-width:280px;"/>
+      <input data-search-clear type="text" id="pmjay-search" placeholder="Search package name or code…" data-oninput="renderPmjayCodes" style="min-width:280px;"/>
     </div>
     <div class="cat-pills" id="cat-pills">
       <button class="cat-pill active" data-cat="" data-onclick="selectCat" data-onclick-a0="@this" data-onclick-a1="">All</button>
@@ -763,7 +763,7 @@
       <div class="form-row full">
         <div class="form-group">
           <label>Search Patient Name</label>
-          <input type="text" id="assign-patient-search" placeholder="Type patient name…" data-oninput="searchAssignBills"/>
+          <input data-search-clear type="text" id="assign-patient-search" placeholder="Type patient name…" data-oninput="searchAssignBills"/>
         </div>
       </div>
       <div id="assign-bill-results" style="margin-top:8px;"></div>
@@ -790,7 +790,7 @@
       <div class="form-row full">
         <div class="form-group">
           <label>Search Patient Name</label>
-          <input type="text" id="wo-patient-search" placeholder="Type patient name…" data-oninput="searchWoBills"/>
+          <input data-search-clear type="text" id="wo-patient-search" placeholder="Type patient name…" data-oninput="searchWoBills"/>
         </div>
       </div>
       <div id="wo-bill-results" style="margin-top:8px;"></div>
