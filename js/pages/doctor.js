@@ -1,4 +1,5 @@
 import { orIlike } from '../utils/validators.js';   // A2d 408 (§873): typed search text never changes a PostgREST filter
+import { DOSE_UNITS, parseDose, parseDurationDays } from '../modules/pharmacy/dispenseQty.js';   // A2d 409a (§813)
 import { requireAuth, getCurrentProfile, getCurrentTenantId, getCurrentTenant } from '../core/auth.js';
 import { canRecordClinical, allergyVerifyNote } from '../utils/clinicalWriters.js';   // Session 406 (§841): verify a reported allergy
 import { initNavbar } from '../components/navbar.js';
@@ -5802,12 +5803,15 @@ function _dxSearch(inputId, dropdownId, badgeId, table, codeField, termField, su
     const q = inp.value.trim();
     if (q.length < 2) { dd.classList.remove('open'); dd.innerHTML = ''; return; }
     _timer = setTimeout(async () => {
-      const orStr = orIlike([codeField, termField, subField].filter(Boolean), q);   // A2d 408 (§873)
-      if (!orStr) { dd.classList.remove('open'); dd.innerHTML = ''; return; }
-      const { data, error: dbErr } = await supabase.from(table)
-        .select('*')
-        .or(orStr)
-        .limit(8);
+      // A2d 409a (§823): NAMASTE through the server's spelling-tolerant search (namaste_search); ICD-10 as before
+      let data, dbErr;
+      if (table === 'namaste_codes') {
+        ({ data, error: dbErr } = await supabase.rpc('namaste_search', { p_q: q, p_limit: 8 }));
+      } else {
+        const orStr = orIlike([codeField, termField, subField].filter(Boolean), q);   // A2d 408 (§873)
+        if (!orStr) { dd.classList.remove('open'); dd.innerHTML = ''; return; }
+        ({ data, error: dbErr } = await supabase.from(table).select('*').or(orStr).limit(8));
+      }
       if (dbErr) { console.error('dx-search error:', table, dbErr); }
       if (!data || data.length === 0) {
         dd.innerHTML = '<div class="dx-item" style="color:var(--text-mid);cursor:default">No matches found</div>';
@@ -6093,8 +6097,15 @@ function addRxRow(data = {}) {
       <div class="stock-badge" id="sb-${id}" style="display:none"></div>
     </div>
     <div class="rx-col">
-      <label>Dosage</label>
-      <input type="text" class="rx-dose" placeholder="e.g. 3g" value="${_esc(data.dose||'')}"/>
+      <label for="rx-dn-${id}">Dose</label>
+      <span class="rx-pair">
+        <input type="number" class="rx-dose-n" id="rx-dn-${id}" min="0" step="any" inputmode="decimal" aria-label="Dose (number)"/>
+        <select class="rx-dose-u" aria-label="Dose unit">
+          <option value="">unit</option><option value="tab">tab</option><option value="cap">cap</option><option value="g">g</option>
+          <option value="ml">ml</option><option value="drops">drops</option><option value="text">as written</option>
+        </select>
+      </span>
+      <input type="text" class="rx-dose" aria-label="Dose as written" placeholder="as written" hidden/>
     </div>
     <div class="rx-col">
       <label>Frequency</label>
@@ -6110,8 +6121,14 @@ function addRxRow(data = {}) {
       </select>
     </div>
     <div class="rx-col">
-      <label>Duration</label>
-      <input type="text" class="rx-dur" placeholder="e.g. 30d" value="${_esc(data.dur||'')}"/>
+      <label for="rx-tn-${id}">Duration</label>
+      <span class="rx-pair">
+        <input type="number" class="rx-dur-n" id="rx-tn-${id}" min="1" step="1" inputmode="numeric" aria-label="Duration (number)"/>
+        <select class="rx-dur-u" aria-label="Duration unit">
+          <option value="1">days</option><option value="7">weeks</option><option value="30">months</option><option value="text">as written</option>
+        </select>
+      </span>
+      <input type="text" class="rx-dur" aria-label="Duration as written" placeholder="as written" hidden/>
     </div>
     <div class="rx-col">
       <label>Anupana (Vehicle)</label>
@@ -6125,9 +6142,15 @@ function addRxRow(data = {}) {
       <input type="text" class="rx-timing" placeholder="Before food, After food…" value="${_esc(data.timing||'')}"/>
     </div>
     <button class="btn-rm-rx" title="Remove this medicine" aria-label="Remove this medicine row" data-onclick="_removeRxRowFromAttr" data-onclick-a0="${id}">×</button>
+    <div class="rx-flags">
+      <label><input type="checkbox" class="rx-ext"/> External use</label>
+      <label><input type="checkbox" class="rx-var"/> Variable dose (tapering / Sneha pana)</label>
+      <span class="rx-flag-hint">With either tick the pharmacist enters the quantity.</span>
+    </div>
   `;
 
   document.getElementById('rx-rows').appendChild(div);
+  _rxStructuredPrefill(div, data);   // A2d 409a (§813)
 
   const nameInput = div.querySelector('.rx-name');
   const ta = document.getElementById(`ta-${id}`);
@@ -6367,12 +6390,52 @@ async function refreshRxSuggestions() {
 function _getRxData() {
   return [...document.querySelectorAll('#rx-rows .rx-row')].map(row => ({
     name:    row.querySelector('.rx-name')?.value?.trim()    || '',
-    dose:    row.querySelector('.rx-dose')?.value?.trim()    || '',
+    ..._rxStructuredRead(row),   // A2d 409a (§813): dose / dur text + dose_qty, dose_unit, duration_days, external_use, variable_dose
     freq:    row.querySelector('.rx-freq')?.value            || '',
-    dur:     row.querySelector('.rx-dur')?.value?.trim()     || '',
     anupana: row.querySelector('.rx-anupana')?.value?.trim() || '',
     timing:  row.querySelector('.rx-timing')?.value?.trim()  || ''
   })).filter(r => r.name);
+}
+
+// A2d 409a (§813, owner D2 / D3 20 Dec 2026): the dose as a number + unit and the duration as a number + days / weeks / months, so the
+// dispensary can count the quantity; "as written" keeps free text (an old or suggested dose / duration that cannot be read stays as it
+// was, and is simply not counted). The text columns (dosage / duration) are still written for every reader (prints, FHIR, history).
+function _rxStructuredPrefill(row, data) {
+  const dn = row.querySelector('.rx-dose-n'), du = row.querySelector('.rx-dose-u'), dt = row.querySelector('.rx-dose');
+  const tn = row.querySelector('.rx-dur-n'), tu = row.querySelector('.rx-dur-u'), tt = row.querySelector('.rx-dur');
+  const showText = (sel, txt) => { txt.hidden = sel.value !== 'text'; sel.closest('.rx-col').querySelector('.rx-pair input').hidden = sel.value === 'text'; };
+  const dose = (data.dose_qty != null && DOSE_UNITS.includes(data.dose_unit)) ? { dose_qty: data.dose_qty, dose_unit: data.dose_unit } : parseDose(data.dose);
+  if (dose) { dn.value = dose.dose_qty; du.value = dose.dose_unit || ''; }
+  else if (String(data.dose || '').trim()) { du.value = 'text'; dt.value = String(data.dose).trim(); }
+  const days = Number(data.duration_days) > 0 ? Number(data.duration_days) : parseDurationDays(data.dur);
+  if (days) {
+    // keep the unit the text was written in ("2 weeks" stays weeks, "7 days" stays days); a stored number of days shows as days
+    const said = /\d\s*w/i.test(String(data.dur || '')) ? 7 : /\d\s*m/i.test(String(data.dur || '')) ? 30 : 1;
+    const mult = !(Number(data.duration_days) > 0) && days % said === 0 ? said : 1;
+    tn.value = days / mult; tu.value = String(mult);
+  } else if (String(data.dur || '').trim()) { tu.value = 'text'; tt.value = String(data.dur).trim(); }
+  row.querySelector('.rx-ext').checked = !!data.external_use;
+  row.querySelector('.rx-var').checked = !!data.variable_dose;
+  showText(du, dt); showText(tu, tt);
+  du.addEventListener('change', () => { showText(du, dt); if (du.value === 'text' && !dt.value && dn.value) dt.value = dn.value; });
+  tu.addEventListener('change', () => { showText(tu, tt); if (tu.value === 'text' && !tt.value && tn.value) tt.value = tn.value; });
+}
+function _rxStructuredRead(row) {
+  const du = row.querySelector('.rx-dose-u')?.value || '', tu = row.querySelector('.rx-dur-u')?.value || '1';
+  const dn = Number(row.querySelector('.rx-dose-n')?.value), tn = Number(row.querySelector('.rx-dur-n')?.value);
+  const doseOk = du !== 'text' && dn > 0;
+  const durOk = tu !== 'text' && tn > 0 && Number.isInteger(tn);
+  const unitWord = { 1: tn === 1 ? 'day' : 'days', 7: tn === 1 ? 'week' : 'weeks', 30: tn === 1 ? 'month' : 'months' }[tu];
+  const days = durOk ? tn * Number(tu) : null;
+  return {
+    dose: du === 'text' ? (row.querySelector('.rx-dose')?.value?.trim() || '') : (doseOk ? `${dn}${du ? ' ' + du : ''}` : ''),
+    dur:  tu === 'text' ? (row.querySelector('.rx-dur')?.value?.trim() || '') : (durOk ? `${tn} ${unitWord}` : ''),
+    dose_qty: doseOk && DOSE_UNITS.includes(du) ? dn : null,
+    dose_unit: doseOk && DOSE_UNITS.includes(du) ? du : null,
+    duration_days: days && days <= 365 ? days : null,
+    external_use: !!row.querySelector('.rx-ext')?.checked,
+    variable_dose: !!row.querySelector('.rx-var')?.checked,
+  };
 }
 
 // ── Collect differential list ─────────────────────

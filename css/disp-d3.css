@@ -518,3 +518,8 @@ body.d3.disp { overflow: auto; }
 /* owner 10 Dec 2026 (B2 §8 item 3): the held-sales line is a visible sentence, not a pop-up */
 .d3.disp .disp-held-note { margin: 0 0 8px; padding: 6px 8px; border-left: 3px solid var(--d3-amber-ink); background: var(--d3-amber-bg); color: var(--d3-amber-ink);
   font-size: 12.5px; font-weight: 700; border-radius: 6px; }
+
+/* A2d 409a (§813): the counted quantity's sum, and an empty prescribed line (red, with its reason in words -- never colour alone) */
+.d3.disp .disp-qty-hint { margin-top: 4px; font-size: 12px; color: var(--d3-ink-2); max-width: 220px; }
+.d3.disp .disp-qty-why { margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--d3-danger-ink); max-width: 220px; }
+.d3.disp input.disp-qty.disp-qty-need { border: 2px solid var(--d3-danger); background: var(--d3-danger-bg); }

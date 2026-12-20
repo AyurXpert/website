@@ -453,6 +453,20 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
         <input id="f-unit" type="text" placeholder="e.g. 100 Nos, 200 ml, 1 kg"/>
       </div>
     </div>
+    <!-- A2d 409a (§813): the pack size the dispensary counts with (one stock unit holds this much); empty = the quantity is entered by hand -->
+    <div class="field-row">
+      <div class="field">
+        <label for="f-pack-size">Pack size (for the dispense count)</label>
+        <input id="f-pack-size" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 100" aria-describedby="f-pack-hint"/>
+      </div>
+      <div class="field">
+        <label for="f-pack-unit">Pack unit</label>
+        <select id="f-pack-unit" aria-describedby="f-pack-hint">
+          <option value="">— not set —</option><option value="tab">tab</option><option value="cap">cap</option><option value="g">g</option><option value="ml">ml</option>
+        </select>
+      </div>
+    </div>
+    <p class="field-hint" id="f-pack-hint">One stock unit holds this much: a jar of 100 tablets = 100 tab; a bottle of 200 ml = 200 ml; sold loose = 1. Without it the dispensary does not count this medicine's quantity.</p>
     <div class="field-row">
       <div class="field">
         <label>Barcode</label>

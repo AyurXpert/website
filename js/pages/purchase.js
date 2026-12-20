@@ -211,7 +211,7 @@ document.getElementById('btn-add-line').addEventListener('click', () => addLine(
 const _nm = id => document.getElementById(id);
 fillFormSelect(_nm('nm-form'));
 function _nmReset() {
-  ['nm-name', 'nm-strength', 'nm-unit', 'nm-mfr'].forEach(id => { _nm(id).value = ''; });
+  ['nm-name', 'nm-strength', 'nm-unit', 'nm-mfr', 'nm-pack-size', 'nm-pack-unit'].forEach(id => { _nm(id).value = ''; });
   _nm('nm-form').value = ''; _nm('nm-err').textContent = '';
   _nm('nm-warn').style.display = 'none'; _nm('nm-warn').replaceChildren(); _nm('nm-save-anyway').style.display = 'none';
 }
@@ -222,10 +222,18 @@ function _nmArgs() {
            p_unit: _nm('nm-unit').value, p_manufacturer: _nm('nm-mfr').value, p_hsn: null, p_gst_percent: null };   // Session 345b: the organisation default HSN
 }
 async function _nmCreate() {
+  // A2d 409a (§813): the pack size is checked before the medicine is created (both or neither)
+  const ps = _nm('nm-pack-size').value.trim(), pu = _nm('nm-pack-unit').value;
+  if ((ps === '') !== (pu === '') || (ps !== '' && !(Number(ps) > 0 && Number(ps) <= 100000))) {
+    _nm('nm-err').textContent = 'Give both the pack size (a number above 0) and its unit, or neither.'; return;
+  }
   _nm('nm-save').disabled = _nm('nm-save-anyway').disabled = true;
   const { data, error } = await supabase.rpc('pharmacy_item_create_during_receipt', _nmArgs());
+  let packErr = null;
+  if (!error && ps !== '') ({ error: packErr } = await supabase.rpc('set_medicine_pack', { p_medicine: data.id, p_size: Number(ps), p_unit: pu }));
   _nm('nm-save').disabled = _nm('nm-save-anyway').disabled = false;
   if (error) { _nm('nm-err').textContent = safeErrorMessage(error, 'Could not add the medicine.'); return; }
+  if (packErr) notify(`"${data.name}" was added, but its pack size was not saved (${safeErrorMessage(packErr, 'it was refused')}) — set it in Inventory.`, 'error');
   _medicines.push({ id: data.id, name: data.name, label: data.unit ? `${data.name} [${data.unit}]` : data.name, barcode: null, mrp: null, gst: null });
   _medicines.sort((a, b) => a.name.localeCompare(b.name));
   // refresh every line's list (keeping its choice), then put the new medicine on the first empty line (or a new one)

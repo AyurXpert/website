@@ -1,4 +1,3 @@
-import { orIlike } from '../utils/validators.js';   // A2d 408 (§873): typed search text never changes a PostgREST filter
 import { requireAuth, getCurrentTenantId, getCurrentProfile } from '../core/auth.js';
 import { fillFormSelect, ITEM_MASTER_ROLES } from '../modules/inventory/medicineForms.js';
 import { initNavbar } from '../components/navbar.js';
@@ -18,6 +17,8 @@ wireDelegatedEvents();
 const tenantId = getCurrentTenantId();
 const profile  = getCurrentProfile();
 const canItemMaster = ITEM_MASTER_ROLES.includes(profile?.role) || profile?.secondary_role === 'dept_admin';
+// A2d 409a (§813): who sets a medicine's pack size (display copy of set_medicine_pack -> _pharmacy_item_writer(true))
+const canPackSize = canItemMaster || profile?.role === 'pharmacist';
 // Session 386c (owner 4a), display only -- the server decides: who may change an MRP after it is entered (set_inventory_mrp), and who
 // writes stock rows at all (_pharmacy_writer_ok); an accountant without a pharmacy role only views + "Change MRP"
 const _has = r => profile?.role === r || profile?.secondary_role === r;
@@ -55,6 +56,25 @@ const CAT_LABELS = {
   leha:'Leha / Avaleha', syrup:'Syrup / Liquid', cream:'Cream / Ointment',
   injection:'Injection', other:'Other',
 };
+
+// A2d 409a (§813): save the pack size through set_medicine_pack when it changed (both or neither -- the server refuses half of it)
+function _packInputError() {
+  if (!canPackSize) return '';
+  const sv = document.getElementById('f-pack-size').value.trim(), uv = document.getElementById('f-pack-unit').value;
+  if ((sv === '') !== (uv === '')) return 'Give both the pack size and its unit (or neither).';
+  if (sv !== '' && !(Number(sv) > 0 && Number(sv) <= 100000)) return 'The pack size is a number above 0 (at most 100000).';
+  return '';
+}
+async function _savePackSize(m) {
+  if (!canPackSize || !m?.id) return;
+  const sv = document.getElementById('f-pack-size').value.trim(), uv = document.getElementById('f-pack-unit').value;
+  const size = sv === '' ? null : Number(sv), unit = uv || null;
+  const bad = _packInputError(); if (bad) throw new Error(bad);
+  if (Number(m.pack_size ?? NaN) === size && (m.pack_unit || null) === unit) return;
+  if (size === null && m.pack_size == null && !m.pack_unit) return;
+  const { error } = await supabase.rpc('set_medicine_pack', { p_medicine: m.id, p_size: size, p_unit: unit });
+  if (error) throw error;
+}
 
 // ── Pricing calculations ─────────────────────────────
 function calcPricing() {
@@ -104,7 +124,7 @@ async function loadInventory() {
              is_gmp_certified, gmp_certificate_no, is_student_batch,
              is_high_risk, is_lasa, lasa_pair, is_schedule_h, is_schedule_h1, is_schedule_e1, is_ndps,
              medicine:medicines(id, name, category, is_active, indications, barcode, med_id, brand, unit, image_url, anupana, classical_reference, dosage_text,
-                                dosage_form, strength, manufacturer, gst_percent, hsn_code, is_high_risk, is_schedule_e1)`)
+                                dosage_form, strength, manufacturer, gst_percent, hsn_code, is_high_risk, is_schedule_e1, pack_size, pack_unit)`)
     .eq('tenant_id', tenantId);
 
   if (error) { console.error('loadInventory error:', error); _alert('error', safeErrorMessage(error, 'Failed to load inventory.')); return; }
@@ -368,18 +388,15 @@ function _namcNorm(q) {
 
 async function searchNamc(q) {
   const norm = _namcNorm(q);
-  // Build OR across both original and transliteration-normalised query
+  // A2d 409a (§823): the server's spelling-tolerant search (namaste_search), asked with the typed text and with this page's own
+  // transliteration rewrite (as before 409a), merged without duplicates, at most 10
   const terms = [...new Set([q, norm])];
-  const orParts = orIlike(['namc_term', 'name_english', 'name_english_index'], terms);   // A2d 408 (§873)
-  if (!orParts) { hideSugg(); return; }
-
-  const { data, error } = await supabase
-    .from('namaste_codes')
-    .select('namc_code, namc_term, name_english, name_english_index')
-    .or(orParts)
-    .limit(10);
+  const res = await Promise.all(terms.map(t => supabase.rpc('namaste_search', { p_q: t, p_limit: 10 })));
+  const error = res.find(r => r.error)?.error;
   if (error) { console.error('NAMC search error:', error); hideSugg(); return; }
-  if (!data?.length) { hideSugg(); return; }
+  const seen = new Set();
+  const data = res.flatMap(r => r.data || []).filter(r => !seen.has(r.namc_code) && seen.add(r.namc_code)).slice(0, 10);
+  if (!data.length) { hideSugg(); return; }
 
   namcSugg.innerHTML = data.map(r => {
     const eng = (r.name_english_index || r.name_english || '').split('/')[0].split('(')[0].split('⇒')[0].trim();
@@ -493,6 +510,8 @@ function openPanel(invId) {
   // barcode / indications / classical text / image are not part of the item master save and stay read-only.
   CATALOGUE_FIELDS.forEach(id => { const el = document.getElementById(id);
     if (el) el.disabled = !(canItemMaster && (ITEM_FIELDS.includes(id) || (id === 'f-active' && isEdit))); });
+  // A2d 409a (§813): the pack size -- the item master's people and the pharmacist (set_medicine_pack; the server re-checks)
+  for (const id of ['f-pack-size', 'f-pack-unit']) document.getElementById(id).disabled = !canPackSize;
   fillFormSelect(document.getElementById('f-form'), '');
   // Session 340b: the form is required for a new medicine
   document.getElementById('f-form-req').style.display = '';
@@ -540,6 +559,8 @@ function openPanel(invId) {
     document.getElementById('f-cat').value        = item.medicine.category || '';
     document.getElementById('f-brand').value      = item.medicine.brand || '';
     document.getElementById('f-unit').value       = item.medicine.unit || '';
+    document.getElementById('f-pack-size').value  = item.medicine.pack_size ?? '';   // A2d 409a (§813)
+    document.getElementById('f-pack-unit').value  = item.medicine.pack_unit || '';
     document.getElementById('f-barcode').value    = item.medicine.barcode || '';
     document.getElementById('f-active').value     = String(item.medicine.is_active !== false);
     fillFormSelect(document.getElementById('f-form'), item.medicine.dosage_form || '');
@@ -585,7 +606,7 @@ function openPanel(invId) {
   } else {
     document.getElementById('edit-inv-id').value = '';
     document.getElementById('edit-med-id').value = '';
-    ['f-name','f-brand','f-unit','f-barcode','f-mrp','f-profit','f-supplier','f-batch','f-anupana','f-classical-ref','f-dosage'].forEach(id =>
+    ['f-name','f-brand','f-unit','f-pack-size','f-pack-unit','f-barcode','f-mrp','f-profit','f-supplier','f-batch','f-anupana','f-classical-ref','f-dosage'].forEach(id =>
       document.getElementById(id).value = '');
     document.getElementById('f-stock').value  = '';
     document.getElementById('f-cat').value    = '';
@@ -714,6 +735,8 @@ document.getElementById('btn-save-med').addEventListener('click', async () => {
   const isScheduleH1 = document.getElementById('f-is-schedule-h1').checked;
   const isScheduleE1 = document.getElementById('f-is-schedule-e1').checked;
   const isNdps       = document.getElementById('f-is-ndps').checked;
+  const packErr = _packInputError();   // A2d 409a (§813): checked BEFORE anything is saved
+  if (packErr) { _alert('error', packErr); return; }
 
   const btn = document.getElementById('btn-save-med');
   btn.disabled = true; btn.textContent = 'Saving…';
@@ -754,6 +777,7 @@ document.getElementById('btn-save-med').addEventListener('click', async () => {
       if (editItem?.batch_source === 'received') { delete patch.cost_price; delete patch.expiry_date; delete patch.batch_number; }
       const { error: ie } = await supabase.from('inventory').update(patch).eq('id', invId).eq('tenant_id', tenantId);
       if (ie) throw ie;
+      if (editItem) await _savePackSize(editItem.medicine);   // A2d 409a (§813)
       _alert('success', `"${name}" updated.`);
     } else {
       // Session 340: the medicine is created in THIS pharmacy's own list (item master), then a 0-stock row is added --
@@ -781,6 +805,7 @@ document.getElementById('btn-save-med').addEventListener('click', async () => {
         p_is_high_risk: isHighRisk, p_is_schedule_e1: isScheduleE1 });
       if (ce) throw ce;
       const med = { id: created.id, name: created.name };
+      await _savePackSize({ id: created.id, pack_size: null, pack_unit: null });   // A2d 409a (§813)
       const { error: ie } = await supabase.from('inventory').insert({
         tenant_id: tenantId, medicine_id: med.id,
         stock_quantity: 0, mrp, cost_price: cp, gst_percent: gstPct,

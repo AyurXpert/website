@@ -704,6 +704,14 @@ export function safeErrorMessage(error, fallback = 'Something went wrong. Please
     return 'This record cannot be deleted. Record a correction or change its status instead.';
   }
 
+  // A2d 409a (§870): the antenatal register is for female patients -- the server's refusal shown as written (it names the correction path)
+  const ANC_409A_MSGS = ['The antenatal register is for female patients', 'No new ANC readings: this patient is now recorded as male'];
+  if (error?.code === 'P0001' && ANC_409A_MSGS.some(m => error?.message?.startsWith(m))) return error.message;
+  // A2d 409a (§813): the pack size setter's refusals, as written
+  const PACK_409A_MSGS = ['Give both the pack size and its unit', 'The pack size is a number above 0', 'That medicine is not in this organisation.',
+    "A medicine's pack size is set by"];
+  if (['22023', '42501'].includes(error?.code) && PACK_409A_MSGS.some(m => error?.message?.startsWith(m))) return error.message;
+
   // Session 353A (TODO §232): the role record locks on the clinical tables -- the server's plain refusals (author / organisation fixed,
   // the case team, the nurse / therapist columns, a link to another organisation, the department change rule)
   const RECORD_LOCK_MSGS = ['The recorded by of a record', 'The created by of a record', 'The created at of a record', 'The tenant id of a record',

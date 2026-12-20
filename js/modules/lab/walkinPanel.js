@@ -168,9 +168,12 @@ export function openWalkinPanel({ supabase, tenantId, slot, getPatient, onBooked
     if (!fees) { total.replaceChildren(el('span', { class: 'wk-est' }, 'Estimate'), 'Prices could not be loaded -- the server prices the booking.'); return; }
     const { lines, unmatched } = computeLabBillingLines(new Map(names.map(n => [n, null])), fees);
     const sum = lines.reduce((s, l) => s + (Number(l.price) || 0), 0);
-    total.replaceChildren(el('span', { class: 'wk-est' }, 'Estimate'), `${names.length} test${names.length > 1 ? 's' : ''} · ${formatINR(sum)}`,
+    // A2d 409a (§887, owner 19 Dec 2026): an unpriced test is counted in the tests but not in the rupees -- said, in the doctor's words
+    // (doctor.js " · N with no price"), so nobody quotes the sum as the price of every test; §888: one dash, not "--"
+    total.replaceChildren(el('span', { class: 'wk-est' }, 'Estimate'),
+      `${names.length} test${names.length > 1 ? 's' : ''} · ${formatINR(sum)}` + (unmatched.length ? ` · ${unmatched.length} with no price` : ''),
       el('span', { class: 'wk-gst' }, '+ GST where applicable'),
-      unmatched.length ? el('div', { class: 'wk-err' }, `No price set for: ${unmatched.join(', ')} -- it cannot be booked until the admin links it to a fee.`) : null);
+      unmatched.length ? el('div', { class: 'wk-err' }, `No price set for: ${unmatched.join(', ')} — it cannot be booked until the admin links it to a fee.`) : null);
   }
 
   async function submit() {

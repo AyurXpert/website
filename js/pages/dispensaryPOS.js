@@ -18,6 +18,7 @@ import { mountReturnPanel } from '../modules/pharmacy/returnPanel.js';
 import { mountReturnsQueue } from '../modules/pharmacy/returnsQueue.js';
 import { loadNamasteByCodes, namasteParts } from '../utils/namasteLabel.js';
 import { abdmOn } from '../modules/abdm/comingSoon.js';   // Session 379a
+import { calcDispenseQty } from '../modules/pharmacy/dispenseQty.js';   // A2d 409a (§813)
 
 // Session 341: + cashier -- counter (walk-in) sales only (owner decision 1, 5 Oct 2026); the server re-checks every role
 await requireAuth(['pharmacist', 'cashier', 'super_admin', 'dept_admin']);
@@ -94,7 +95,7 @@ async function loadInventory() {
   try {
     const [invRes, fRes] = await Promise.all([
       supabase.from('inventory')
-        .select('id, medicine_id, stock_quantity, mrp, cost_price, gst_percent, is_student_batch, is_high_risk, is_lasa, lasa_pair, is_schedule_h, is_schedule_h1, is_schedule_e1, is_ndps, batch_number, expiry_date, inward_date, reorder_level, medicine:medicines(id,name,strength,dosage_form,is_schedule_e1,is_active)')
+        .select('id, medicine_id, stock_quantity, mrp, cost_price, gst_percent, is_student_batch, is_high_risk, is_lasa, lasa_pair, is_schedule_h, is_schedule_h1, is_schedule_e1, is_ndps, batch_number, expiry_date, inward_date, reorder_level, medicine:medicines(id,name,strength,dosage_form,is_schedule_e1,is_active,pack_size,pack_unit)')
         .eq('tenant_id', tenantId),
       supabase.from('hospital_formulary')
         .select('medicine_name')
@@ -390,7 +391,8 @@ window.openRx = async function(rxId) {
         visit:visits(id, token_number, chief_complaint, doctor_id, opd:opds(name),
           notes:consultation_notes(modern_diagnosis, ayurveda_diagnosis, diagnosis_namc_code, diagnosis_namc_label, diagnosis_icd10_label, review_status)),
         patient:patients(id, uhid, name, phone, address, abha_number, abha_address, gender, age, date_of_birth),
-        items:prescription_items(id, medicine_name, medicine_id, dosage, frequency, duration, anupana, timing, quantity)
+        items:prescription_items(id, medicine_name, medicine_id, dosage, frequency, duration, anupana, timing, quantity,
+          dose_qty, dose_unit, duration_days, external_use, variable_dose)
       `)
       .eq('id', rxId)
       .single();
@@ -439,8 +441,10 @@ window.openRx = async function(rxId) {
         stock:       inv ? (inv.stock_quantity ?? null) : null,
         gst_pct:     inv?.gst_percent || 0,
         cost_price:  inv?.cost_price || 0,
-        qty:         item.quantity || 1,
+        qty:         null,   // A2d 409a (§813): set by _applyQtyCalc below (counted, the doctor's own quantity, or EMPTY)
         prescribed:  item.quantity ?? null,   // Part B1: what the doctor prescribed (the Dispense column may differ)
+        rxLine:      { dose_qty: item.dose_qty, dose_unit: item.dose_unit, frequency: item.frequency, duration_days: item.duration_days,
+                       external_use: item.external_use, variable_dose: item.variable_dose, quantity: item.quantity },
         dosage:      item.dosage || '',
         frequency:   item.frequency || '',
         duration:    item.duration || '',
@@ -453,6 +457,7 @@ window.openRx = async function(rxId) {
         fromRx:      true,
       };
     });
+    cart.forEach(_applyQtyCalc);
 
     // ── still the latest open: put it all on the screen in one step ──
     _activeRxId = rxId;
@@ -565,8 +570,24 @@ window.pickStock = function(i, mid) {
   if (!inv) { item.medicine_id = null; item.needsPick = true; item.price = 0; item.stock = null; renderRxList(); return; }
   Object.assign(item, { medicine_id: inv.medicine_id, price: inv.mrp || 0, stock: inv.stock_quantity ?? null, gst_pct: inv.gst_percent || 0,
     cost_price: inv.cost_price || 0, is_high_risk: inv.is_high_risk || false, needsPick: false, pickedName: inv.medicine.name });
+  if (!item.qtyTouched) _applyQtyCalc(item);   // A2d 409a (§813): counted again from the chosen item's pack size
   renderRxList();
 };
+
+// A2d 409a (§813, owner 14 Dec 2026 + D1–D3 20 Dec 2026): the quantity of a prescribed line is COUNTED from the prescription when it can be
+// (dose × times a day × days, rounded up to whole packs of the stock item -- js/modules/pharmacy/dispenseQty.js); else the doctor's own
+// quantity; else it starts EMPTY (SOS, external use, variable dose, no pack size, a different unit, an old line) and the dispense waits
+// until the pharmacist enters it (0 leaves the line out). A counted quantity stays editable; less is allowed (partial supply).
+function _applyQtyCalc(item) {
+  if (!item.fromRx) return;
+  const agg = item.medicine_id ? _inventory.find(x => x.medicine_id === item.medicine_id) : null;
+  const c = calcDispenseQty(item.rxLine || {}, agg?.medicine || null);
+  const doctors = Number(item.rxLine?.quantity) > 0 ? Number(item.rxLine.quantity) : null;
+  item.qty = c.qty ?? doctors;
+  item.qtyHint = c.qty != null ? c.hint : '';
+  item.qtyWhy = c.qty != null ? '' : (doctors ? '' : c.why);
+  item.needsQty = item.qty == null;
+}
 
 // Part A2: the picker of a prescribed line with no exact stock match -- the pharmacist's own choice, never an automatic one
 // (DOM nodes + textContent only; the select's change goes through the page's delegated "pickStock" action)
@@ -621,7 +642,7 @@ function renderRxList() {
     const stockLabel = item.stock === null ? '—'
       : item.stock <= 0  ? 'Out of stock'
       : `${item.stock} in stock`;
-    const lineTotal = (item.qty * item.price).toFixed(2);
+    const lineTotal = ((Number(item.qty) || 0) * item.price).toFixed(2);
     const agg = item.medicine_id ? _inventory.find(x => x.medicine_id === item.medicine_id) : null;
     const form = agg ? [agg.medicine?.dosage_form, agg.medicine?.strength].filter(Boolean).join(' · ') : '';
     const detail = counter ? form : [item.dosage, item.frequency, item.duration, item.anupana ? `with ${item.anupana}` : ''].filter(Boolean).join(' · ');
@@ -635,7 +656,10 @@ function renderRxList() {
     const lowTag = !item.needsPick && item.medicine_id && _lowMeds.has(item.medicine_id) ? ' <span class="badge d3-badge-amber disp-lowtag">Low stock</span>' : '';
     const priceNote = item.needsPick ? '' : item.price ? '' : '<div class="rx-item-detail" style="color:var(--d3-amber-ink)">Not in inventory — no price</div>';
     const ctrl = counter && _ctrlLabel(item.medicine_id) ? `<div class="ctrl-tag ${_ctrlRefused(item.medicine_id) ? 'ctrl-no' : 'ctrl-warn'}">${_esc(_ctrlLabel(item.medicine_id))}</div>` : '';
-    const qtyInput = `<input class="disp-qty" type="number" min="0" value="${item.qty}" data-onchange="updateQty" data-onchange-a0="${i}" data-onchange-a1="@value" aria-label="${_esc((counter ? 'Quantity of ' : 'Quantity to dispense of ') + item.name)}"/>`;
+    const qtyNeed = !counter && item.needsQty;   // A2d 409a (§813): an empty prescribed line, red until the pharmacist enters it
+    const qtyNote = counter ? '' : (item.qtyHint ? `<div class="disp-qty-hint">${_esc(item.qtyHint)}</div>` : '')
+      + (qtyNeed && item.qtyWhy ? `<div class="disp-qty-why" id="qtywhy-${i}">${_esc(item.qtyWhy)}</div>` : '');
+    const qtyInput = `<input class="disp-qty${qtyNeed ? ' disp-qty-need' : ''}" type="number" min="0" value="${item.qty == null ? '' : _esc(String(item.qty))}"${qtyNeed ? ` aria-invalid="true" aria-describedby="qtywhy-${i}"` : ''} data-onchange="updateQty" data-onchange-a0="${i}" data-onchange-a1="@value" aria-label="${_esc((counter ? 'Quantity of ' : 'Quantity to dispense of ') + item.name)}"/>`;
     const qtyCell = counter
       ? `<span class="disp-step"><button type="button" data-onclick="stepQty" data-onclick-a0="${i}" data-onclick-a1="-1" aria-label="${_esc('One less ' + item.name)}">−</button>${qtyInput}<button type="button" data-onclick="stepQty" data-onclick-a0="${i}" data-onclick-a1="1" aria-label="${_esc('One more ' + item.name)}">+</button></span>`
       : qtyInput;
@@ -645,7 +669,7 @@ function renderRxList() {
         <td><div class="disp-batch">${_esc(b.main)}</div>${b.sub ? `<div class="disp-batch-sub">${_esc(b.sub)}</div>` : ''}${near}</td>
         <td class="rx-item-stock"><span class="stock-badge ${stockClass}">${_esc(stockLabel)}</span>${lowTag}</td>
         ${counter ? '' : `<td class="disp-num" style="text-align:left">${item.prescribed != null ? _esc(String(item.prescribed)) : '—'}</td>`}
-        <td class="rx-item-qty">${qtyCell}</td>
+        <td class="rx-item-qty">${qtyCell}${qtyNote}</td>
         <td class="disp-num">${item.price ? '₹' + _esc(Number.isInteger(Number(item.price)) ? String(item.price) : Number(item.price).toFixed(2)) : '—'}</td>
         <td class="disp-num rx-item-price"><strong>₹${lineTotal}</strong></td>
         <td><span class="disp-rowbtns">
@@ -666,8 +690,11 @@ function renderRxList() {
 // says which lines -- dispense() refuses them as before)
 function _syncDispenseOff() {
   const b = document.getElementById('btn-dispense');
-  const pick = _mode === 'rx' && _cartItems.some(c => c.needsPick);
-  const why = 'Choose the stock item for every line first, or remove the line';
+  const pickNeeded = _mode === 'rx' && _cartItems.some(c => c.needsPick);
+  const qtyNeeded = _mode === 'rx' && _cartItems.some(c => c.needsQty);   // A2d 409a (§813)
+  const pick = pickNeeded || qtyNeeded;
+  const why = pickNeeded ? 'Choose the stock item for every line first, or remove the line'
+    : 'Enter the quantity of every red line first (0 leaves a line out)';
   b.classList.toggle('is-off', pick);
   b.title = pick ? why : '';
   const note = document.getElementById('dispense-off-why');
@@ -679,12 +706,17 @@ function _syncDispenseOff() {
 window.stepQty = function(i, d) {
   const item = _cartItems[Number(i)];
   if (!item) return;
+  item.qtyTouched = true; item.needsQty = false;
   item.qty = Math.max(0, (Number(item.qty) || 0) + Number(d));
   renderRxList();
 };
 
 window.updateQty = function(i, val) {
-  _cartItems[Number(i)].qty = Math.max(0, parseInt(val) || 0);
+  const item = _cartItems[Number(i)];
+  item.qtyTouched = true;
+  // A2d 409a (§813): an emptied box stays EMPTY (the dispense waits); 0 leaves the line out, as before
+  if (String(val ?? '').trim() === '') { item.qty = null; item.needsQty = !!item.fromRx; }
+  else { item.qty = Math.max(0, parseInt(val) || 0); item.needsQty = false; }
   renderRxList();
 };
 
@@ -829,6 +861,9 @@ async function dispense({ withLabels = false } = {}) {
   if (!rxId || !rx || rx.id !== rxId) return;
   if (_cartRxId !== rxId) { _toast('This prescription is still loading — wait a moment and press Dispense again.', 'error'); return; }
 
+  // A2d 409a (§813): a prescribed line whose quantity could not be counted is never dispensed until the pharmacist enters it
+  const noQty = _cartItems.filter(c => c.fromRx && c.needsQty);
+  if (noQty.length) { _toast(`Enter the quantity for: ${noQty.map(c => c.name).join(', ')} (0 leaves a line out).`, 'error'); return; }
   const payable = _cartItems.filter(c => c.qty > 0);
   if (!payable.length) { _toast('Add at least one medicine to dispense', 'error'); return; }
   // Part A2: a prescribed line with no exact stock match is never billed until the pharmacist chooses its stock item
