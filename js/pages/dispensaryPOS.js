@@ -18,7 +18,7 @@ import { mountReturnPanel } from '../modules/pharmacy/returnPanel.js';
 import { mountReturnsQueue } from '../modules/pharmacy/returnsQueue.js';
 import { loadNamasteByCodes, namasteParts } from '../utils/namasteLabel.js';
 import { abdmOn } from '../modules/abdm/comingSoon.js';   // Session 379a
-import { calcDispenseQty } from '../modules/pharmacy/dispenseQty.js';   // A2d 409a (§813)
+import { calcDispenseQty, chosenRxQuantity, boxUnitText, overDispenseText } from '../modules/pharmacy/dispenseQty.js';   // A2d 409a (§813); 409b (§898, §901)
 
 // Session 341: + cashier -- counter (walk-in) sales only (owner decision 1, 5 Oct 2026); the server re-checks every role
 await requireAuth(['pharmacist', 'cashier', 'super_admin', 'dept_admin']);
@@ -441,8 +441,8 @@ window.openRx = async function(rxId) {
         stock:       inv ? (inv.stock_quantity ?? null) : null,
         gst_pct:     inv?.gst_percent || 0,
         cost_price:  inv?.cost_price || 0,
-        qty:         null,   // A2d 409a (§813): set by _applyQtyCalc below (counted, the doctor's own quantity, or EMPTY)
-        prescribed:  item.quantity ?? null,   // Part B1: what the doctor prescribed (the Dispense column may differ)
+        qty:         null,   // A2d 409a (§813): set by _applyQtyCalc below (counted, a typed stored quantity, or EMPTY)
+        prescribed:  chosenRxQuantity(item.quantity),   // Part B1: what the doctor prescribed; 409b (§898): never the fixed 1 nobody chose
         rxLine:      { dose_qty: item.dose_qty, dose_unit: item.dose_unit, frequency: item.frequency, duration_days: item.duration_days,
                        external_use: item.external_use, variable_dose: item.variable_dose, quantity: item.quantity },
         dosage:      item.dosage || '',
@@ -575,14 +575,15 @@ window.pickStock = function(i, mid) {
 };
 
 // A2d 409a (§813, owner 14 Dec 2026 + D1–D3 20 Dec 2026): the quantity of a prescribed line is COUNTED from the prescription when it can be
-// (dose × times a day × days, rounded up to whole packs of the stock item -- js/modules/pharmacy/dispenseQty.js); else the doctor's own
-// quantity; else it starts EMPTY (SOS, external use, variable dose, no pack size, a different unit, an old line) and the dispense waits
-// until the pharmacist enters it (0 leaves the line out). A counted quantity stays editable; less is allowed (partial supply).
+// (dose × times a day × days, rounded up to whole packs of the stock item -- js/modules/pharmacy/dispenseQty.js); else a stored quantity
+// that someone typed (409b §898: chosenRxQuantity -- neither 1 nor empty; the old fixed 1 never pre-fills); else it starts EMPTY (SOS,
+// external use, variable dose, no pack size, a different unit, an old line) and the dispense waits until the pharmacist enters it (0 leaves
+// the line out). A counted quantity stays editable; less is allowed (partial supply).
 function _applyQtyCalc(item) {
   if (!item.fromRx) return;
   const agg = item.medicine_id ? _inventory.find(x => x.medicine_id === item.medicine_id) : null;
   const c = calcDispenseQty(item.rxLine || {}, agg?.medicine || null);
-  const doctors = Number(item.rxLine?.quantity) > 0 ? Number(item.rxLine.quantity) : null;
+  const doctors = chosenRxQuantity(item.rxLine?.quantity);   // 409b (§898): never the fixed 1
   item.qty = c.qty ?? doctors;
   item.qtyHint = c.qty != null ? c.hint : '';
   item.qtyWhy = c.qty != null ? '' : (doctors ? '' : c.why);
@@ -624,6 +625,13 @@ function _batchText(item) {
   return { main: [first.batch_number || 'no batch no.', _expShort(first.expiry_date)].filter(Boolean).join(' · '),
     sub: more ? `+ ${more} more batch${more > 1 ? 'es' : ''} (earliest expiry first)` : '', exp: first.expiry_date || null };
 }
+// Session 409b (§901): the Prescribed column in DOSE units with its unit ("30 tab", the counted course), else a quantity someone typed
+// on an older line (its unit was never recorded -- the number alone), else "—"
+function _prescribedText(item) {
+  const c = item.fromRx ? calcDispenseQty(item.rxLine || {}, null) : null;
+  if (c?.total != null && c.unit) return `${Number.isInteger(c.total) ? c.total : Math.round(c.total * 1000) / 1000} ${c.unit}`;
+  return item.prescribed != null ? String(item.prescribed) : '—';
+}
 function renderRxList() {
   const container = document.getElementById('rx-list');
   const counter = _mode === 'counter';
@@ -657,19 +665,26 @@ function renderRxList() {
     const priceNote = item.needsPick ? '' : item.price ? '' : '<div class="rx-item-detail" style="color:var(--d3-amber-ink)">Not in inventory — no price</div>';
     const ctrl = counter && _ctrlLabel(item.medicine_id) ? `<div class="ctrl-tag ${_ctrlRefused(item.medicine_id) ? 'ctrl-no' : 'ctrl-warn'}">${_esc(_ctrlLabel(item.medicine_id))}</div>` : '';
     const qtyNeed = !counter && item.needsQty;   // A2d 409a (§813): an empty prescribed line, red until the pharmacist enters it
-    const qtyNote = counter ? '' : (item.qtyHint ? `<div class="disp-qty-hint">${_esc(item.qtyHint)}</div>` : '')
-      + (qtyNeed && item.qtyWhy ? `<div class="disp-qty-why" id="qtywhy-${i}">${_esc(item.qtyWhy)}</div>` : '');
-    const qtyInput = `<input class="disp-qty${qtyNeed ? ' disp-qty-need' : ''}" type="number" min="0" value="${item.qty == null ? '' : _esc(String(item.qty))}"${qtyNeed ? ` aria-invalid="true" aria-describedby="qtywhy-${i}"` : ''} data-onchange="updateQty" data-onchange-a0="${i}" data-onchange-a1="@value" aria-label="${_esc((counter ? 'Quantity of ' : 'Quantity to dispense of ') + item.name)}"/>`;
+    // Session 409b (§901): the box is in STOCK units -- its unit beside it; the dose-unit sum stays above it; where more is handed over
+    // than prescribed, both amounts on the line (text + ⚠, never colour alone)
+    const over = !counter && item.fromRx ? overDispenseText(item.rxLine, agg?.medicine || null, item.qty) : null;
+    const qtyNote = (counter ? '' : (item.qtyHint ? `<div class="disp-qty-hint">${_esc(item.qtyHint)}</div>` : '')
+      + (qtyNeed && item.qtyWhy ? `<div class="disp-qty-why" id="qtywhy-${i}">${_esc(item.qtyWhy)}</div>` : ''))
+      + (over ? `<div class="disp-qty-over" id="qtyover-${i}">⚠ ${_esc(over)}</div>` : '');
+    const unitTxt = item.medicine_id ? boxUnitText(item.qty, agg?.medicine || null) : '';
+    const qtyInput = `<input class="disp-qty${qtyNeed ? ' disp-qty-need' : ''}" type="number" min="0" value="${item.qty == null ? '' : _esc(String(item.qty))}"${qtyNeed ? ` aria-invalid="true" aria-describedby="qtywhy-${i}"` : ''}${!qtyNeed && (over || unitTxt) ? ` aria-describedby="${[unitTxt ? `qtyunit-${i}` : '', over ? `qtyover-${i}` : ''].filter(Boolean).join(' ')}"` : ''} data-onchange="updateQty" data-onchange-a0="${i}" data-onchange-a1="@value" aria-label="${_esc((counter ? 'Quantity of ' : 'Quantity to dispense of ') + item.name)}"/>`;
+    const qtyUnit = unitTxt ? `<span class="disp-qty-unit" id="qtyunit-${i}">${_esc(unitTxt)}</span>` : '';
     const qtyCell = counter
       ? `<span class="disp-step"><button type="button" data-onclick="stepQty" data-onclick-a0="${i}" data-onclick-a1="-1" aria-label="${_esc('One less ' + item.name)}">−</button>${qtyInput}<button type="button" data-onclick="stepQty" data-onclick-a0="${i}" data-onclick-a1="1" aria-label="${_esc('One more ' + item.name)}">+</button></span>`
       : qtyInput;
+    const qtyWrap = `<span class="disp-qty-wrap">${qtyCell}${qtyUnit}</span>`;
     return `<tr class="rx-item${noStock ? ' out-of-stock' : ''}${item.needsPick ? ' needs-pick' : ''}" id="rxitem-${i}">
         <td>${i + 1}</td>
         <td><div class="rx-item-name">${_esc(item.name)}</div>${detail ? `<div class="rx-item-detail">${_esc(detail)}</div>` : ''}${pick}${priceNote}${ctrl}</td>
         <td><div class="disp-batch">${_esc(b.main)}</div>${b.sub ? `<div class="disp-batch-sub">${_esc(b.sub)}</div>` : ''}${near}</td>
         <td class="rx-item-stock"><span class="stock-badge ${stockClass}">${_esc(stockLabel)}</span>${lowTag}</td>
-        ${counter ? '' : `<td class="disp-num" style="text-align:left">${item.prescribed != null ? _esc(String(item.prescribed)) : '—'}</td>`}
-        <td class="rx-item-qty">${qtyCell}${qtyNote}</td>
+        ${counter ? '' : `<td class="disp-num" style="text-align:left">${_esc(_prescribedText(item))}</td>`}
+        <td class="rx-item-qty">${qtyWrap}${qtyNote}</td>
         <td class="disp-num">${item.price ? '₹' + _esc(Number.isInteger(Number(item.price)) ? String(item.price) : Number(item.price).toFixed(2)) : '—'}</td>
         <td class="disp-num rx-item-price"><strong>₹${lineTotal}</strong></td>
         <td><span class="disp-rowbtns">
@@ -883,7 +898,9 @@ async function dispense({ withLabels = false } = {}) {
     const ok = await _ask({
       title: '⚠ High-risk medication — NABH double verification required',
       intro: 'The following require a second check before dispensing:',
-      items: highRiskItems.map(c => c.name),
+      // Session 409b (§901, owner decisions 19:05 + 19:50): EVERY line of this dialog (H1, NDPS, Schedule H, high-risk) handed over in a
+      // larger amount than prescribed says so HERE -- over-dispensing a narcotic is more serious than an E1 item, not less
+      items: highRiskItems.map(c => { const o = _overText(c); return o ? `${c.name} — ⚠ ${o}: more than prescribed stays with the patient` : c.name; }),
       checks: ['Prescription verified against original order', 'Patient identity confirmed (2 identifiers)', 'Dose and route are correct'],
       outro: 'Proceed with dispensing?', ok: 'Verified — proceed', cancel: 'Back', warn: true });
     if (!ok) return;
@@ -895,7 +912,8 @@ async function dispense({ withLabels = false } = {}) {
   if (e1Items.length) {
     const ok = await _ask({
       title: '⚠ Schedule E1 — caution: to be taken under medical supervision',
-      items: e1Items.map(c => c.name),
+      // Session 409b (§901): a larger amount than prescribed is said in the caution itself -- the spare stays with the patient
+      items: e1Items.map(c => { const o = _overText(c); return o ? `${c.name} — ⚠ ${o}: more than prescribed stays with the patient` : c.name; }),
       outro: 'Contains a poisonous ingredient. Confirm the patient has been told to take it only under medical supervision (the label carries this caution). Proceed with dispensing?',
       ok: 'Patient told — proceed', cancel: 'Back', warn: true });
     if (!ok) return;
@@ -938,7 +956,8 @@ async function dispense({ withLabels = false } = {}) {
   const btn = document.getElementById('btn-dispense');
   btn.disabled = true;   // owner hands-on fix 8: the label stays until Confirm is pressed ("Processing…" only then)
   const _resetBtn = () => { btn.disabled = false; btn.textContent = _RX_BTN; };
-  const lines = payable.map(c => ({ medicine_id: c.medicine_id, qty: c.qty }));
+  // Session 409b (§901): a prescribed line names its prescription line; the SERVER checks it and freezes the course / unit on the bill
+  const lines = payable.map(c => (c.fromRx && c.id ? { medicine_id: c.medicine_id, qty: c.qty, rx_item_id: c.id } : { medicine_id: c.medicine_id, qty: c.qty }));
 
   try {
     if (isIpd && !ipdAdmissionId) throw new Error("Could not find this patient's IPD admission to charge — contact support before dispensing.");
@@ -1726,7 +1745,7 @@ async function _showRxPanel(rxId) {
   const when = new Date(rx.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   await _ask({ title: `Prescription · ${rx.patient?.name || '—'}`,
     intro: `Rx #${rx.id.slice(-6).toUpperCase()} · ${uhidOf(rx.patient)} · by ${who}${rx.prescriber_registration_number ? ' · Reg. ' + rx.prescriber_registration_number : ''} · ${when}`,
-    items: (rx.items || []).map(it => [it.medicine_name, it.dosage, it.frequency, it.duration, it.anupana ? `with ${it.anupana}` : '', it.quantity ? `qty ${it.quantity}` : '']
+    items: (rx.items || []).map(it => [it.medicine_name, it.dosage, it.frequency, it.duration, it.anupana ? `with ${it.anupana}` : '', chosenRxQuantity(it.quantity) ? `qty ${chosenRxQuantity(it.quantity)}` : '']   // 409b (§907): never the fixed 1
       .filter(Boolean).join(' · ')),
     ok: 'Close', noCancel: true });
 }
@@ -2199,6 +2218,12 @@ window.saveNDPSEntry = async function() {
 
 // ── Session 307 — Schedule H1 register ───────────────────────────────────────
 // Every H1 drug supplied is recorded: prescriber (name, reg. no.), patient, drug, quantity. Kept 3 years.
+// Session 409b (§901): "Prescribed 30 tab · Dispensed 1 pack (100 tab)" for a prescribed line handed over in a larger amount, else null
+function _overText(c) {
+  if (!c?.fromRx) return null;
+  const agg = c.medicine_id ? _inventory.find(x => x.medicine_id === c.medicine_id) : null;
+  return overDispenseText(c.rxLine, agg?.medicine || null, c.qty);
+}
 function _invFor(c) {
   return _inventory.find(i => i.id === c.id || (c.medicine_id && i.medicine_id === c.medicine_id));
 }

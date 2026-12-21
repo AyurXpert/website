@@ -48,6 +48,9 @@ html[data-paper="t58"] .th-doc { font-size: 9.5px; }
 .th-doc .th-kv > span:last-child { flex: 0 1 auto; text-align: right; font-weight: 600; }
 .th-doc .th-line1 { font-weight: 600; margin-top: 3px; }
 .th-doc .th-line2 { font-size: .92em; }
+/* Session 409b (§901): the quantity with its unit and the over-dispense note each on their own line; a figure is never split */
+.th-doc .th-qty, .th-doc .th-note { overflow-wrap: normal; word-break: normal; }
+.th-doc .th-note { font-weight: 600; }
 .th-doc .th-grand { font-weight: 700; font-size: 1.15em; border-top: 1px solid #000; margin-top: 2px; padding-top: 2px; }
 .th-doc .th-void { text-decoration: line-through; }
 .th-doc .th-small { font-size: .85em; }

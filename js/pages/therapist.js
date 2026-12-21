@@ -3987,7 +3987,7 @@ window.saveTherapyRx = async function() {
       dosage:          i.dose || null,
       frequency:       null,
       duration:        null,
-      quantity:        1,
+      // Session 409b (§905): no quantity -- the dispensary's (was a fixed 1 nobody chose)
     }))
   );
   if (iErr) { _alert('error', 'The order was saved but its items were not: ' + safeErrorMessage(iErr, 'please try again.')); return; }

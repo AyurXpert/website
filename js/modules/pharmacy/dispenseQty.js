@@ -9,6 +9,15 @@
 //   Sneha pana), SOS, a line without a structured dose / duration, an item without a pack size (no backfill, decision 9), a different unit.
 //   The pharmacist may always give less (partial supply) or change it.
 
+// Session 409b (§898, owner 20 Dec 2026 19:35, option (a)): a STORED prescription quantity counts only when it is neither 1 nor empty.
+// No writer lets anyone type a quantity (409b survey: complete_consultation stores none since 409a; the discharge take-home, the IPD orders
+// and the therapist's order stored a fixed 1 until §905), so a stored 1 is a number nobody chose. Any other value (24 lines on LIVE, 20 Dec
+// 2026, all in test organisations, origin not established) is treated as a quantity someone typed -- the safer assumption, not a proven one.
+export function chosenRxQuantity(q) {
+  const n = Number(q);
+  return q !== null && q !== undefined && q !== '' && Number.isInteger(n) && n > 0 && n !== 1 ? n : null;
+}
+
 export const DOSE_UNITS = ['tab', 'cap', 'g', 'ml', 'drops'];
 export const PACK_UNITS = ['tab', 'cap', 'g', 'ml'];
 // D1 (owner 20 Dec 2026): doses a day per frequency code; SOS = none (no calculation)
@@ -34,10 +43,42 @@ export function calcDispenseQty(line, med) {
   const total = dose * perDay * days;
   const hint = `${_fmt(dose)} ${UNIT_WORD[unit]} ${freq} × ${_fmt(days)} day${days === 1 ? '' : 's'} = ${_fmt(total)} ${UNIT_WORD[unit]}`;
   const size = _num(med?.pack_size), pUnit = PACK_UNITS.includes(med?.pack_unit) ? med.pack_unit : null;
-  if (!(size > 0) || !pUnit) return { qty: null, hint, why: 'This medicine has no pack size yet — enter the quantity (or set its pack size in Inventory).' };
-  if (pUnit !== unit) return { qty: null, hint, why: `Prescribed in ${UNIT_WORD[unit]}, stocked in ${UNIT_WORD[pUnit]} — enter the quantity.` };
+  if (!(size > 0) || !pUnit) return { qty: null, hint, why: 'This medicine has no pack size yet — enter the quantity (or set its pack size in Inventory).', total, unit };
+  if (pUnit !== unit) return { qty: null, hint, why: `Prescribed in ${UNIT_WORD[unit]}, stocked in ${UNIT_WORD[pUnit]} — enter the quantity.`, total, unit };
   const qty = Math.ceil(total / size - 1e-9);
-  return { qty, hint: size === 1 ? hint : `${hint} → ${qty} × ${_fmt(size)} ${UNIT_WORD[pUnit]}`, why: '' };
+  return { qty, hint: size === 1 ? hint : `${hint} → ${qty} × ${_fmt(size)} ${UNIT_WORD[pUnit]}`, why: '', total, unit };
+}
+
+// Session 409b (§901, owner 20 Dec 2026): the quantity box is in STOCK units (what one stock row holds -- §894: how the pharmacy hands the
+// medicine over), the calculation in DOSE units; every place that shows a stock quantity says which unit it is.
+// med: { pack_size, pack_unit } (may be null)
+const _pack = med => {
+  const size = _num(med?.pack_size), unit = PACK_UNITS.includes(med?.pack_unit) ? med.pack_unit : null;
+  return size > 0 && unit ? { size, unit } : null;
+};
+// The words beside the box, read with the number in it: "1" + "pack (100 tab)", "3" + "packs (100 tab each)", "30" + "tab";
+// no pack size -> "stock units" (one line beside the box; the reason "no pack size yet" is the line's own hint when it is empty).
+export function boxUnitText(qty, med) {
+  const p = _pack(med);
+  if (!p) return 'stock units';
+  if (p.size === 1) return UNIT_WORD[p.unit];
+  const n = _num(qty);
+  return n != null && n !== 1 ? `packs (${_fmt(p.size)} ${UNIT_WORD[p.unit]} each)` : `pack (${_fmt(p.size)} ${UNIT_WORD[p.unit]})`;
+}
+// A stock quantity in words with its amount: "1 pack (100 tab)", "3 packs (300 tab)", "30 tab"; null when the pack size is not set.
+export function stockAmountText(qty, med) {
+  const p = _pack(med), n = _num(qty);
+  if (!p || !(n >= 0) || !Number.isInteger(n)) return null;
+  if (p.size === 1) return `${_fmt(n)} ${UNIT_WORD[p.unit]}`;
+  return `${_fmt(n)} pack${n === 1 ? '' : 's'} (${_fmt(n * p.size)} ${UNIT_WORD[p.unit]})`;
+}
+// Where the dispensed amount exceeds the prescribed one: "Prescribed 30 tab · Dispensed 1 pack (100 tab)" (owner wording, 19:05);
+// else null. Only when both are known in the same unit (a counted prescription line and a pack size in the dose's unit).
+export function overDispenseText(line, med, qty) {
+  const c = calcDispenseQty(line, med), p = _pack(med), n = _num(qty);
+  if (c.total == null || !c.unit || !p || p.unit !== c.unit || !(n > 0) || !Number.isInteger(n)) return null;
+  if (n * p.size <= c.total + 1e-9) return null;
+  return `Prescribed ${_fmt(c.total)} ${UNIT_WORD[c.unit]} · Dispensed ${stockAmountText(n, med)}`;
 }
 
 // An old / suggested dose text -> { dose_qty, dose_unit } or null ("2", "2 tab", "1 tablet", "3g", "3 gm", "10 ml", "5 drops")

@@ -307,3 +307,6 @@ table.gst th, table.gst td { font-size: 8.5pt; padding: 1.2mm 1.4mm; }
   html[data-page="final-bill"]:not([data-paper="a5"]) .foot { margin-top: 1.5mm; padding-top: 1mm; }
   html[data-page="final-bill"]:not([data-paper="a5"]) .foot p { margin: .3mm 0; }
 }
+/* Session 409b (§901): the unit under a pharmacy line's quantity; the over-dispense note under its batch line (sign + text, not colour) */
+.qty-unit { white-space: nowrap; }
+.qty-note { font-weight: 600; }

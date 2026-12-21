@@ -139,8 +139,16 @@ export function renderThermal(sheet, m) {
         if (r.code) parts.push(`HSN ${r.code}`);
         if (r.gstLabel && r.gstLabel !== '—') parts.push(`GST ${r.gstLabel}`);
       }
-      parts.push(r.part ? `= ${r.amount}` : `${r.qty} × ${r.rate} = ${r.amount}`);   // Session 345h: a part credit has no qty x rate
-      doc.appendChild(n('div', 'th-line2', parts.join(' · ')));
+      // Session 409b (§901): a line with a unit prints its quantity on its OWN line ("1 pack (100 tab) × 10.00 = 10.00") and the note on
+      // another, so a figure never wraps in the middle at 48 mm; a line without one (every other document) prints exactly as before
+      if (r.qtyUnit && !r.part) {
+        if (parts.length) doc.appendChild(n('div', 'th-line2', parts.join(' · ')));
+        doc.appendChild(n('div', 'th-line2 th-qty', `${r.qty} ${r.qtyUnit} × ${r.rate} = ${r.amount}`));
+      } else {
+        parts.push(r.part ? `= ${r.amount}` : `${r.qty} × ${r.rate} = ${r.amount}`);   // Session 345h: a part credit has no qty x rate
+        doc.appendChild(n('div', 'th-line2', parts.join(' · ')));
+      }
+      if (r.note) doc.appendChild(n('div', 'th-line2 th-note', '⚠ ' + r.note));
     }
     if (m.sections.length > 1) doc.appendChild(kv(`${s.title} subtotal`, s.subtotal, 'th-small'));
   }

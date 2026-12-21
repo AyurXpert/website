@@ -393,7 +393,8 @@ window.saveIpdOrders = async function() {
       // Session 386e (G2): a refused line is said, never a silent "saved"
       const { error: iErr } = await _c.supabase.from('prescription_items').insert(rows.map(r => ({
         prescription_id: prescriptionId, medicine_id: r.medicine_id, medicine_name: r.name,
-        dosage: r.dose, frequency: r.freq, duration: r.dur, anupana: r.anupana, timing: r.timing || null, quantity: 1,
+        dosage: r.dose, frequency: r.freq, duration: r.dur, anupana: r.anupana, timing: r.timing || null,
+        // Session 409b (§905): no quantity -- the dispensary's, not the doctor's (was a fixed 1 nobody chose)
       })));
       if (iErr) throw iErr;
     }

@@ -11,6 +11,7 @@ import { uhidOf } from '../utils/uhid.js'
 import { prescriberLabel, staffName } from '../utils/prescriberName.js'
 import { isCombinedPayment } from '../modules/billing/opdPayments.js'
 import { el } from '../modules/billing/invoiceLayout.js'
+import { stockAmountText } from '../modules/pharmacy/dispenseQty.js'   // Session 409b (§901)
 import { ensureSignedIn } from '../utils/signInGate.js'
 import { getPaperSize, applyPaperSize, mountPaperSizeSelect, renderDocument, watchPrintPageSize } from '../modules/billing/paperSize.js'
 import { copyMarking, isSupplierCopy, canPrintSupplierCopy, openSupplierCopy } from '../modules/billing/copyMarking.js'
@@ -132,9 +133,14 @@ function buildModel(d, copy) {
     sub += num(amount)
     const batchLine = [l.batch_number ? `Batch ${l.batch_number}` : 'Batch not recorded', l.expiry_date ? `Exp ${fmtExp(l.expiry_date)}` : null]
       .filter(Boolean).join(' · ')
+    // Session 409b (§901): the unit is the line's OWN stored pack size / unit (frozen at the sale) -- never today's; a line sold before
+    // 409b has none and prints its quantity alone. The note ("Prescribed … · Dispensed …") is the stored text, printed as it was written.
+    const q = num(l.qty)
+    const full = l.pack_size != null && l.pack_unit ? stockAmountText(q, { pack_size: Number(l.pack_size), pack_unit: l.pack_unit }) : null
+    const qtyUnit = full && full.startsWith(String(q) + ' ') ? full.slice(String(q).length + 1) : null
     return {
       no: ++n, description: l.description, sub: batchLine, code: l.hsn_code || null,
-      qty: String(num(l.qty)), rate: money(l.price),
+      qty: String(q), qtyUnit, note: l.rx_note || null, rate: money(l.price),
       disc: money(num(l.line_discount) + num(l.bill_discount_alloc)), taxable: taxable ? money(l.taxable_value) : '—',
       gstLabel: taxable ? `${num(l.gst_rate)}%` : (TAXCAT_LABEL[l.tax_category] || '—'),
       cgst: taxable ? money(l.cgst_amount) : '—', sgst: taxable ? money(l.sgst_amount) : '—', amount: money(amount),

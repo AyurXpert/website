@@ -1,5 +1,5 @@
 import { orIlike } from '../utils/validators.js';   // A2d 408 (§873): typed search text never changes a PostgREST filter
-import { DOSE_UNITS, parseDose, parseDurationDays } from '../modules/pharmacy/dispenseQty.js';   // A2d 409a (§813)
+import { DOSE_UNITS, parseDose, parseDurationDays, chosenRxQuantity } from '../modules/pharmacy/dispenseQty.js';   // A2d 409a (§813); 409b (§907)
 import { requireAuth, getCurrentProfile, getCurrentTenantId, getCurrentTenant } from '../core/auth.js';
 import { canRecordClinical, allergyVerifyNote } from '../utils/clinicalWriters.js';   // Session 406 (§841): verify a reported allergy
 import { initNavbar } from '../components/navbar.js';
@@ -1447,7 +1447,7 @@ window.openPatientHistory = _switchGuard(async function(patientId) {
       ? rxItems.map(r => `<div style="padding:5px 0;border-bottom:1px solid #f0ede5;font-size:13px">
           <strong>${_esc(r.medicine_name)}</strong>
           <span style="color:#666;margin-left:8px">${_esc([r.dosage, r.frequency, r.duration].filter(Boolean).join(' · '))}</span>
-          ${r.quantity ? `<span style="color:#888;margin-left:6px">Qty: ${_esc(r.quantity)}</span>` : ''}
+          ${chosenRxQuantity(r.quantity) ? `<span style="color:#888;margin-left:6px">Qty: ${_esc(chosenRxQuantity(r.quantity))}</span>` : ''}
         </div>`).join('')
       : '<div style="color:#aaa;font-size:12px;padding:4px 0">No prescription recorded</div>';
 

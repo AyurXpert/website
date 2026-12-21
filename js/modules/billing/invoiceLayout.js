@@ -79,11 +79,15 @@ function itemsTable(m) {
   for (const s of m.sections) {
     tbody.appendChild(h('tr', { class: 'cat-row' }, h('td', { colspan: cols }, s.title)));
     for (const r of s.rows) {
-      const desc = h('td', null, r.description, r.sub ? [h('br'), h('span', { class: 'muted' }, r.sub)] : null);
-      const cells = exempt ? [r.qty, r.rate, r.disc, r.amount]
+      // Session 409b (§901): optional r.note (e.g. "Prescribed 30 tab · Dispensed 1 pack (100 tab)") under the sub line and r.qtyUnit
+      // (e.g. "pack (100 tab)") under the quantity -- pages that pass neither print exactly as before
+      const desc = h('td', null, r.description, r.sub ? [h('br'), h('span', { class: 'muted' }, r.sub)] : null,
+        r.note ? [h('br'), h('span', { class: 'qty-note' }, '⚠ ' + r.note)] : null);
+      const qtyCell = r.qtyUnit ? [r.qty, h('br'), h('span', { class: 'muted qty-unit' }, r.qtyUnit)] : r.qty;
+      const cells = exempt ? [qtyCell, r.rate, r.disc, r.amount]
         : m.gst
-        ? [r.qty, r.rate, r.disc, r.taxable, r.gstLabel, r.cgst, r.sgst, r.amount]
-        : [r.qty, r.rate, r.amount];
+        ? [qtyCell, r.rate, r.disc, r.taxable, r.gstLabel, r.cgst, r.sgst, r.amount]
+        : [qtyCell, r.rate, r.amount];
       tbody.appendChild(h('tr', null,
         h('td', null, r.no), desc, m.noCode && !m.gst ? null : h('td', { class: 'code' }, r.code || '—'),
         cells.map(c => h('td', { class: 'num' }, c ?? '—'))));

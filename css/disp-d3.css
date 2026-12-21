@@ -522,4 +522,8 @@ body.d3.disp { overflow: auto; }
 /* A2d 409a (§813): the counted quantity's sum, and an empty prescribed line (red, with its reason in words -- never colour alone) */
 .d3.disp .disp-qty-hint { margin-top: 4px; font-size: 12px; color: var(--d3-ink-2); max-width: 220px; }
 .d3.disp .disp-qty-why { margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--d3-danger-ink); max-width: 220px; }
+/* Session 409b (§901): the box's stock unit beside it; more handed over than prescribed -> both amounts (text + ⚠, not colour alone) */
+.d3.disp .disp-qty-wrap { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.d3.disp .disp-qty-unit { font-size: 12px; font-weight: 600; color: var(--d3-ink-2); white-space: nowrap; }
+.d3.disp .disp-qty-over { margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--d3-amber-ink); max-width: 240px; }
 .d3.disp input.disp-qty.disp-qty-need { border: 2px solid var(--d3-danger); background: var(--d3-danger-bg); }
