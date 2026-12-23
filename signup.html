@@ -64,6 +64,11 @@ html,body{min-height:100%;font-family:'DM Sans',sans-serif;background:var(--crea
 .strength-bar{height:4px;border-radius:4px;background:#e5e7eb;margin-top:8px;overflow:hidden}
 .strength-fill{height:100%;border-radius:4px;width:0;transition:width .3s,background .3s}
 .pw-hint{font-size:12px;color:var(--text-muted);margin-top:6px;min-height:15px}
+/* Session 409d (§666): the join-code step of an invite */
+.btn-code{min-height:44px;padding:0 18px;background:var(--white);color:var(--green-deep);border:1.5px solid var(--green-deep);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:600;cursor:pointer;margin:8px 0}
+.btn-code:disabled{opacity:.6;cursor:not-allowed}
+.join-code-intro{font-size:13px;color:var(--text-mid);line-height:1.5}
+.join-code-status{font-size:13px;color:var(--green-deep);line-height:1.5;min-height:15px}
 
 /* ALERTS */
 .alert{display:none;padding:12px 16px;border-radius:10px;font-size:14px;line-height:1.5;margin-bottom:18px;border:1px solid transparent}
@@ -217,7 +222,7 @@ html,body{min-height:100%;font-family:'DM Sans',sans-serif;background:var(--crea
         <div style="font-size:12px;color:var(--text-muted);margin-top:5px" id="staff-age-hint"></div>
       </div>
 
-      <div class="field">
+      <div class="field" id="email-field">
         <label>Email Address</label>
         <input type="email" id="staff-email" placeholder="you@hospital.com" inputmode="email" autocomplete="email"/>
       </div>
@@ -225,6 +230,16 @@ html,body{min-height:100%;font-family:'DM Sans',sans-serif;background:var(--crea
       <div class="field">
         <label>Phone</label>
         <input type="tel" id="staff-phone" placeholder="+91 98765 43210" inputmode="tel"/>
+      </div>
+
+      <!-- Session 409d (§666): an invite joins with a 6-digit code -- mailed to the address the admin recorded (never shown here), or read out
+           by the admin for staff with no email. Shown only on an invite link (?pinv=). -->
+      <div class="field" id="join-code-field" style="display:none">
+        <label for="join-code">Join code</label>
+        <div class="join-code-intro" id="join-code-intro"></div>
+        <button type="button" class="btn-code" id="btn-send-code" data-onclick="sendJoinCode" style="display:none">Send me the code</button>
+        <div class="join-code-status" id="join-code-status" role="status" aria-live="polite"></div>
+        <input type="text" id="join-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-describedby="join-code-intro"/>
       </div>
 
       <div class="field">
@@ -262,6 +277,7 @@ html,body{min-height:100%;font-family:'DM Sans',sans-serif;background:var(--crea
         Your admin will review and approve your account.<br>
         Once approved, you will be able to log in.
       </div>
+      <div class="success-body" id="success-signin" style="display:none;margin-top:12px"></div>
       <a href="login.html" class="btn-goto-login">Go to Login &rarr;</a>
     </div>
 

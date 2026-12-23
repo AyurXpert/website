@@ -3,6 +3,7 @@ import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { validatePassword } from '../utils/validators.js';
 import { scorePasswordStrength, checkPasswordPwned, isObviouslyWeak } from '../utils/passwordSecurity.js';
 import { safeErrorMessage } from '../utils/errors.js';
+import { ENV } from '../config/env.js';
 
 wireDelegatedEvents();
 
@@ -33,6 +34,12 @@ window.sendReset = async function() {
   alertEl.className = 'alert'; alertEl.textContent = '';  // class only: an inline display:none hid every message (found 8 Nov 2026, session 382)
 
   if (!email) { showAlert(alertEl, 'error', 'Please enter your email address.'); return; }
+  // Session 409d (D1 / §916): an internal sign-in name has no mailbox -- the page never sends a reset mail to it (the address cannot receive
+  // mail; a send would only bounce). The person asks the administrator for a reset code instead.
+  if (/@staff\.ayurxpert\.invalid$/i.test(email)) {
+    showAlert(alertEl, 'error', 'This sign-in name has no mailbox, so no reset email can be sent. Ask your administrator for a reset code, then press "I have a reset code from my administrator".');
+    return;
+  }
 
   btn.disabled = true; btn.textContent = 'Sending…';
 
@@ -98,6 +105,52 @@ window.updatePassword = async function() {
   } else {
     showAlert(alertEl, 'success', '✓ Password updated successfully! Redirecting to sign in…');
     setTimeout(() => { window.location.href = 'login.html'; }, 2000);
+  }
+};
+
+// ── Session 409d (D1): reset with the administrator's code (join-complete, purpose 'reset') ─────────────
+// Signed out; our publishable key goes in the apikey header ONLY (it is not a JWT). That key is a stray-traffic filter, NOT authentication --
+// the protection is the single-use code (5 attempts, 30 minutes) and the server's checks.
+window.showResetCode = function() {
+  document.getElementById('step-request').style.display = 'none';
+  document.getElementById('step-code').style.display = 'block';
+  document.getElementById('rc-login').focus();
+};
+window.resetWithCode = async function() {
+  const login = document.getElementById('rc-login').value.trim().toLowerCase();
+  const code = document.getElementById('rc-code').value.replace(/\s/g, '');
+  const pw = document.getElementById('rc-password').value;
+  const confirm = document.getElementById('rc-confirm').value;
+  const alertEl = document.getElementById('alert-code');
+  const btn = document.getElementById('btn-code');
+  alertEl.className = 'alert'; alertEl.textContent = '';
+  if (!/@staff\.ayurxpert\.invalid$/.test(login)) { showAlert(alertEl, 'error', 'Enter the sign-in name your administrator gave you (it ends @staff.ayurxpert.invalid). Staff with an email use "Send Reset Link" instead.'); return; }
+  if (!/^[0-9]{6}$/.test(code)) { showAlert(alertEl, 'error', 'Enter the 6-digit code from your administrator.'); return; }
+  const pwCheck = validatePassword(pw);
+  if (!pwCheck.valid) { showAlert(alertEl, 'error', pwCheck.message); return; }
+  if (pw !== confirm) { showAlert(alertEl, 'error', 'Passwords do not match.'); return; }
+  if (isObviouslyWeak(pw)) { showAlert(alertEl, 'error', 'That password is too common or predictable. Please choose another.'); return; }
+  btn.disabled = true; btn.textContent = 'Checking…';
+  const pwned = await checkPasswordPwned(pw);
+  if (pwned.pwned) {
+    btn.disabled = false; btn.textContent = 'Set New Password';
+    showAlert(alertEl, 'error', `This password has appeared in ${pwned.count.toLocaleString()} known data breaches. Please choose a different one.`);
+    return;
+  }
+  let r = null;
+  try {
+    const res = await fetch(`${ENV.SUPABASE_URL}/functions/v1/join-complete`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', apikey: ENV.SUPABASE_ANON_KEY },
+      body: JSON.stringify({ purpose: 'reset', login, code, password: pw }),
+    });
+    try { r = await res.json(); } catch { r = null; }
+  } catch { r = { ok: false, message: 'No connection. Please check your internet and try again.' }; }
+  btn.disabled = false; btn.textContent = 'Set New Password';
+  if (r && r.ok) {
+    showAlert(alertEl, 'success', '✓ Password updated. Redirecting to sign in…');
+    setTimeout(() => { window.location.href = 'login.html'; }, 2000);
+  } else {
+    showAlert(alertEl, 'error', (r && r.message) || 'The password could not be changed. Please try again, or ask your administrator for a new code.');
   }
 };
 

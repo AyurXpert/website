@@ -33,7 +33,7 @@ function selectOf(id, first, opts) {
 }
 
 // The link card: shown after a create and after a new link
-function linkCard(res, title) {
+function linkCard(res, title, supabase) {
   const link = inviteLink(res.invite_token);
   const c = mk('div', 'margin-top:16px;padding:14px 16px;border:1.5px solid #a5d6b8;border-radius:8px;background:#f0fff4');
   c.id = 'org-link-card';
@@ -52,6 +52,21 @@ function linkCard(res, title) {
     catch { note.textContent = 'Press Ctrl+C to copy.'; }
   });
   c.append(box, copy, note);
+  // Session 409d (§666, Q4): the first Super Admin joins with a 6-digit code -- emailed to them, or (only the platform admin) read out here
+  if (supabase && res.tenant_id) {
+    const codeBtn = mk('button', `${outCss};margin-top:8px;margin-left:8px`, '🔢 Join code (read it out)'); codeBtn.type = 'button';
+    const codeOut = mk('div', 'font-size:12.5px;margin-top:8px'); codeOut.setAttribute('role', 'status'); codeOut.setAttribute('aria-live', 'polite');
+    codeBtn.addEventListener('click', async () => {
+      codeBtn.disabled = true; codeOut.replaceChildren();
+      const { data, error } = await supabase.rpc('platform_first_admin_join_code', { p_tenant: res.tenant_id });
+      codeBtn.disabled = false;
+      if (error) { codeOut.style.color = 'var(--red,#c0392b)'; codeOut.textContent = safeErrorMessage(error, 'The code could not be issued.'); return; }
+      codeOut.style.color = 'var(--text-mid)';
+      codeOut.append(mk('div', '', `Read this code to the first Super Admin now — shown only this once, valid 30 minutes, once. They can also press "Send me the code" on the link for an emailed one.`),
+        mk('div', "font:700 28px 'DM Sans',sans-serif;letter-spacing:6px;color:var(--green-deep);margin:6px 0", String(data?.code || '')));
+    });
+    c.append(codeBtn, codeOut);
+  }
   return c;
 }
 
@@ -130,7 +145,7 @@ export async function renderNewOrganisation(box, { supabase, onCreated }) {
     go.disabled = false;
     if (error) { status.style.color = 'var(--red,#c0392b)'; status.textContent = safeErrorMessage(error, 'Could not create the organisation.'); return; }
     status.textContent = '';
-    result.replaceChildren(linkCard(data, `✅ ${data.name} created`));
+    result.replaceChildren(linkCard(data, `✅ ${data.name} created`, supabase));
     for (const i of [name, addr, city, pin, phone, prefix, adminName, adminEmail, maxUsers, ...Object.values(pgInputs)]) i.value = '';
     type.value = ''; state.value = ''; ug.value = ''; ncism.hidden = true;
     example.textContent = 'UHID will look like: PREFIX/2627/000001';
@@ -167,7 +182,7 @@ export function renderOrgTools(box, { supabase, tenant, onChanged }) {
     out.replaceChildren(); s2.textContent = '';
     const { data, error } = await supabase.rpc('platform_first_admin_link', { p_tenant: tenant.id, p_admin_name: en.value || null, p_admin_email: ee.value || null });
     if (error) { s2.style.color = 'var(--red,#c0392b)'; s2.textContent = safeErrorMessage(error, 'Could not make a new link.'); return; }
-    out.append(linkCard(data, '🔗 New link'));
+    out.append(linkCard(data, '🔗 New link', supabase));
   });
   box.replaceChildren(title, now, rowA, save, s1, t2, hint, rowB, again, s2, out);
 }

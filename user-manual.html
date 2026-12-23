@@ -408,7 +408,7 @@ p:last-child{margin-bottom:0}
       </div>
     </div>
 
-    <div class="note"><strong>Note:</strong> Staff join <strong>by invitation only</strong>: the hospital sends a personal invite link, which carries the role. After signing up they wait for approval before they can log in. A hospital accepts sign-ups without an invite only if its Super Admin has switched on <strong>👤 Staff self-signup</strong> (it is off unless switched on).</div>
+    <div class="note"><strong>Note:</strong> Staff join <strong>by invitation only</strong>: the hospital sends a personal invite link, which carries the role, and the person joins with a <strong>6-digit join code</strong> — by email, or read out by their administrator when they have no email. After joining they wait for approval before they can log in. Self sign-up is off for every organisation through the pilot.</div>
   </div>
 
   <!-- ══════════════════════════════════════════════
@@ -588,7 +588,7 @@ p:last-child{margin-bottom:0}
     <p>Done once, by AyurXpert. A new organisation is created by the AyurXpert platform team (not by a public sign-up form), with its type, its staff limit and its UHID prefix.</p>
     <div class="steps">
       <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Your organisation is created</div><div class="step-desc">AyurXpert creates the organisation and sends a one-time invite to its first Super Admin (one email address, valid 14 days).</div></div></div>
-      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The first Super Admin joins</div><div class="step-desc">Open the invite link, enter your name, phone and password (with the invited email). You are active at once as the <strong>super_admin</strong>.</div></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The first Super Admin joins</div><div class="step-desc">Open the invite link and press <strong>Send me the code</strong>: a 6-digit join code goes to the invited email (or AyurXpert reads it out to you). Enter the code, your name, phone and password. You are active at once as the <strong>super_admin</strong> and sign in with the invited email.</div></div></div>
       <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Note your hospital code</div><div class="step-desc">Your hospital code is shown on the Dashboard (<strong>Copy organisation code</strong> at the bottom of the menu). Your staff sign in at <strong>login.html?t=YOURCODE</strong>.</div></div></div>
       <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Log in</div><div class="step-desc">Go to login.html, enter your email and then your password. You land on the <a href="#dashboard">Dashboard</a> (admin.html).</div></div></div>
     </div>
@@ -602,14 +602,15 @@ p:last-child{margin-bottom:0}
 
     <div class="subsection">
       <div class="subsection-title">Invite Staff (by invitation only)</div>
-      <p>New staff join only through an invite link from the hospital. The link carries the role, works for 14 days and can be used once.</p>
+      <p>New staff join only through an invite link from the hospital together with a 6-digit join code. The link carries the role, works for 14 days and can be used once; the code works for 30 minutes and once. The link alone is not enough, so a forwarded link is useless to anyone else.</p>
       <div class="steps">
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The admin sends the invite</div><div class="step-desc">Click <strong>+ Invite</strong> on a position in <strong>Staff &amp; HR</strong> (Dashboard menu: People), or <strong>📨 Bulk invite</strong> (Super Admin) for many people at once. Send the link with <strong>📧 Send by email</strong> or <strong>💬 WhatsApp</strong>.</div></div></div>
-        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The staff member opens the link</div><div class="step-desc">On their own device, they enter their name, phone, email and password. The hospital and role are already set. If the invite has an email, they must sign up with exactly that email.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">The staff member opens the link</div><div class="step-desc">On their own device. The hospital and role are already set. <strong>With an email on the invite:</strong> they press <strong>Send me the code</strong> — the code goes to that email (the page never shows the address) — and they will sign in with that email. <strong>Without an email:</strong> the page says "Ask your administrator for your 6-digit join code"; the admin opens <strong>🔗 pending</strong> → <strong>🔢 Join code</strong> and reads the code out. They then sign in with a <strong>sign-in name</strong> the system makes (it ends <code>@staff.ayurxpert.invalid</code>; it is not an email address) — shown to them when they join: write it down. Either way they type the code, their name, phone and a password, and press <strong>Join</strong>.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Submit</div><div class="step-desc">The account waits for approval. They cannot log in until approved.</div></div></div>
         <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Link expired or lost</div><div class="step-desc">The person sees "This invite link has expired. Please ask your admin for a new one." The admin presses <strong>🔄 Re-send (new link)</strong>; the old link stops working.</div></div></div>
+        <div class="step"><div class="step-num"></div><div class="step-body"><div class="step-title">Forgotten password with a sign-in name</div><div class="step-desc">"Forgot password" cannot reach a sign-in name. The admin presses <strong>🔑 Reset code</strong> on their row in All Staff and gives them the code; on the sign-in page they press <strong>Forgot password</strong> → <strong>I have a reset code from my administrator</strong>.</div></div></div>
       </div>
-      <p>Someone who has only the hospital code is told the hospital "adds new staff by invite only". Details: <a href="user-guide/tenant-admin.html#hr-bulk-invite">Tenant Administration guide</a>.</p>
+      <p>Someone who has only the hospital code is told the hospital "adds new staff by invite only". Details: <a href="user-guide/tenant-admin.html#hr-join-code">Tenant Administration guide — joining with a join code</a>.</p>
     </div>
 
     <div class="subsection">

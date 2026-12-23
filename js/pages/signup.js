@@ -1,5 +1,6 @@
 import { registerStaff } from '../core/auth.js';
 import { supabase } from '../core/db/supabaseClient.js';
+import { ENV } from '../config/env.js';
 import { isValidEmail, isValidPhone, validatePassword } from '../utils/validators.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { scorePasswordStrength, checkPasswordPwned, isObviouslyWeak } from '../utils/passwordSecurity.js';
@@ -116,6 +117,7 @@ const DESIG_LABELS = {
 
 let _positionInviteValid = false;
 let _firstAdminInvite = false;   // Session 379a: a new organisation's first Super Admin
+let _inviteHasEmail = false;     // Session 409d (§666): the email code, else the admin's code
 
 async function _loadPositionInvite() {
   const errBox = document.getElementById('position-invite-error');
@@ -159,14 +161,15 @@ async function _loadPositionInvite() {
   let prefilledContact = false;
   if (row.candidate_name) { document.getElementById('staff-name').value = row.candidate_name; prefilledContact = true; }
   if (row.phone)          { document.getElementById('staff-phone').value = row.phone; prefilledContact = true; }
-  if (row.email) {
-    // Session 366 (Q7): an invite made for an email accepts only that email (the server checks it) -- so it is shown, not editable
-    const emailEl = document.getElementById('staff-email');
-    emailEl.value = row.email; emailEl.readOnly = true;
-    emailEl.title = 'This invite was sent to this email address — sign up with it. Ask your admin for a new invite if it is wrong.';
-    emailEl.style.cssText += ';background:#f8fdf9;cursor:not-allowed;color:var(--text-mid)';
-    prefilledContact = true;
-  }
+  // Session 409d (§666, owner 21 Dec 2026): an invite joins with a 6-digit code. The joiner never sees, types or changes the address the
+  // code goes to -- the email box is hidden on an invite and the address is not shown anywhere.
+  _inviteHasEmail = ('has_email' in row) ? row.has_email === true : !!row.email;
+  document.getElementById('email-field').style.display = 'none';
+  document.getElementById('join-code-field').style.display = '';
+  document.getElementById('join-code-intro').textContent = _inviteHasEmail
+    ? 'We will send a 6-digit code to the email address your administrator recorded for you. It is valid for 30 minutes.'
+    : 'Ask your administrator for your 6-digit join code. It is valid for 30 minutes.';
+  document.getElementById('btn-send-code').style.display = _inviteHasEmail ? '' : 'none';
 
   const banner = document.getElementById('position-invite-banner');
   const bannerTx = document.getElementById('position-invite-banner-text');
@@ -177,8 +180,47 @@ async function _loadPositionInvite() {
     + (row.department_name ? ` in the <strong>${_esc(row.department_name)}</strong> department` : '')
     + (_firstAdminInvite ? '.<br/>Fill in your details below. Your account is ready as soon as you finish.'
                          : `.<br/>Fill in your details below to set up your account — your admin will be notified for final approval.`)
-    + (prefilledContact ? `<br/><span style="opacity:.85">We've pre-filled your name/phone/email below from what your admin entered — please check them and correct anything that's wrong.</span>` : '');
+    + (prefilledContact ? `<br/><span style="opacity:.85">We've pre-filled your name and phone below from what your admin entered — please check them and correct anything that's wrong.</span>` : '');
 }
+
+// Session 409d (§666): the two Edge Functions, called signed out with our publishable key in the apikey header ONLY (the key is not a JWT;
+// never on Authorization). That key is a stray-traffic filter, not authentication -- the server's invite token, single-use code and limits
+// are the protection. An answer is always { ok, message? }; a network failure becomes a plain sentence (never an error code).
+async function _joinFn(name, body) {
+  try {
+    const res = await fetch(`${ENV.SUPABASE_URL}/functions/v1/${name}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: ENV.SUPABASE_ANON_KEY },
+      body: JSON.stringify(body),
+    });
+    let data = null;
+    try { data = await res.json(); } catch { data = null; }
+    if (data && typeof data.ok === 'boolean') return data;
+    return { ok: false, message: 'Something went wrong. Please try again.' };
+  } catch {
+    return { ok: false, message: 'No connection. Please check your internet and try again.' };
+  }
+}
+
+let _codeSentAt = 0;
+window.sendJoinCode = async function() {
+  clearError();
+  const btn = document.getElementById('btn-send-code');
+  const status = document.getElementById('join-code-status');
+  if (Date.now() - _codeSentAt < 30000) { status.textContent = 'A code was just sent. Please wait a moment before asking again.'; return; }
+  btn.disabled = true; status.textContent = 'Sending…';
+  const r = await _joinFn('join-code-send', { token: _pinvToken });
+  btn.disabled = false;
+  if (r.ok) {
+    _codeSentAt = Date.now();
+    status.textContent = 'A code has been sent to the email address your administrator recorded. It is valid for 30 minutes. Check your spam folder if it does not arrive.';
+    btn.textContent = 'Send a new code';
+    document.getElementById('join-code').focus();
+  } else {
+    status.textContent = '';
+    showError(r.message || 'The code could not be sent. Please ask your administrator for a join code.');
+  }
+};
 
 (async function _boot() {
   if (_pinvToken) await _loadPositionInvite();
@@ -281,6 +323,9 @@ window.handleSignup = async function() {
   const deptId   = _positionInviteValid ? _pinvDeptId
                     : (DEPT_ROLES.includes(role) ? document.getElementById('staff-dept').value : null);
 
+  // Session 409d (§666): an invite joins with a code through join-complete -- no signUp, no email typed here, never an error code shown
+  if (_positionInviteValid) return _joinWithCode({ name, gender, dob, phone, pw, confirm, hprId, stateReg });
+
   if (!code)          return showError('Please enter your organisation code.');
   if (_codeInviteOnly && !_positionInviteValid)
                       return showError('This organisation adds new staff by invite only. Please ask your administrator for an invite link.');
@@ -346,6 +391,49 @@ window.handleSignup = async function() {
   document.getElementById('success-screen').style.display = 'block';
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
+
+async function _joinWithCode(f) {
+  const joinCode = document.getElementById('join-code').value.replace(/\s/g, '');
+  if (!f.name)        return showError('Please enter your full name.');
+  if (!f.gender)      return showError('Please select your gender.');
+  if (!f.phone)       return showError('Please enter your phone number.');
+  if (!isValidPhone(f.phone)) return showError('Please enter a valid 10-digit mobile number.');
+  if (!/^[0-9]{6}$/.test(joinCode)) return showError(_inviteHasEmail
+    ? 'Enter the 6-digit code from the email (press "Send me the code" first).'
+    : 'Enter the 6-digit join code your administrator gave you.');
+  const pwCheck = validatePassword(f.pw);
+  if (!pwCheck.valid) return showError(pwCheck.message);
+  if (f.pw !== f.confirm) return showError('Passwords do not match. Please re-enter.');
+  if (isObviouslyWeak(f.pw)) return showError('That password is too common or predictable. Please choose another.');
+
+  const btn = document.getElementById('btn-submit');
+  setLoading(btn, true);
+  const pwned = await checkPasswordPwned(f.pw);
+  if (pwned.pwned) {
+    setLoading(btn, false);
+    return showError(`This password has appeared in ${pwned.count.toLocaleString()} known data breaches. Please choose a different one.`);
+  }
+  const r = await _joinFn('join-complete', {
+    purpose: 'join', token: _pinvToken, code: joinCode, password: f.pw,
+    details: { full_name: f.name, phone: f.phone, gender: f.gender, date_of_birth: f.dob || '', hpr_id: f.hprId || '', registration_number: f.stateReg || '' },
+  });
+  if (!r.ok) {
+    setLoading(btn, false);
+    return showError(r.message || 'The join could not be completed. Please try again.');
+  }
+  if (_firstAdminInvite) {   // Session 379a: no one approves the first Super Admin
+    document.querySelector('#success-screen .success-title').textContent = 'Your account is ready';
+    document.querySelector('#success-screen .success-body').textContent = 'You are the first Super Admin of this organisation. Sign in to set it up.';
+  }
+  const signin = document.getElementById('success-signin');
+  signin.textContent = r.login_name
+    ? `Your sign-in name is ${r.login_name} — write it down. Sign in with it and the password you just set. If you forget the password, ask your administrator for a reset code.`
+    : 'Sign in with your email address and the password you just set.';
+  signin.style.display = '';
+  document.getElementById('form-view').style.display = 'none';
+  document.getElementById('success-screen').style.display = 'block';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 
 function showError(msg) {
   document.getElementById('alert-error-text').textContent = msg;

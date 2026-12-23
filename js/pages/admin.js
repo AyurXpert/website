@@ -38,6 +38,7 @@ import { abdmOn, closeAbdmPanel } from '../modules/abdm/comingSoon.js';   // Ses
 import { renderDeptTargetsSetting } from '../modules/screening/deptTargetsSetting.js';   // Session 374B
 import { renderOverflowSetting } from '../modules/screening/overflowSetting.js';   // Session 375 (§407)
 import { inviteLink, inviteMessage, whatsAppButton, emailInvites, fmtDate, loadLoginEmails, mountPhoneEditor, mountEmailChanger, BTN_OUT } from '../modules/staff/staffContacts.js';
+import { mountJoinCodePanel, mountResetCodePanel, mountJoinsList, isInternalName } from '../modules/staff/joinCodes.js';   // Session 409d (§666)
 import { loadDepositWaivers, isAdmissionOverseer } from '../modules/ipd/admissionCounter.js';   // Session 357 (owner addition 8)
 import { positionsForDept } from '../config/deptPositions.js';   // Session 383 (owner, rehearsal 9 Nov)
 import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
@@ -2845,8 +2846,9 @@ window.viewPendingInvites = function(idxStr){
       +(expired?'':'<button data-onclick="copyPendingInviteLink" data-onclick-a0="'+idxStr+'" data-onclick-a1="'+subIdx+'" style="height:32px;padding:0 14px;background:var(--green-deep);color:#fff;border:none;border-radius:6px;font-size:12px;cursor:pointer">Copy Link</button>')
       +'<button data-onclick="resendPendingInvite" data-onclick-a0="'+idxStr+'" data-onclick-a1="'+subIdx+'" style="height:32px;padding:0 14px;background:#fff;color:var(--green-deep);border:1px solid var(--green-deep);border-radius:6px;font-size:12px;cursor:pointer">🔄 Re-send (new link)</button>'
       +(!expired&&inv.email?'<button data-onclick="emailPendingInvite" data-onclick-a0="'+idxStr+'" data-onclick-a1="'+subIdx+'" style="height:32px;padding:0 14px;background:#fff;color:var(--green-deep);border:1px solid var(--green-deep);border-radius:6px;font-size:12px;cursor:pointer">📧 Email</button>':'')
+      +(expired?'':'<button data-onclick="openPendingJoinCode" data-onclick-a0="'+_esc(idxStr)+'" data-onclick-a1="'+_esc(String(subIdx))+'" style="height:32px;padding:0 14px;background:#fff;color:var(--green-deep);border:1px solid var(--green-deep);border-radius:6px;font-size:12px;font-weight:600;cursor:pointer">🔢 Join code</button>')
       +'<button data-onclick="cancelPendingInvite" data-onclick-a0="'+idxStr+'" data-onclick-a1="'+subIdx+'" style="height:32px;padding:0 14px;background:#fff;color:#c0392b;border:1px solid #e0b0b0;border-radius:6px;font-size:12px;cursor:pointer">Cancel Invite</button>'
-      +'</div></div>';
+      +'</div><div id="pinv-code-'+_esc(idxStr)+'-'+_esc(String(subIdx))+'"></div></div>';
   }).join('');
   document.getElementById('pending-invites-modal').style.display = 'flex';
   // Session 366: a WhatsApp button per live invite with a phone (an <a>, built as a DOM node)
@@ -2876,6 +2878,21 @@ window.emailPendingInvite = async function(idxStr, subIdxStr){
   const r = await emailInvites(supabase, [inv.id]);
   _toast(r.text, !r.ok);
   if (r.ok) { inv.last_sent_at = new Date().toISOString(); window.viewPendingInvites(idxStr); }
+};
+
+// Session 409d (§666): the admin's join code for a pending invite (shown once, read out face to face) + "Remove blocking account"
+window.openPendingJoinCode = function(idxStr, subIdxStr){
+  const entry = _pendingInviteRegistry[Number(idxStr)];
+  const inv = entry && entry.pending[Number(subIdxStr)];
+  const holder = document.getElementById('pinv-code-'+idxStr+'-'+subIdxStr);
+  if(!inv || !holder) return;
+  if (holder.childElementCount) { holder.replaceChildren(); return; }
+  mountJoinCodePanel(holder, { supabase, invite: inv, toast: m => _toast(m) });
+};
+// Session 409d (§666, Q4): the Joins list in Login Access -- the server scopes it (the whole organisation / a Dept Admin's own department)
+window.loadJoinsList = function(){
+  const wrap = document.getElementById('joins-list-wrap');
+  if (wrap) mountJoinsList(wrap, { supabase, toast: m => _toast(m) });
 };
 
 window.closePendingInvitesModal = function(){
@@ -3682,6 +3699,10 @@ function renderStaffTable(staff){
       actionCell += `<button class="btn-outline" ${_actBtn} data-onclick="openStaffPhone" data-onclick-a0="${_esc(s.id)}">✏️ Phone</button>`;
       if (s.status !== 'blocked') actionCell += `<button class="btn-outline" ${_actBtn} data-onclick="openStaffLoginEmail" data-onclick-a0="${_esc(s.id)}">✉️ Login email</button>`;
     }
+    // Session 409d (D1): a staff member who signs in with an internal name (no email) gets a password reset code from the Super Admin, or a
+    // Dept Admin for their own department (the server decides who may; this only shows the button where it can apply)
+    if ((role === 'super_admin' || role === 'dept_admin' || profile.secondary_role === 'dept_admin') && s.id !== profile.id && s.status === 'active'
+        && isInternalName(window._loginEmails?.get(s.id)?.email)) actionCell += `<button class="btn-outline" ${_actBtn} data-onclick="openStaffResetCode" data-onclick-a0="${_esc(s.id)}">🔑 Reset code</button>`;
     if (canActOnStaff(profile, s)) actionCell += `<button class="btn-outline" ${_actBtnDanger} data-onclick="openTerminateModal" data-onclick-a0="${_esc(s.id)}" data-onclick-a1="${_esc(s.full_name||'this staff member')}">📤 Relieve</button>`;
     actionCell = actionCell ? `<div style="display:flex;flex-direction:column;gap:4px;width:168px">${actionCell}</div>` : '—';
     return groupHeader + `<tr>
@@ -3723,6 +3744,9 @@ window.openStaffPhone = staffId => _staffRowPanel(staffId, 'phone', (cell, s) =>
   mountPhoneEditor(cell, { supabase, staff: s, toast: m => _toast(m), onDone: v => { s.phone = v; renderStaffTable(window._staffAll); } }));
 window.openStaffLoginEmail = staffId => _staffRowPanel(staffId, 'email', (cell, s) =>
   mountEmailChanger(cell, { supabase, staff: s, currentEmail: window._loginEmails?.get(s.id)?.email || '', toast: m => _toast(m) }));
+// Session 409d (D1): the admin-only password reset of an internal-name account (issue_reset_code: second factor, a reason)
+window.openStaffResetCode = staffId => _staffRowPanel(staffId, 'reset', (cell, s) =>
+  mountResetCodePanel(cell, { supabase, staff: s, loginName: window._loginEmails?.get(s.id)?.email || '', toast: m => _toast(m) }));
 
 // Session 359 (TODO §293, owner Q3 / Q15): change a staff member's login role / second role -- an in-page panel (no confirm()), a reason,
 // set_staff_roles() on the server (the active Super Admin only; audited; a designation that needs a role -- Finance Manager, Nursing
