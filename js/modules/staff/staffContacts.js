@@ -36,10 +36,15 @@ export function waNumber(phone) {
   const ten = /^[6-9]\d{9}$/.test(d) ? d : /^91[6-9]\d{9}$/.test(d) ? d.slice(2) : /^0[6-9]\d{9}$/.test(d) ? d.slice(1) : null;
   return ten ? '91' + ten : null;
 }
-export function inviteMessage({ orgName, name, position, link, expiresAt }) {
+// Session 409d2 (§923, owner GO by name 23 Dec 2026 08:40): the message also says how the 6-digit join code comes -- by email ("Send me the
+// code" on the link) or from the administrator (no email); hasEmail not given = both ways named
+export function inviteMessage({ orgName, name, position, link, expiresAt, hasEmail }) {
+  const code = hasEmail === true ? ' To join you also need a 6-digit join code: on the link press "Send me the code" and it goes to the email address the hospital has for you.'
+    : hasEmail === false ? ' To join you also need a 6-digit join code: your administrator gives it to you (in person or on the phone).'
+    : ' To join you also need a 6-digit join code: on the link press "Send me the code", or ask your administrator for it.';
   return `${name ? 'Dear ' + name + ', ' : ''}${orgName || 'Our hospital'} invites you to join its staff on AyurXpert`
     + `${position ? ' as ' + position : ''}. Create your account here: ${link}`
-    + `${expiresAt ? ' (the link works until ' + fmtDate(expiresAt) + ' and can be used once)' : ''}.`;
+    + `${expiresAt ? ' (the link works until ' + fmtDate(expiresAt) + ' and can be used once)' : ''}.` + code;
 }
 // a WhatsApp button (an <a>, opened by the user's own click); null when there is no usable phone number
 export function whatsAppButton(phone, message) {

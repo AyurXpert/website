@@ -158,9 +158,11 @@ async function _loadPositionInvite() {
   // way to know or confirm what the admin had on file, and any typo on either side went
   // uncaught. Left fully editable so the staff member can correct a mistake either side
   // made before submitting.
-  let prefilledContact = false;
-  if (row.candidate_name) { document.getElementById('staff-name').value = row.candidate_name; prefilledContact = true; }
-  if (row.phone)          { document.getElementById('staff-phone').value = row.phone; prefilledContact = true; }
+  // Session 409d2 (§925): the banner below names exactly what was filled -- the name, the phone, or both
+  const prefilled = [];
+  if (row.candidate_name) { document.getElementById('staff-name').value = row.candidate_name; prefilled.push('name'); }
+  if (row.phone)          { document.getElementById('staff-phone').value = row.phone; prefilled.push('phone'); }
+  const prefilledContact = prefilled.length > 0;
   // Session 409d (§666, owner 21 Dec 2026): an invite joins with a 6-digit code. The joiner never sees, types or changes the address the
   // code goes to -- the email box is hidden on an invite and the address is not shown anywhere.
   _inviteHasEmail = ('has_email' in row) ? row.has_email === true : !!row.email;
@@ -180,7 +182,7 @@ async function _loadPositionInvite() {
     + (row.department_name ? ` in the <strong>${_esc(row.department_name)}</strong> department` : '')
     + (_firstAdminInvite ? '.<br/>Fill in your details below. Your account is ready as soon as you finish.'
                          : `.<br/>Fill in your details below to set up your account — your admin will be notified for final approval.`)
-    + (prefilledContact ? `<br/><span style="opacity:.85">We've pre-filled your name and phone below from what your admin entered — please check them and correct anything that's wrong.</span>` : '');
+    + (prefilledContact ? `<br/><span style="opacity:.85">We've pre-filled your ${prefilled.join(' and ')} below from what your admin entered — please check ${prefilled.length > 1 ? 'them' : 'it'} and correct anything that's wrong.</span>` : '');
 }
 
 // Session 409d (§666): the two Edge Functions, called signed out with our publishable key in the apikey header ONLY (the key is not a JWT;

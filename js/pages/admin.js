@@ -1376,7 +1376,8 @@ function _hrSub(sub){
   document.getElementById('hr-seed-bar').style.display         = (sub==='ncism'||sub==='dept') ? 'flex' : 'none';
   if (sub === 'ncism')   _renderNcismStaffing();
   if (sub === 'plan')    _renderStaffingPlan();
-  if (sub === 'access')  window.loadStaffAccess();
+  // Session 409d2 (owner 23 Dec 2026 10:00): the Joins card loads with the tab (the owner nearly missed §922 with it collapsed); 60 days as before
+  if (sub === 'access')  { window.loadStaffAccess(); window.loadJoinsList(); }
   if (sub === 'dept')    _renderDeptStaff();
   if (sub === 'decisions') window.loadPendingDecisions();
   if (sub === 'orgstaff') _renderOrganisationStaff();
@@ -2680,6 +2681,7 @@ window.openPositionInvite = function(idxStr){
     : (!viewerIsSuper ? 'A department scope (My Department) is given only by the Super Admin.' : '');
   note.style.display = note.textContent ? '' : 'none';
   document.getElementById('pinv-link-box').style.display = 'none';
+  document.getElementById('pinv-code-holder')?.replaceChildren();
   document.getElementById('pinv-form-fields').style.display = '';
   document.getElementById('pinv-submit-btn').style.display = lockedPosition ? 'none' : '';
   document.getElementById('pinv-copy-btn').style.display = 'none';
@@ -2735,6 +2737,7 @@ window.openInviteOne = async function(deptId){
   document.getElementById('pinv-monitoring-check').checked = false;
   document.getElementById('pinv-deptscope-check').checked = false;
   document.getElementById('pinv-link-box').style.display = 'none';
+  document.getElementById('pinv-code-holder')?.replaceChildren();
   document.getElementById('pinv-form-fields').style.display = '';
   document.getElementById('pinv-copy-btn').style.display = 'none';
   window.onPinvDeptChange();
@@ -2800,7 +2803,7 @@ window.submitPositionInvite = async function(){
   // Session 366: send it by email (send-staff-invites) or WhatsApp right here -- the link works 14 days
   const share = document.getElementById('pinv-share-row');
   share.replaceChildren();
-  const wa = whatsAppButton(phone, inviteMessage({ orgName: tenant?.name, name, position: DESIG_MAP[designation]?.l || designation, link, expiresAt: data.expires_at }));
+  const wa = whatsAppButton(phone, inviteMessage({ orgName: tenant?.name, name, position: DESIG_MAP[designation]?.l || designation, link, expiresAt: data.expires_at, hasEmail: !!email }));
   if (wa) share.append(wa);
   if (email) {
     const em = document.createElement('button'); em.type = 'button'; em.style.cssText = BTN_OUT; em.textContent = '📧 Send by email';
@@ -2808,6 +2811,18 @@ window.submitPositionInvite = async function(){
     share.append(em);
   }
   if (data.expires_at) { const n = document.createElement('div'); n.style.cssText = 'flex-basis:100%;font-size:11.5px;color:var(--text-muted)'; n.textContent = `The link works until ${fmtDate(data.expires_at)} and can be used once.`; share.append(n); }
+  // Session 409d2 (§924, owner GO by name 23 Dec 2026 10:00): the join code where flow 1 ends -- an invite with no email can be joined only
+  // with a code the admin gives (usually the person is with them now): the panel at once; with an email, a button for that case
+  const codeHolder = document.getElementById('pinv-code-holder');
+  codeHolder.replaceChildren();
+  const openCode = () => mountJoinCodePanel(codeHolder, { supabase, invite: { id: data.id, candidate_name: name }, toast: m => _toast(m) });
+  if (!email) openCode();
+  else {
+    const jc = document.createElement('button'); jc.type = 'button'; jc.style.cssText = BTN_OUT; jc.dataset.joinCode = String(data.id);
+    jc.textContent = '🔢 Join code (if they are with you now)';
+    jc.addEventListener('click', openCode);   // the panel replaces the button
+    codeHolder.append(jc);
+  }
   document.getElementById('pinv-form-fields').style.display = 'none';
   document.getElementById('pinv-link-box').style.display = '';
   document.getElementById('pinv-submit-btn').style.display = 'none';
@@ -2854,7 +2869,7 @@ window.viewPendingInvites = function(idxStr){
   // Session 366: a WhatsApp button per live invite with a phone (an <a>, built as a DOM node)
   entry.pending.forEach((inv, subIdx) => {
     if (!inv.expires_at || new Date(inv.expires_at).getTime() <= Date.now()) return;
-    const wa = whatsAppButton(inv.phone, inviteMessage({ orgName: tenant?.name, name: inv.candidate_name, position: DESIG_MAP[inv.designation]?.l || inv.designation, link: inviteLink(inv.token), expiresAt: inv.expires_at }));
+    const wa = whatsAppButton(inv.phone, inviteMessage({ orgName: tenant?.name, name: inv.candidate_name, position: DESIG_MAP[inv.designation]?.l || inv.designation, link: inviteLink(inv.token), expiresAt: inv.expires_at, hasEmail: !!inv.email }));
     if (wa) { wa.style.minHeight = '32px'; wa.style.fontSize = '12px'; document.getElementById('pinv-acts-'+idxStr+'-'+subIdx)?.append(wa); }
   });
 };

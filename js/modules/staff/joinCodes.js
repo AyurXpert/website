@@ -39,8 +39,8 @@ function showCode(box, data, what) {
   box.append(out);
 }
 
-/** mountJoinCodePanel(cell, { supabase, invite: { id, candidate_name }, toast }) */
-export function mountJoinCodePanel(cell, { supabase, invite, toast }) {
+/** mountJoinCodePanel(cell, { supabase, invite: { id, candidate_name }, toast, noFocus }) -- noFocus: opened by itself (the Joins highlight) */
+export function mountJoinCodePanel(cell, { supabase, invite, toast, noFocus }) {
   const box = panel(`🔢 Join code for ${invite.candidate_name || 'this invite'}`);
   box.append(mk('div', 'flex-basis:100%;font-size:12.5px;color:var(--text-mid)',
     'For a person who is with you now (or on the phone with you). The code lets them finish joining from their invite link. '
@@ -75,7 +75,7 @@ export function mountJoinCodePanel(cell, { supabase, invite, toast }) {
     + 'that account (it has no staff profile) so they can join fresh.');
   box.append(issue, blockNote, labelled(`jc-why-${invite.id}`, 'Reason for removing', reason), del, msg);
   cell.replaceChildren(box);
-  issue.focus();
+  if (!noFocus) issue.focus();
 }
 
 /** mountResetCodePanel(cell, { supabase, staff: { id, full_name }, loginName, toast }) */
@@ -150,6 +150,37 @@ export async function mountJoinsList(container, { supabase, toast }) {
         list.append(li);
       }
       card.append(list);
+    }
+    // Session 409d2 (§924, owner GO by name 23 Dec 2026 10:00): the join code where the invite flows lead -- every Waiting invite gets
+    // 🔢 Join code (the one way in for a person with no email); when its events show "account already exists" / "adoption refused" the
+    // panel opens by itself, with "Remove blocking account" in it, and the card says so in words (never colour alone)
+    const blocked = r.invite_status === 'pending' && evs.some(e => e.event === 'account_exists' || e.event === 'adopt_blocked');
+    if (r.invite_status === 'pending') {
+      const holder = mk('div', 'margin-top:8px');
+      const jc = mk('button', BTN_OUT, r.has_email ? '🔢 Join code' : '🔢 Join code — needed (no email)'); jc.type = 'button';
+      jc.dataset.joinCode = String(r.invite_id);
+      const open = (noFocus) => mountJoinCodePanel(holder, { supabase, invite: { id: r.invite_id, candidate_name: r.candidate_name }, toast, noFocus });
+      jc.addEventListener('click', () => { if (holder.childElementCount) holder.replaceChildren(); else open(false); });
+      if (blocked) {
+        card.style.border = '2px solid #7a5a10'; card.style.background = '#fff8e6';
+        card.append(mk('div', 'margin-top:6px;font-size:12.5px;font-weight:600;color:#7a5a10',
+          '⚠️ An account is blocking this invite. Remove the blocking account below (Super Admin or Medical Superintendent, with a reason), then issue a new code.'));
+      }
+      const bar = mk('div', 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px'); bar.append(jc);
+      card.append(bar, holder);
+      if (blocked) open(true);
+    }
+    // 🔑 Reset code on a JOINED row whose person signs in with an internal name and is no longer waiting for approval (owner 10:00: a password
+    // reset is a sign-in problem; Login Access is where an admin looks). The server decides who may issue it.
+    if (r.invite_status === 'joined' && r.login_name && r.joined_profile_id && !r.review) {
+      const holder = mk('div', 'margin-top:8px');
+      const rb = mk('button', BTN_OUT, '🔑 Reset code'); rb.type = 'button'; rb.dataset.resetCode = String(r.joined_profile_id);
+      rb.addEventListener('click', () => {
+        if (holder.childElementCount) { holder.replaceChildren(); return; }
+        mountResetCodePanel(holder, { supabase, staff: { id: r.joined_profile_id, full_name: r.candidate_name }, loginName: r.login_name, toast });
+      });
+      const bar = mk('div', 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px'); bar.append(rb);
+      card.append(bar, holder);
     }
     if (r.invite_status === 'pending' || r.invite_status === 'joined') {
       const reason = mk('input', FIELD + ';width:220px'); reason.type = 'text'; reason.maxLength = 300; reason.placeholder = 'Reason (required)';

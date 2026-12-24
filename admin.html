@@ -734,7 +734,7 @@ tr:hover td{background:#fafff8}
         <div class="cc" style="margin-top:16px">
           <div class="cc-hd">
             <span class="cc-title">Joins (last 60 days)</span>
-            <button type="button" class="btn-outline" data-onclick="loadJoinsList" style="min-height:44px">🧾 Show joins</button>
+            <button type="button" class="btn-outline" data-onclick="loadJoinsList" style="min-height:44px">🔄 Refresh joins</button>
           </div>
           <div id="joins-list-wrap"></div>
         </div>
@@ -1219,7 +1219,7 @@ tr:hover td{background:#fafff8}
       </div>
       <div><label for="pinv-name" style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px">Full name <span style="font-weight:400;text-transform:none">(required — the join request is compared with it)</span></label>
         <input id="pinv-name" type="text" required aria-required="true" autocomplete="off" placeholder="Priya Nair" style="width:100%;height:40px;border:1.5px solid var(--border);border-radius:8px;padding:0 12px;font-size:14px"></div>
-      <div style="font-size:12px;color:var(--text-mid);background:#f5faf7;border:1px solid var(--border);border-radius:8px;padding:8px 10px">Enter a phone and / or an email (at least one). <strong>With an email</strong>, the person presses "Send me the code" on the invite link and the 6-digit join code goes to that address. <strong>Without an email</strong>, you give them the code yourself: "🔗 pending" → <strong>🔢 Join code</strong> on their invite, read out to them; they then sign in with a sign-in name the system makes (shown to them when they join). Either way, a join completed by its code can be approved together with others ("Approve selected") when it matches the invite; anything that differs (e.g. the phone) is shown with the reason and approved one by one.</div>
+      <div style="font-size:12px;color:var(--text-mid);background:#f5faf7;border:1px solid var(--border);border-radius:8px;padding:8px 10px">Enter a phone and / or an email (at least one). <strong>With an email</strong>, the person presses "Send me the code" on the invite link and the 6-digit join code goes to that address. <strong>Without an email</strong>, you give them the code yourself: Staff &amp; HR → Login Access → <strong>Joins</strong> → <strong>🔢 Join code</strong> on their invite (also in <strong>📨 Bulk invite → 🔗 Pending invites</strong>, and right after <strong>Generate Link</strong>), read out to them; they then sign in with a sign-in name the system makes (shown to them when they join). Either way, a join completed by its code can be approved together with others ("Approve selected") when it matches the invite; anything that differs (e.g. the phone) is shown with the reason and approved one by one.</div>
       <div><label for="pinv-phone" style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px">Phone</label>
         <input id="pinv-phone" type="tel" placeholder="+91 98765 43210" style="width:100%;height:40px;border:1.5px solid var(--border);border-radius:8px;padding:0 12px;font-size:14px"></div>
       <div><label for="pinv-email" style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px">Email <span style="font-weight:400;text-transform:none">(recommended)</span></label>
@@ -1231,7 +1231,9 @@ tr:hover td{background:#fafff8}
       <div id="pinv-link-text" style="background:var(--green-light);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:12.5px;word-break:break-all;margin-bottom:10px"></div>
       <!-- Session 366: 📧 Email / 💬 WhatsApp for this invite (filled by submitPositionInvite) -->
       <div id="pinv-share-row" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"></div>
-      <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:12px">Share this link via WhatsApp, SMS or email. It pre-fills the candidate's role and department — they only need to enter their name and set a password.</div>
+      <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:12px">Share this link by WhatsApp, SMS or email; it carries the role and department. To join, the person also needs a 6-digit join code: <strong>with an email</strong> they press "Send me the code" on the link; <strong>with no email</strong> you give it to them — 🔢 Join code below, read out face to face or on the phone.</div>
+      <!-- Session 409d2 (§924): the join code right here -- shown at once for an invite with no email (filled by submitPositionInvite) -->
+      <div id="pinv-code-holder"></div>
     </div>
 
     <!-- Session 350 (TODO §214): why a Dept Admin cannot give this position / a department scope -->

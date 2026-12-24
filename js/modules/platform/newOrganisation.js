@@ -184,5 +184,19 @@ export function renderOrgTools(box, { supabase, tenant, onChanged }) {
     if (error) { s2.style.color = 'var(--red,#c0392b)'; s2.textContent = safeErrorMessage(error, 'Could not make a new link.'); return; }
     out.append(linkCard(data, '🔗 New link', supabase));
   });
-  box.replaceChildren(title, now, rowA, save, s1, t2, hint, rowB, again, s2, out);
+  // Session 409d2 (TODO §928, owner GO by name 23 Dec 2026 11:55): the first Super Admin's code for the CURRENT link, any time -- before this,
+  // once the creation card was closed the only way to a code was "🔗 New link", which stops the old link (the server refuses when the
+  // organisation already has its Super Admin, and to anyone but the platform admin)
+  const codeNow = mk('button', `${outCss};margin-left:8px`, '🔢 Join code for the current link (read it out)'); codeNow.type = 'button'; codeNow.id = 'e-first-admin-code';
+  const codeOut = mk('div', 'font-size:12.5px;margin-top:8px'); codeOut.setAttribute('role', 'status'); codeOut.setAttribute('aria-live', 'polite');
+  codeNow.addEventListener('click', async () => {
+    codeNow.disabled = true; codeOut.replaceChildren();
+    const { data, error } = await supabase.rpc('platform_first_admin_join_code', { p_tenant: tenant.id });
+    codeNow.disabled = false;
+    if (error) { codeOut.style.color = 'var(--red,#c0392b)'; codeOut.textContent = safeErrorMessage(error, 'The code could not be issued.'); return; }
+    codeOut.style.color = 'var(--text-mid)';
+    codeOut.append(mk('div', '', 'Read this code to the first Super Admin now — shown only this once, valid 30 minutes, once. The link stays the same.'),
+      mk('div', "font:700 28px 'DM Sans',sans-serif;letter-spacing:6px;color:var(--green-deep);margin:6px 0", String(data?.code || '')));
+  });
+  box.replaceChildren(title, now, rowA, save, s1, t2, hint, rowB, again, codeNow, s2, out, codeOut);
 }

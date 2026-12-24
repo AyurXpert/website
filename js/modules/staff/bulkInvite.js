@@ -20,6 +20,7 @@ import { BTN, BTN_OUT, inviteLink, inviteMessage, whatsAppButton, emailInvites, 
 import { inviteLists, templateSheets, rawRows, mountInviteTable, COLS } from './inviteTable.js';
 import { xlsxBlob, downloadBlob } from '../../utils/xlsxWriter.js';
 import { readXlsxRows } from '../../utils/xlsxReader.js';
+import { mountJoinCodePanel } from './joinCodes.js';   // Session 409d2 (§924)
 
 const mk = (tag, style, text) => { const e = document.createElement(tag); if (style) e.style.cssText = style; if (text != null) e.textContent = text; return e; };
 export const CSV_COLUMNS = ['department', 'designation', 'role', 'full_name', 'phone', 'email'];
@@ -86,8 +87,9 @@ export async function mountBulkInvite(box, opts) {
   card.append(mk('div', "font-family:'Cormorant Garamond',serif;font-size:20px;font-weight:600;color:var(--green-deep);margin-bottom:6px", '📨 Bulk invite'),
     mk('p', 'font-size:13px;color:var(--text-mid);margin:0 0 12px',
       'Invite many staff at once: download the Excel template (dropdowns for Department, Position and Role), fill it, upload it — or add / paste '
-      + 'rows in the table below. Each person gets their own join link (works 14 days, used once) by email or WhatsApp. After they sign up, '
-      + 'approve them in Login Access. Powerful positions (Medical Superintendent, Finance Manager …), a second role, monitoring access, a '
+      + 'rows in the table below. Each person gets their own join link (works 14 days, used once) by email or WhatsApp, and joins with a 6-digit '
+      + 'join code: with an email they press "Send me the code" on the link; with no email you give it to them (🔢 Join code in Pending invites '
+      + 'below, read out face to face or on the phone). After they join, approve them in Login Access. Powerful positions (Medical Superintendent, Finance Manager …), a second role, monitoring access, a '
       + 'department scope and interns / PG scholars are invited one at a time (＋ Invite one person). In the table, a row’s Position must be one '
       + 'of its department’s positions (leave the department empty for an exception).'),
     // Session 383 (owner, rehearsal 9 Nov): Excel opens a downloaded file in Protected View, where the dropdowns do not open
@@ -201,12 +203,24 @@ export async function mountBulkInvite(box, opts) {
     result.replaceChildren(wrap);
   }
 
+  // Session 409d2 (§924, owner GO by name 23 Dec 2026 10:00): the join code on the pilot's main path -- a person with no email can join only
+  // with a code the admin gives them (read out face to face); the panel also carries "Remove blocking account". Both lists use this.
+  function joinCodeButton(inv, acts, codeBox) {
+    const jc = mk('button', BTN_OUT, inv.email ? '🔢 Join code' : '🔢 Join code — needed (no email)'); jc.type = 'button';
+    jc.dataset.joinCode = String(inv.id);
+    jc.addEventListener('click', () => {
+      if (codeBox.childElementCount) { codeBox.replaceChildren(); return; }
+      mountJoinCodePanel(codeBox, { supabase, invite: { id: inv.id, candidate_name: inv.candidate_name }, toast });
+    });
+    acts.append(jc);
+  }
+
   function inviteActions(inv, cellWrap) {
     const link = inviteLink(inv.token);
     const copy = mk('button', BTN_OUT, '📋 Copy link'); copy.type = 'button';
     copy.addEventListener('click', () => navigator.clipboard.writeText(link).then(() => toast?.('Link copied!')).catch(() => toast?.('Could not copy — select the link text.', true)));
     cellWrap.append(copy);
-    const wa = whatsAppButton(inv.phone, inviteMessage({ orgName: tenantName, name: inv.candidate_name, position: posLabel(inv.designation), link, expiresAt: inv.expires_at }));
+    const wa = whatsAppButton(inv.phone, inviteMessage({ orgName: tenantName, name: inv.candidate_name, position: posLabel(inv.designation), link, expiresAt: inv.expires_at , hasEmail: !!inv.email}));
     if (wa) cellWrap.append(wa);
     if (inv.email) {
       const em = mk('button', BTN_OUT, '📧 Email'); em.type = 'button';
@@ -230,12 +244,13 @@ export async function mountBulkInvite(box, opts) {
     bar.append(all, csv);
     wrap.append(bar, mk('div', 'font-size:12px;color:#7a5a10;margin-bottom:8px', '⚠️ The links file holds live join links — share it only with the people invited, and delete it after use.'));
     const noEmail = list.filter(i => !i.email);
-    if (noEmail.length) wrap.append(mk('div', 'font-size:12.5px;color:var(--text-mid);margin-bottom:8px', `${noEmail.length} invite(s) have no email — send them by WhatsApp or copy the link.`));
+    if (noEmail.length) wrap.append(mk('div', 'font-size:12.5px;color:var(--text-mid);margin-bottom:8px', `${noEmail.length} invite(s) have no email — send each the link by WhatsApp (or copy it), and give each person their join code yourself: 🔢 Join code — needed, below or in Pending invites.`));
     list.forEach(i => {
       const row = mk('div', 'border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:8px');
       row.append(mk('div', 'font-weight:600;font-size:13px', `${i.candidate_name || 'Unnamed'} — ${posLabel(i.designation)}`),
         mk('div', 'font-size:11.5px;color:var(--text-muted);margin-bottom:6px', [i.phone, i.email].filter(Boolean).join(' · ')));
-      const acts = mk('div', 'display:flex;gap:6px;flex-wrap:wrap'); inviteActions(i, acts); row.append(acts);
+      const acts = mk('div', 'display:flex;gap:6px;flex-wrap:wrap'); inviteActions(i, acts);
+      const codeBox = mk('div', 'flex-basis:100%'); joinCodeButton(i, acts, codeBox); row.append(acts, codeBox);
       wrap.append(row);
     });
     result.replaceChildren(wrap);
@@ -261,6 +276,8 @@ export async function mountBulkInvite(box, opts) {
           + (inv.last_sent_at ? ` · e-mailed ${fmtDate(inv.last_sent_at)} (${inv.send_count}×)` : ' · not e-mailed yet')));
       const acts = mk('div', 'display:flex;gap:6px;flex-wrap:wrap');
       if (!expired) inviteActions(inv, acts);
+      const codeBox = mk('div', 'flex-basis:100%');
+      if (!expired) joinCodeButton(inv, acts, codeBox);
       const rs = mk('button', BTN_OUT, '🔄 Re-send (new link)'); rs.type = 'button';
       rs.addEventListener('click', async () => {
         rs.disabled = true;
@@ -278,7 +295,7 @@ export async function mountBulkInvite(box, opts) {
         if (e) { cx.disabled = false; toast?.(safeErrorMessage(e, 'Could not cancel the invite.'), true); return; }
         toast?.('Invite cancelled.'); loadPending(); opts.onChange?.();
       });
-      acts.append(rs, cx); row.append(acts);
+      acts.append(rs, cx); row.append(acts, codeBox);
       card2.append(row);
     });
     pendingBox.append(card2);

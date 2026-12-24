@@ -26,7 +26,7 @@ export async function renderSelfSignupSetting(box, { supabase, role, tenantId, t
   txt.append(mk('div', 'font-weight:600;font-size:13px;color:var(--text-dark,#1a1a1a)', 'Allow self-signup (staff join with the organisation code)'),
     mk('div', 'font-size:12.5px;color:var(--text-mid);margin-top:2px', on
       ? 'ON — anyone with the organisation code can ask to join (the request still waits for approval).'
-      : 'OFF — new staff join only through an invite link (HR → NCISM Requirements / 📨 Bulk invite). Invite links always work.'));
+      : 'OFF — new staff join only through an invite link and its 6-digit join code (Staff & HR → 📨 Bulk invite, ＋ Invite one person, or NCISM Requirements). Invite links always work.'));
   r.append(txt);
   const status = mk('div', 'font-size:12.5px;min-height:1em;margin-top:6px'); status.setAttribute('role', 'status');
   if (canChange) {
