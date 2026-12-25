@@ -60,6 +60,31 @@ async function init() {
   renderStats();
   renderTable();
   loadStaffCounts();
+  loadOnboarding();
+}
+
+// Session 409g (§943-W1 piece 4): one line per organisation from the server's onboarding checks (onboarding_checks(), the active
+// platform admin: every organisation at once). undefined = still loading, null = could not load (never shown as "all set").
+let _onb;
+async function loadOnboarding() {
+  const { data, error } = await supabase.rpc('onboarding_checks');
+  if (error || !Array.isArray(data)) { _onb = null; renderTable(); return; }
+  _onb = {};
+  for (const r of data) (_onb[r.tenant_id] ||= []).push(r);
+  renderTable();
+}
+function onboardingLine(t) {
+  if (_onb === undefined) return '<div class="onb-line" data-onboarding-tenant="' + _esc(t.id) + '" style="font-size:11px;color:var(--text-muted)">Onboarding: …</div>';
+  if (_onb === null) return '<div class="onb-line" data-onboarding-tenant="' + _esc(t.id) + '" data-load-failed="1" style="font-size:11px;color:var(--red)">Onboarding: could not load</div>';
+  const rows = _onb[t.id] || [];
+  const fail = rows.filter(r => r.level === 'fail'), warn = rows.filter(r => r.level === 'warn');
+  const txt = !rows.length ? 'Onboarding: no checks returned'
+    : !fail.length && !warn.length ? 'Onboarding: all set'
+    : 'Onboarding: ' + [fail.length ? fail.length + ' not set up (' + fail.map(r => r.title).join(', ') + ')' : '',
+                        warn.length ? warn.length + ' to check (' + warn.map(r => r.title).join(', ') + ')' : ''].filter(Boolean).join(' · ');
+  const col = fail.length ? 'var(--red)' : warn.length ? 'var(--orange, #d35400)' : 'var(--text-muted)';
+  return '<div class="onb-line" data-onboarding-tenant="' + _esc(t.id) + '" data-onboarding-fail="' + fail.length + '" data-onboarding-warn="' + warn.length
+    + '" style="font-size:11px;font-weight:600;color:' + col + '">' + _esc(txt) + '</div>';
 }
 
 // TODO §325: one head count per organisation -- active profiles, the same rule as get_tenant_subscription_info (and the
@@ -140,7 +165,7 @@ window.renderTable = function() {
     const sCls = `chip status-${t.subscription_status}`;
     const rowCls = t.subscription_status === 'expired' ? 'row-expired' : t.subscription_status === 'expiring' ? 'row-expiring' : '';
     return `<tr class="${rowCls}">
-      <td><strong>${_esc(t.name)}</strong>${t.is_demo?' <span class="chip" title="Demo organisation: may go GST-live for testing while other bill paths are not ready. Set by a platform admin only (platform_set_tenant_demo)." style="border:1px solid var(--gold);color:var(--gold)">🧪 DEMO</span>':''}${!t.is_active?'<br><span style="font-size:11px;color:var(--text-muted)">Inactive</span>':''}</td>
+      <td><strong>${_esc(t.name)}</strong>${t.is_demo?' <span class="chip" title="Demo organisation: may go GST-live for testing while other bill paths are not ready. Set by a platform admin only (platform_set_tenant_demo)." style="border:1px solid var(--gold);color:var(--gold)">🧪 DEMO</span>':''}${!t.is_active?'<br><span style="font-size:11px;color:var(--text-muted)">Inactive</span>':''}${onboardingLine(t)}</td>
       <td style="font-family:monospace;font-size:12px;color:var(--text-muted)">${_esc(t.tenant_code||'—')}</td>
       <td style="font-size:12px;color:var(--text-muted)">${_esc((t.type||'').replace(/_/g,' '))}</td>
       <td><span class="${pCls}">${_esc(PLAN_LABEL[t.plan_type]||t.plan_type)}</span>${t.billing_cycle?`<br><span style="font-size:10px;color:var(--text-muted)">${CYCLE_LABEL[t.billing_cycle]||t.billing_cycle}</span>`:''}</td>

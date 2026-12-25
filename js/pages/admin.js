@@ -2,6 +2,7 @@ import { requireAuth, getCurrentProfile, getCurrentTenant, getCurrentTenantId,
          getCurrentRole, getPendingApprovals, hasModule } from '../core/auth.js';
 import { billCategory, BILL_CATEGORY_LABEL, OUTSTANDING_STATUSES, dueAmount, summarisePeriod, istDate } from '../modules/billing/billCategory.js';
 import { initNavbar } from '../components/navbar.js';
+import { isOpdAttendance, OPD_ATTENDANCE_FIELD } from '../utils/visitCategory.js';   // Session 409g (U8): the one OPD-attendance rule
 import { tenantTypeLabel } from '../utils/tenantTypeLabel.js';   // TODO §140: was navbar.js's private _tenantTypeLabel (ReferenceError here)
 import { supabase }   from '../core/db/supabaseClient.js';
 import { logAudit }   from '../core/auditLogger.js';
@@ -44,7 +45,7 @@ import { positionsForDept } from '../config/deptPositions.js';   // Session 383 
 import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
 // D3 (spec §2.6): the dark left menu + the Dashboard drawing
 import { renderD3Menu, setD3Active, setD3Count, d3MenuToggle, rememberedD3Item } from '../components/d3Menu.js';
-import { adminMenuGroups, ADMIN_MENU_FOOTER, renderNmd, opdBand, ipdBand, renderKpis, money, renderDeptTable, renderSmallCards, loadHospitalFigures } from '../modules/admin/d3Dashboard.js';
+import { adminMenuGroups, ADMIN_MENU_FOOTER, renderNmd, opdBand, ipdBand, renderKpis, money, renderDeptTable, renderSmallCards, loadHospitalFigures, renderOnboarding } from '../modules/admin/d3Dashboard.js';
 import { formatINR } from '../utils/money.js';
 import { loadNamasteByCodes, namasteParts } from '../utils/namasteLabel.js';
 
@@ -72,7 +73,8 @@ const D3_SECTION = { dashboard: ['stats'], needs: ['stats'], accounts: ['account
   monthly: ['monthly'], 'ncism-reports': ['compliance-reports'], nabh: ['nabh'], 'org-profile': ['org-profile'], modules: ['modules'],
   subscription: ['subscription'], abdm: ['abdm-bridge'], 'ncism-setup': ['stats'], 'hr:access': ['hr', 'access'], 'hr:decisions': ['hr', 'decisions'] };
 const LEAVE_HOLIDAY_ADMIN = ['medical_director', 'principal', 'medical_superintendent'];
-const D3_TILE_PAGES = new Set(['hr.html', 'hr.html#credentials', 'reception.html#admreq', 'fee-admin.html', 'ncism-compliance.html']);   // = the HR tab's own rule below (Session 204)
+const D3_TILE_PAGES = new Set(['hr.html', 'hr.html#credentials', 'reception.html#admreq', 'fee-admin.html', 'ncism-compliance.html',
+  'opd-admin.html']);   // = the HR tab's own rule below (Session 204); opd-admin.html = the onboarding card's "Open OPD setup" (409g; check-409g-reach R1b found it missing, 25 Dec)
 
 
 // Non-admin roles are already redirected by requireAuth() above before this line
@@ -400,7 +402,9 @@ async function _d3Dashboard({ patients, revenue, staff, beds, pending, dailyTgt 
   const val = r => (r && !r.error ? r : null);
   const thirty = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
-  const [fig, collected, owed, onLeave, decideMap, leavePend, creds, awaiting, feesPend] = await Promise.all([
+  // Session 409g (§943-W1 piece 4): the onboarding checks are the active Super Admin's (onboarding_checks refuses anyone else)
+  const onbOk = role === 'super_admin';
+  const [fig, collected, owed, onLeave, decideMap, leavePend, creds, awaiting, feesPend, onb] = await Promise.all([
     // the hospital bands + Departments today: ONE loader shared with the MS desk (js/modules/admin/d3Dashboard.js)
     loadHospitalFigures({ supabase, fetchAllRows, tenantId, today, monthFrom, monthFromUtc: istDayStartUTC(monthFrom), seenToday: patients, fallbackTarget: dailyTgt }),
     _collectedToday(),
@@ -413,7 +417,9 @@ async function _d3Dashboard({ patients, revenue, staff, beds, pending, dailyTgt 
     hrOn && credOk ? supabase.rpc('list_pending_professional_credentials') : Promise.resolve(undefined),
     overseer ? supabase.rpc('list_awaiting_deposit') : Promise.resolve(undefined),
     supabase.from('fee_structures').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).in('approval_status', ['pending', 'dept_approved']),
+    onbOk ? supabase.rpc('onboarding_checks') : Promise.resolve(undefined),
   ]);
+  if (onbOk) renderOnboarding(document.getElementById('d3-onboarding'), onb?.data || [], { failed: !onb || !!onb.error || !Array.isArray(onb.data) });
 
   // Needs my decision (counts labelled "waiting"; "only what I may decide" = the server inbox, post-demo)
   const approvals = decideMap ? [...decideMap.values()].filter(_canDecideHere).length : null;
@@ -6267,7 +6273,7 @@ window.loadMonthlyReport = async function() {
   document.getElementById('mr-csv-btn').style.display = 'none';
 
   const [visRes, ipdRes, bedRes, deptRes, billRes, pkRes, labRes, imgRes, tRow, actRes, opdRes, ncismTotal] = await Promise.all([
-    fetchAllRows(() => supabase.from('visits').select('id,status,opd_id,created_at').eq('tenant_id',tenantId).or('visit_category.is.null,visit_category.neq.lab_only').gte('created_at',start).lte('created_at',end)),   /* Session 363 (owner Q8): a walk-in lab patient (visit_category 'lab_only') is not an OPD patient */
+    fetchAllRows(() => supabase.from('visits').select('id,status,opd_id,created_at').eq('tenant_id',tenantId).eq(OPD_ATTENDANCE_FIELD, true).gte('created_at',start).lte('created_at',end)),   /* Session 363 (owner Q8) + 409g (U8): a walk-in lab patient or an admission's visit is not an OPD attendance */
     fetchAllRows(() => supabase.from('ipd_admissions').select('id,department_id,status,admitted_at,discharged_at').eq('tenant_id',tenantId).gte('admitted_at',start).lte('admitted_at',end)),
     supabase.from('beds').select('id,department_id,status').eq('tenant_id',tenantId),
     supabase.from('departments').select('id,name,ncism_code').eq('tenant_id',tenantId).eq('is_active',true).order('name'),
@@ -7926,7 +7932,7 @@ window.generateSDF = async function() {
   // Session 371B (plan session 370 B1): the OPD total = the SERVER's one NCISM count (ncism_opd_daily); the old "clinical" filter
   // counted nothing (reception never writes 'clinical'). The by-department line stays a count of visits (not tele) -- labelled so.
   const [visitsRes, admRes, staffRes, ncRes] = await Promise.all([
-    fetchAllRows(() => supabase.from('visits').select('id,is_teleconsultation,visit_category,opds(ncism_code)').eq('tenant_id',tenantId).or('visit_category.is.null,visit_category.neq.lab_only').gte('created_at',from+'T00:00:00+05:30').lte('created_at',to+'T23:59:59.999+05:30')),
+    fetchAllRows(() => supabase.from('visits').select('id,is_teleconsultation,visit_category,opds(ncism_code)').eq('tenant_id',tenantId).eq(OPD_ATTENDANCE_FIELD, true).gte('created_at',from+'T00:00:00+05:30').lte('created_at',to+'T23:59:59.999+05:30')),
     fetchAllRows(() => supabase.from('ipd_admissions').select('id,departments(ncism_code)').eq('tenant_id',tenantId).gte('admission_date',from).lte('admission_date',to)),
     supabase.from('profiles').select('id,role').eq('tenant_id',tenantId).eq('is_active',true),
     supabase.rpc('ncism_opd_daily', { p_from: from, p_to: to }),
@@ -7936,7 +7942,7 @@ window.generateSDF = async function() {
   const visits = visitsRes.data || [];
   const adms   = admRes.data   || [];
   const staff  = staffRes.data || [];
-  const clinicalVisits = visits.filter(v => !v.is_teleconsultation && v.visit_category !== 'lab_only');
+  const clinicalVisits = visits.filter(v => !v.is_teleconsultation && isOpdAttendance(v.visit_category));   // Session 409g (U8)
   const teleVisits     = visits.filter(v => v.is_teleconsultation);
   const deptOPD = {}; clinicalVisits.forEach(v => { const c = v.opds?.ncism_code||'UNK'; deptOPD[c]=(deptOPD[c]||0)+1; });
   const deptIPD = {}; adms.forEach(a => { const c = a.departments?.ncism_code||'UNK'; deptIPD[c]=(deptIPD[c]||0)+1; });

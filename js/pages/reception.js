@@ -1,6 +1,7 @@
 import { requireAuth, getCurrentProfile, getCurrentTenantId, getCurrentTenant } from '../core/auth.js';
 import { shiftTimes } from '../config/ncism.js';
 import { initNavbar } from '../components/navbar.js';
+import { isOpdAttendance } from '../utils/visitCategory.js';   // Session 409g (U8)
 import { supabase } from '../core/db/supabaseClient.js';
 import { createPatient } from '../modules/patient/patientService.js';
 import { logAudit } from '../core/auditLogger.js';
@@ -1902,13 +1903,13 @@ function _cpReasonFor(patient, why) {
   return "Reception corrects a patient's details only while the patient has a visit today that is not yet consulted — register today's visit first. Otherwise ask Medical Records (MRD) or the Super Admin.";
 }
 // today's visits of the patient (Asia/Kolkata day): completed / awaiting reports (not lab-only, not the Screening OPD) = the consultation
-// is done; waiting / in progress (not lab-only) = a visit not yet consulted -- the same test as the server's correct_patient_details
+// is done; waiting / in progress (an OPD attendance) = a visit not yet consulted -- the same test as the server's correct_patient_details
 function _refreshCorrectAllowed(patient) {
   supabase.from('visits').select('status, visit_category, opd_id').eq('tenant_id', tenantId).eq('patient_id', patient.id).eq('is_deleted', false)
     .gte('created_at', new Date(istDayStartUTC(todayISTStr())).toISOString())
     .then(({ data }) => {
       if (_patient?.id !== patient.id || !Array.isArray(data)) return;
-      const notLab = data.filter(v => (v.visit_category || 'opd') !== 'lab_only');
+      const notLab = data.filter(v => isOpdAttendance(v.visit_category || 'opd'));   // Session 409g (U8): the server's one rule
       const completed = notLab.some(v => ['completed', 'awaiting_reports'].includes(v.status) && !(_screeningOpdId && v.opd_id === _screeningOpdId));
       const open = notLab.some(v => ['waiting', 'in_progress'].includes(v.status));
       _setCorrectAllowed(canCorrectPatient(profile, patient, { consultationCompleted: completed, openVisitToday: open }),

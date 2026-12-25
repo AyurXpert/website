@@ -17,6 +17,7 @@ import { loadInvestigationsDue, resetInvestigationsDue } from './investigationsD
 import { attachNamasteLabels } from '../../utils/namasteLabel.js';
 import { escapeHtml } from '../../utils/validators.js';
 import { AWAITING_SIGNOFF, DOCTOR_PROVISIONAL, isAwaitingSignOff, hiddenValueText } from '../lab/signOff.js';   // §267
+import { isAdmissionVisit, ADMISSION_VISIT_BADGE, admissionVisitSentences } from '../../utils/visitCategory.js';   // Session 409g (U2)
 
 let _sb = null;
 const _esc = escapeHtml;   // A2d 408 (§877 / §878): was a non-escaping default replaced at load; the passed `esc` is not used
@@ -25,6 +26,7 @@ let _loadToken = 0;         // guards against a slow load rendering after a pati
 let _panelRx = [];          // prescription items of the visit open in the side panel (phase 2 copy)
 let _progRef = null;        // phase 3: the previous visit today's improvement % is measured against
 let _pendingProgress = null;// phase 3: draft values restored before the card was built
+let _admByVisit = {};       // Session 409g (U2): an admission's visit -> its admission (date, IP number), for the label
 
 const _fmtD = d => d ? new Date(d.length === 10 ? d + 'T00:00:00' : d)
   .toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: String(d).length === 10 ? undefined : 'Asia/Kolkata' }) : '—';
@@ -62,7 +64,7 @@ export async function loadVisitTimeline({ supabase, esc, tenantId, patientId, cu
 
   const [vRes, aRes] = await Promise.all([
     supabase.from('visits')
-      .select('id, created_at, status, visit_category, chief_complaint, diagnosis, pain_score, opd_id, is_deleted, opds(name, ncism_code), doctor:profiles!doctor_id(full_name)')
+      .select('id, created_at, status, visit_category, emergency_opd_fallback, chief_complaint, diagnosis, pain_score, opd_id, is_deleted, opds(name, ncism_code), doctor:profiles!doctor_id(full_name)')
       .eq('tenant_id', tenantId).eq('patient_id', patientId).neq('id', currentVisitId)
       .order('created_at', { ascending: false }),
     supabase.from('ipd_admissions')
@@ -78,6 +80,18 @@ export async function loadVisitTimeline({ supabase, esc, tenantId, patientId, cu
   const visits = (vRes.data || []).filter(v =>
     !v.is_deleted && ['completed', 'incomplete', 'in_progress', 'awaiting_reports'].includes(v.status) && sameDept(v));   // Session 358
   const adms = ncismCode ? (aRes.data || []).filter(a => a.departments?.ncism_code === ncismCode) : [];
+  // Session 409g (U2): an admission's visit (made by the server when the patient was admitted) is shown as an "Admission record", never
+  // as an empty consultation, and is left out of the visit-to-visit comparisons (1st visit, progress, tests advised last visit)
+  const consults = visits.filter(v => !isAdmissionVisit(v.visit_category));
+  const admVisitIds = visits.filter(v => isAdmissionVisit(v.visit_category)).map(v => v.id);
+  _admByVisit = {};
+  if (admVisitIds.length) {
+    const { data: av, error: avErr } = await supabase.from('ipd_admissions').select('visit_id, admission_date, ip_number')
+      .eq('tenant_id', tenantId).in('visit_id', admVisitIds);
+    if (token !== _loadToken) return;
+    if (avErr) console.error('admission-visit label load failed:', avErr);
+    (av || []).forEach(a => { _admByVisit[a.visit_id] = a; });
+  }
 
   // Small 🌸/🧪 markers on the rail -- one cheap query each, not per visit.
   const ids = visits.map(v => v.id);
@@ -103,13 +117,13 @@ export async function loadVisitTimeline({ supabase, esc, tenantId, patientId, cu
 
   // Phase 3 -- today's "Progress since last visit" card is measured against the newest
   // previous VISIT in this department (not an admission).
-  if (visits.length) _buildProgressCard(visits[0]);
+  if (consults.length) _buildProgressCard(consults[0]);
   // Phase 4b -- tests advised last visit (+ outside-lab result entry), same department.
-  loadInvestigationsDue({ supabase, esc, tenantId, patientId, currentVisitId, userId, prevVisits: visits });
+  loadInvestigationsDue({ supabase, esc, tenantId, patientId, currentVisitId, userId, prevVisits: consults });
 
   if (!_entries.length) { rail.hidden = true; return; }
 
-  const firstVisitId = visits.length ? visits[visits.length - 1].id : null;
+  const firstVisitId = consults.length ? consults[consults.length - 1].id : null;
   const deptName = visits[0]?.opds?.name || adms[0]?.departments?.name || '';
   document.getElementById('vh-count').textContent =
     `${visits.length} visit${visits.length === 1 ? '' : 's'}${adms.length ? ` · ${adms.length} admission${adms.length === 1 ? '' : 's'}` : ''}`;
@@ -125,6 +139,7 @@ export async function loadVisitTimeline({ supabase, esc, tenantId, patientId, cu
 
 function _visitItem(e, isFirst) {
   const v = e.row;
+  if (isAdmissionVisit(v.visit_category)) return _admVisitItem(v);   // Session 409g (U2)
   const tags = [
     isFirst ? '<span class="vh-tag vh-tag-first">1st visit</span>' : '',
     e.pk ? '<span class="vh-tag" title="Panchakarma planned">🌸 PK</span>' : '',
@@ -138,6 +153,16 @@ function _visitItem(e, isFirst) {
     <span class="vh-sub">${v.visit_category === 'followup' ? 'Follow-up' : 'OPD'}${v.doctor?.full_name ? ' · ' + _esc(v.doctor.full_name) : ''}</span>
     ${v.diagnosis || v.chief_complaint ? `<span class="vh-dx">${_esc(v.diagnosis || v.chief_complaint)}</span>` : ''}
     ${tags ? `<span class="vh-tags">${tags}</span>` : ''}
+  </button>`;
+}
+
+// Session 409g (U2): an admission's visit -- the badge, the admission's date, no diagnosis line (no consultation was written in it)
+function _admVisitItem(v) {
+  const a = _admByVisit[v.id];
+  return `<button type="button" class="vh-item" data-vh-id="${v.id}" data-onclick="openVhVisit" data-onclick-a0="${v.id}">
+    <span class="vh-date">${_fmtD(v.created_at)}</span>
+    <span class="vh-sub">${_esc(ADMISSION_VISIT_BADGE)}${a?.ip_number ? ' · IP ' + _esc(a.ip_number) : ''}</span>
+    <span class="vh-tags"><span class="vh-tag" title="Made when the patient was admitted">🏥 ${_esc(ADMISSION_VISIT_BADGE)}</span></span>
   </button>`;
 }
 
@@ -236,6 +261,16 @@ window.openVhVisit = async function(visitId) {
   if (!entry) return;
   const v = entry.row;
   const token = _loadToken;
+  if (isAdmissionVisit(v.visit_category)) {   // Session 409g (U2): the label, never "No clinical notes were recorded"
+    const a = _admByVisit[v.id];
+    _openPanel(visitId, _fmtD(v.created_at), [ADMISSION_VISIT_BADGE, v.opds?.name, v.doctor?.full_name].filter(Boolean).join(' · '));
+    _panelRx = [];
+    document.getElementById('vh-panel-body').innerHTML = admissionVisitSentences({
+      category: v.visit_category, admittedOn: a?.admission_date ? _fmtD(a.admission_date) : null, ipNumber: a?.ip_number || null,
+      fallbackOpdName: v.emergency_opd_fallback ? (v.opds?.name || null) : null,
+    }).map(s => `<p class="vh-adm-note">${_esc(s)}</p>`).join('');
+    return;
+  }
   _openPanel(visitId, _fmtD(v.created_at),
     [v.visit_category === 'followup' ? 'Follow-up' : 'OPD', v.opds?.name, v.doctor?.full_name].filter(Boolean).join(' · '));
 

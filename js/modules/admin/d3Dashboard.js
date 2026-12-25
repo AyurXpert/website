@@ -259,3 +259,34 @@ export async function loadHospitalFigures({ supabase, fetchAllRows, tenantId, to
   const depts = deptOk ? [...rows.values()].sort((a, b) => String(a.name).localeCompare(String(b.name))) : null;
   return { opd, ipd, depts, below: depts ? depts.filter(r => r.target && r.seen < r.target).length : null };
 }
+
+// ── Session 409g (§943-W1 piece 4): the onboarding checks (onboarding_checks(), the active Super Admin) -- shown ONLY while a check
+// fails or warns, or "could not load" when it could not be read (never hidden on an error). Each item carries its level in WORDS
+// ("Not set up" / "Check"), never colour alone, and opens the page where it is fixed.
+const ONB_FIX = { emergency_opd: { go: 'page:opd-admin.html', label: 'Open OPD setup' }, department_opd: { go: 'page:opd-admin.html', label: 'Open OPD setup' } };
+export function renderOnboarding(container, rows, { failed = false } = {}) {
+  if (!container) return 0;
+  if (failed) {
+    container.replaceChildren(h('div', { class: 'd3-alert d3-urgent', role: 'status' },
+      h('span', { class: 'd3-alert-icon', 'aria-hidden': 'true', text: '!' }),
+      h('div', { class: 'd3-alert-body' },
+        h('div', { class: 'd3-alert-text', text: 'Onboarding checks: ' + NO_LOAD + '. Refresh the page; if it stays, tell the platform support.' }))));
+    container.hidden = false;
+    return null;
+  }
+  const open = (rows || []).filter(r => r.level === 'fail' || r.level === 'warn');
+  if (!open.length) { container.replaceChildren(); container.hidden = true; return 0; }
+  container.replaceChildren(h('div', { class: 'd3-card-h' }, h('span', { text: 'Onboarding checks' }),
+      h('span', { class: 'd3-card-sub', text: `${open.length} to set up before go-live` })),
+    ...open.map(r => {
+      const fix = ONB_FIX[r.code];
+      return h('div', { class: 'd3-alert' + (r.level === 'fail' ? ' d3-urgent' : ''), 'data-onboarding-code': r.code, 'data-onboarding-level': r.level },
+        h('span', { class: 'd3-alert-icon', 'aria-hidden': 'true', text: r.level === 'fail' ? '!' : 'i' }),
+        h('div', { class: 'd3-alert-body' },
+          h('div', { class: 'd3-alert-count', text: (r.level === 'fail' ? 'Not set up: ' : 'Check: ') + (r.title || r.code) }),
+          h('div', { class: 'd3-alert-text', text: r.detail || '' })),
+        fix ? h('button', { class: 'd3-pill-open', go: fix.go, text: fix.label }) : null);
+    }));
+  container.hidden = false;
+  return open.length;
+}

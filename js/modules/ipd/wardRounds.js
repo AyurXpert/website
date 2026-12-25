@@ -381,8 +381,13 @@ window.saveIpdOrders = async function() {
 
   try {
     const reviewStatus = _c.isTrainee ? 'pending_review' : 'finalized';
+    // Session 409g (§943-W1 piece 3): every admission has a visit (the server makes one); an admission without one is an error raised
+    // BEFORE anything is written -- never an order "placed" that cannot reach the pharmacy
+    if (!_adm.visit_id) {
+      throw new Error('This admission has no visit, so the order cannot reach the pharmacy. Reload the page; if it stays, tell the administrator.');
+    }
     let prescriptionId = null;
-    if (_adm.visit_id) {
+    {
       const { data: presc, error: pErr } = await _c.supabase.from('prescriptions')
         .insert({
           tenant_id: _c.tenantId, visit_id: _adm.visit_id, patient_id: _adm.patient_id,
@@ -509,19 +514,30 @@ window.stopOrder = async function(id) {
   _loadActiveOrders(_adm.id);
 };
 
+// Session 409g (§943-W1 piece 2): ONE server step (countersign_ipd_order) countersigns the order AND releases its held pharmacy
+// prescription, or refuses with a sentence -- the page says only what the server confirmed (was: two browser writes, the release's
+// error and row count ignored while "Order countersigned." showed)
 window.countersignOrder = async function(id) {
-  const { error } = await _c.supabase.from('nursing_mar').update({ countersigned_by: _c.userId }).eq('id', id);
-  if (error) { _c.toast?.('Could not countersign: ' + error.message, 'error'); return; }
-  // Finalize the linked pharmacy order too, if it was held back pending this countersign.
-  const m = _activeOrders.find(x => x.id === id);
-  if (m?.prescription_id) {
-    await _c.supabase.from('prescriptions')
-      .update({ review_status: 'finalized', finalized_by: _c.userId })
-      .eq('id', m.prescription_id).eq('review_status', 'pending_review');
+  const { data, error } = await _c.supabase.rpc('countersign_ipd_order', { p_mar: id });
+  if (error || !data?.countersigned) {
+    _c.toast?.('Could not countersign: ' + (error?.message || 'the server did not confirm it. Nothing was changed.'), 'error');
+    _loadActiveOrders(_adm.id);
+    return;
   }
-  _c.toast?.('Order countersigned.', 'info');
+  _c.toast?.(countersignMessage(data), data.prescription === 'none' ? 'error' : 'info');
   _loadActiveOrders(_adm.id);
 };
+
+// the server's answer -> the one sentence shown (exported for the page check)
+export function countersignMessage(d) {
+  if (d?.prescription === 'released') {
+    const late = d.prescription_date && d.today && d.prescription_date !== d.today;
+    return 'Order countersigned and sent to the pharmacy.'
+      + (late ? ` The prescription is dated ${d.prescription_date}: the pharmacy finds it by the patient, not in today's queue.` : '');
+  }
+  if (d?.prescription === 'already_released') return 'Order countersigned. Its prescription was already sent to the pharmacy.';
+  return 'Order countersigned. This order has no pharmacy prescription, so the pharmacy has not received it. Tell the pharmacist.';
+}
 
 // ── Orders panel (Investigations) -- Session 297 ────────────────────────────────────
 // Ordering itself reuses doctor.js's existing lab/imaging modals (openLabOrderModal()/

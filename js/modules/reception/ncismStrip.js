@@ -1,3 +1,4 @@
+import { isOpdAttendance } from '../../utils/visitCategory.js';   // Session 409g (U8)
 // Session 371B (plan session 370 B1 + owner answer 1, 30 Oct 2026): the purple NCISM OPD strip on reception.
 // Every number comes from the SERVER's one count (ncism_opd_daily / ncism_settings, Build A) -- the page never counts visits itself.
 //   (a) TODAY vs the daily target (UG intake x 2), with the hospital's 75 % alert line (labelled: not an NCISM rule);
@@ -12,11 +13,11 @@ const DAY = 86400000;
 const oneDec = x => Math.round(x * 10) / 10;
 
 // today's visit rows (patient_id, status, visit_category, is_teleconsultation) -> patients registered today who are still waiting:
-// a patient with any visit the server counts (in progress / completed / awaiting reports) is already seen; lab-only / tele never count
+// a patient with any visit the server counts (in progress / completed / awaiting reports) is already seen; lab-only / an admission's visit / tele never count
 export function waitingPatients(rows) {
   const seen = new Set(), waiting = new Set();
   for (const r of rows || []) {
-    if (!r?.patient_id || r.visit_category === 'lab_only' || r.is_teleconsultation) continue;
+    if (!r?.patient_id || !isOpdAttendance(r.visit_category) || r.is_teleconsultation) continue;   // Session 409g (U8): the one rule
     if (['in_progress', 'completed', 'awaiting_reports'].includes(r.status)) seen.add(r.patient_id);
     else if (r.status === 'waiting') waiting.add(r.patient_id);
   }

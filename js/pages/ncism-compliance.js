@@ -1,5 +1,6 @@
 import { requireAuth, getCurrentTenantId, getCurrentRole } from '../core/auth.js';
 import { initNavbar } from '../components/navbar.js';
+import { OPD_ATTENDANCE_FIELD } from '../utils/visitCategory.js';   // Session 409g (U8)
 import { supabase } from '../core/db/supabaseClient.js';
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
@@ -197,7 +198,7 @@ async function loadAll() {
     fetchAllRows(() => supabase.from('visits')
       .select('id,opd_id,created_at,is_teleconsultation,visit_category')
       .eq('tenant_id', tenantId)
-      .or('visit_category.is.null,visit_category.neq.lab_only')   /* Session 363 (owner Q8): a walk-in lab patient (visit_category 'lab_only') is not an OPD patient */
+      .eq(OPD_ATTENDANCE_FIELD, true)   /* Session 363 (owner Q8) + 409g (U8): a walk-in lab patient or an admission's visit is not an OPD attendance */
       .gte('created_at', from + 'T00:00:00+05:30')
       .lte('created_at', to + 'T23:59:59.999+05:30')),
     supabase.from('beds')

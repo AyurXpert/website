@@ -1,6 +1,7 @@
 import { requireAuth, getCurrentTenantId, getCurrentTenant } from '../core/auth.js';
 import { supabase } from '../core/db/supabaseClient.js';
 import { initNavbar } from '../components/navbar.js';
+import { OPD_ATTENDANCE_FIELD } from '../utils/visitCategory.js';   // Session 409g (U8)
 import { wireDelegatedEvents } from '../utils/domEvents.js';
 import { safeErrorMessage } from '../utils/errors.js';
 import { localDateStr, todayLocalStr } from '../utils/dateUtils.js';
@@ -98,7 +99,7 @@ window.loadRegister = async function() {
       consultation_notes(diagnosis_namc_label, diagnosis_namc_code, diagnosis_icd10_label, disposition)
     `)
     .eq('tenant_id', tenantId)
-    .or('visit_category.is.null,visit_category.neq.lab_only')   /* Session 363 (owner Q8): a walk-in lab patient (visit_category 'lab_only') is not an OPD patient */
+    .eq(OPD_ATTENDANCE_FIELD, true)   /* Session 363 (owner Q8) + 409g (U8): a walk-in lab patient or an admission's visit is not an OPD attendance */
     .in('status', ['completed','in_progress','waiting','awaiting_reports'])   // Session 358: a visit waiting for reports is OPD attendance too
     .gte('created_at', fromDT)
     .lte('created_at', toDT)
