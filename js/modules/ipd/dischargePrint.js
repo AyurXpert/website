@@ -83,8 +83,55 @@ const _block = (label, text) => text ? `
 
 // adm: ipd_admissions row with patients/beds/departments/profiles embeds (profiles = the
 // admitting doctor). tenant: sessionStorage ayurxpert_tenant. esc: HTML escaper.
-export function buildDischargeSummaryHtml({ adm, admId, tenant, homeChart, signerName, signer }) {   // an `esc` passed in is ignored (§878)
+// Session 409h (§943-W2): ONE source -- the summary row (ipd_discharge_summaries) and its signed addenda; the print reads them, never a
+// second copy typed elsewhere. A draft prints too, marked "DRAFT -- NOT SIGNED" on every page (owner U4: a draft nobody can see is the one
+// that gets retyped into Word and travels uncontrolled).
+export async function loadDischargeForPrint(supabase, admId) {
+  const { data: summary } = await supabase.from('ipd_discharge_summaries').select('*').eq('admission_id', admId).maybeSingle();
+  if (!summary) return { summary: null, addenda: [] };
+  const { data: addenda } = summary.signed_at
+    ? await supabase.from('ipd_discharge_summary_addenda').select('addendum_text, reason, signed_at, signer_identity')
+        .eq('summary_id', summary.id).order('signed_at', { ascending: true })
+    : { data: [] };
+  return { summary, addenda: addenda || [] };
+}
+const _medsText = meds => (Array.isArray(meds) ? meds : []).filter(m => m && m.name).map(m => [m.name, m.dose, m.freq,
+  m.dur ? 'x ' + m.dur : '', m.anupana ? 'with ' + m.anupana : '', m.timing ? '(' + m.timing + ')' : ''].filter(Boolean).join(' ')).join('\n');
+const SUMMARY_TITLE = { discharge: 'DISCHARGE SUMMARY', death: 'DEATH SUMMARY', lama: 'SUMMARY -- LEFT AGAINST MEDICAL ADVICE (LAMA)', transfer: 'TRANSFER SUMMARY' };
+
+export function buildDischargeSummaryHtml({ adm: admIn, admId, tenant, homeChart, signerName, signer, summary = null, addenda = [] }) {   // an `esc` passed in is ignored (§878)
   const esc = escapeHtml;
+  // Session 409h: the summary row is THE source when there is one (a draft has nothing on the admission yet -- only the sign copies it)
+  const s = summary;
+  const adm = s ? { ...admIn,
+    discharge_diagnosis_ayurveda: s.diagnosis_ayurveda, discharge_diagnosis_icd10: s.diagnosis_icd10, discharge_course: s.course_in_hospital,
+    discharge_treatment_given: s.treatment_given, discharge_investigations: s.investigations, discharge_condition: s.condition_at_discharge,
+    discharge_medications: _medsText(s.take_home_meds), discharge_pathya_apathya: s.pathya_apathya, discharge_advice: s.advice,
+    discharge_followup_date: s.followup_date } : admIn;
+  const draft = !!s && !s.signed_at;
+  const type = s?.summary_type || 'discharge';
+  const _dt = ts => ts ? new Date(ts).toLocaleString('en-IN', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '';
+  const typed = !s ? '' : type === 'death' ? [
+      _block('Date and Time of Death', _dt(s.death_at)),
+      _block('Cause of Death (MCCD Form 4)', [s.cause_immediate && `(a) Immediate cause: ${s.cause_immediate}${s.cause_immediate_interval ? ' -- interval ' + s.cause_immediate_interval : ''}`,
+        s.cause_antecedent && `(b) Antecedent cause: ${s.cause_antecedent}${s.cause_antecedent_interval ? ' -- interval ' + s.cause_antecedent_interval : ''}`,
+        s.cause_underlying && `(c) Underlying cause: ${s.cause_underlying}${s.cause_underlying_interval ? ' -- interval ' + s.cause_underlying_interval : ''}`,
+        s.other_significant_conditions && `Other significant conditions: ${s.other_significant_conditions}`].filter(Boolean).join('\n')) ].join('')
+    : type === 'lama' ? [
+      _block('Advised', s.lama_advised), _block('Refused by the patient', s.lama_refused),
+      _block('Risks explained', s.lama_risks_explained ? 'Yes -- the risks of leaving were explained' : 'Not recorded'),
+      _block('Told to', [s.lama_informed_name, s.lama_informed_relation].filter(Boolean).join(', ')), _block('Witness', s.lama_witness_name) ].join('')
+    : type === 'transfer' ? [
+      _block('Transferred to', s.transfer_hospital), _block('Reason for the transfer', s.transfer_reason), _block('Condition at transfer', s.transfer_condition) ].join('')
+    : '';
+  const draftMark = draft ? `
+  <div style="position:fixed;top:38%;left:0;right:0;text-align:center;font-size:56px;font-weight:800;letter-spacing:6px;color:rgba(160,26,26,.16);transform:rotate(-28deg);pointer-events:none;z-index:0">DRAFT — NOT SIGNED</div>
+  <div style="border:2px solid #a01a1a;color:#a01a1a;text-align:center;font-weight:800;letter-spacing:2px;padding:6px;margin-bottom:6px">DRAFT — NOT SIGNED · not a signed clinical record</div>` : '';
+  const addendaBlock = (addenda || []).length ? `
+  <div style="border:1px solid #c8ddd0;border-top:none;padding:10px 16px">
+    <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#4a6352;margin-bottom:6px">Addenda (signed corrections -- the summary above is unchanged)</div>
+    ${addenda.map(a => `<div style="font-size:12px;margin-bottom:6px"><strong>${esc(_dt(a.signed_at))} -- ${esc(staffName(a.signer_identity?.name) || 'a doctor')}</strong> (reason: ${esc(a.reason)})<div style="white-space:pre-wrap">${esc(a.addendum_text)}</div></div>`).join('')}
+  </div>` : '';
   const pt   = adm.patients || {};
   const bed  = adm.beds || {};
   const dept = adm.departments || {};
@@ -102,13 +149,13 @@ export function buildDischargeSummaryHtml({ adm, admId, tenant, homeChart, signe
     || adm.status;
 
   return `
-<div style="font-family:'DM Sans',sans-serif;max-width:680px;margin:0 auto;color:#1c2b1f">
+<div style="font-family:'DM Sans',sans-serif;max-width:680px;margin:0 auto;color:#1c2b1f">${draftMark}
   <div style="text-align:center;padding:14px 0 10px;border-bottom:3px double #1a4a2e">
     <div style="font-family:'Cormorant Garamond',serif;font-size:24px;font-weight:600;color:#1a4a2e">${esc(tenant.name || 'Ayurveda Hospital')}</div>
     <div style="font-size:11px;color:#6a8070;margin-top:2px">${esc(tenant.city || '')} ${esc(tenant.state || '')}</div>
   </div>
   <div style="text-align:center;padding:10px;background:#f5fbf8;border-bottom:1px solid #c8ddd0">
-    <div style="font-size:16px;font-weight:700;letter-spacing:2px;color:#1a4a2e;text-transform:uppercase">DISCHARGE SUMMARY</div>
+    <div style="font-size:16px;font-weight:700;letter-spacing:2px;color:#1a4a2e;text-transform:uppercase">${esc(SUMMARY_TITLE[type] || 'DISCHARGE SUMMARY')}</div>
   </div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid #c8ddd0;border-top:none">
     <div style="padding:12px 16px;border-right:1px solid #c8ddd0">
@@ -147,6 +194,7 @@ export function buildDischargeSummaryHtml({ adm, admId, tenant, homeChart, signe
   ${_block('Treatment Given', adm.discharge_treatment_given)}
   ${_block('Panchakarma / Procedures Performed', adm.discharge_pk_procedures)}
   ${_block('Investigations', adm.discharge_investigations)}
+  ${typed}
   ${_block('Condition at Discharge', adm.discharge_condition ? adm.discharge_condition.charAt(0).toUpperCase() + adm.discharge_condition.slice(1) : '')}
   ${_block('Medications on Discharge (with Anupana)', adm.discharge_medications)}
   ${_block("Pathya (Do's) &amp; Apathya (Don'ts)", adm.discharge_pathya_apathya)}
@@ -175,6 +223,7 @@ export function buildDischargeSummaryHtml({ adm, admId, tenant, homeChart, signe
     <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#4a6352;margin-bottom:6px">Discharge Advice</div>
     <div style="font-size:12px;line-height:1.8;white-space:pre-wrap">${esc(adm.discharge_advice || adm.notes || '—')}</div>
   </div>
+  ${addendaBlock}
   ${adm.discharge_followup_date ? `
   <div style="border:1px solid #c8ddd0;border-top:none;padding:8px 14px;background:#f5fbf8">
     <span style="font-size:12px;font-weight:600;color:#1a4a2e">📅 Follow-up OPD: </span>
@@ -184,12 +233,13 @@ export function buildDischargeSummaryHtml({ adm, admId, tenant, homeChart, signe
     <div style="font-size:11px;color:#6a8070">Printed: ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' })}</div>
     <div style="text-align:center">
       <div style="width:160px;border-top:1px solid #aaa;padding-top:5px;font-size:11px;color:#6a8070">
-        ${esc(staffName(signer?.name || signerName || doc.full_name) || '—')}<br>
+        ${draft ? '<strong style="color:#a01a1a">NOT SIGNED</strong>' : esc(staffName(signer?.name || signerName || doc.full_name) || '—')}<br>
         ${identityLines(signer).map(l => `<span style="font-size:10px;display:block">${esc(l)}</span>`).join('')}
         <span style="font-size:10px">${esc(dept.name || '')}</span>
       </div>
     </div>
   </div>
+  ${draft ? '<div style="border:2px solid #a01a1a;color:#a01a1a;text-align:center;font-weight:800;letter-spacing:2px;padding:6px;margin-top:6px">DRAFT — NOT SIGNED</div>' : ''}
   <div style="text-align:center;margin-top:8px;font-size:10px;color:#aaa">Powered by AyurXpert Technologies™</div>
 </div>`;
 }

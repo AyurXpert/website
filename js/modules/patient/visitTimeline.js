@@ -18,6 +18,7 @@ import { attachNamasteLabels } from '../../utils/namasteLabel.js';
 import { escapeHtml } from '../../utils/validators.js';
 import { AWAITING_SIGNOFF, DOCTOR_PROVISIONAL, isAwaitingSignOff, hiddenValueText } from '../lab/signOff.js';   // §267
 import { isAdmissionVisit, ADMISSION_VISIT_BADGE, admissionVisitSentences } from '../../utils/visitCategory.js';   // Session 409g (U2)
+import { loadReleasedWithoutSummary, RELEASED_WITHOUT_SUMMARY } from '../ipd/summaryFlag.js';   // Session 409h (U3)
 
 let _sb = null;
 const _esc = escapeHtml;   // A2d 408 (§877 / §878): was a non-escaping default replaced at load; the passed `esc` is not used
@@ -27,6 +28,7 @@ let _panelRx = [];          // prescription items of the visit open in the side 
 let _progRef = null;        // phase 3: the previous visit today's improvement % is measured against
 let _pendingProgress = null;// phase 3: draft values restored before the card was built
 let _admByVisit = {};       // Session 409g (U2): an admission's visit -> its admission (date, IP number), for the label
+let _dsFlagTl = null;       // Session 409h (U3): released without a signed summary (the server's answer)
 
 const _fmtD = d => d ? new Date(d.length === 10 ? d + 'T00:00:00' : d)
   .toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: String(d).length === 10 ? undefined : 'Asia/Kolkata' }) : '—';
@@ -80,6 +82,8 @@ export async function loadVisitTimeline({ supabase, esc, tenantId, patientId, cu
   const visits = (vRes.data || []).filter(v =>
     !v.is_deleted && ['completed', 'incomplete', 'in_progress', 'awaiting_reports'].includes(v.status) && sameDept(v));   // Session 358
   const adms = ncismCode ? (aRes.data || []).filter(a => a.departments?.ncism_code === ncismCode) : [];
+  _dsFlagTl = await loadReleasedWithoutSummary(supabase, adms);   // Session 409h (U3)
+  if (token !== _loadToken) return;
   // Session 409g (U2): an admission's visit (made by the server when the patient was admitted) is shown as an "Admission record", never
   // as an empty consultation, and is left out of the visit-to-visit comparisons (1st visit, progress, tests advised last visit)
   const consults = visits.filter(v => !isAdmissionVisit(v.visit_category));
@@ -409,7 +413,9 @@ window.openVhAdmission = function(admId) {
   _openPanel(admId, `🏥 ${a.is_day_care ? 'Day Care' : 'Admission'}: ${_fmtD(a.admission_date)} → ${out ? _fmtD(out) : 'current'}`,
     [a.departments?.name, a.admitting_doctor?.full_name].filter(Boolean).join(' · '));
   document.getElementById('vh-panel-body').innerHTML = [
-    _sec('📋 Admission', _rows([['Status', _nice(a.status)], ['Diagnosis at admission', a.diagnosis_primary]])),
+    _sec('📋 Admission', _rows([['Status', _nice(a.status)], ['Diagnosis at admission', a.diagnosis_primary],
+      // Session 409h (U3): the flag wherever the admission is shown; a failed read says so, never silence
+      ['Discharge summary', _dsFlagTl?.ids?.has(a.id) ? (_dsFlagTl.failed ? 'Summary state could not load' : (_dsFlagTl.flagged.has(a.id) ? '⚠ ' + RELEASED_WITHOUT_SUMMARY : null)) : null]])),
     _sec('🏁 Discharge summary', _rows([
       ['Ayurveda diagnosis', a.discharge_diagnosis_ayurveda], ['ICD-10', a.discharge_diagnosis_icd10],
       ['Condition at discharge', _nice(a.discharge_condition)], ['PK procedures', a.discharge_pk_procedures],

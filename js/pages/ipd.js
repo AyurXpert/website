@@ -10,7 +10,8 @@ import { logAudit } from '../core/auditLogger.js';
 import { computeRoomTariff } from '../modules/billing/roomTariff.js';
 import { computeIpdChargesToDate } from '../modules/billing/ipdChargesToDate.js';
 import { todayLocalStr, localDateStr, todayISTStr, istDateOf } from '../utils/dateUtils.js';
-import { fetchSamsarjanaHomeChart, buildDischargeSummaryHtml, printDischargeHtml, loadDischargeSigner } from '../modules/ipd/dischargePrint.js';
+import { fetchSamsarjanaHomeChart, buildDischargeSummaryHtml, printDischargeHtml, loadDischargeSigner, loadDischargeForPrint } from '../modules/ipd/dischargePrint.js';
+import { loadReleasedWithoutSummary, releasedWithoutSummaryTag } from '../modules/ipd/summaryFlag.js';   // Session 409h (U3)
 import { bedTypeLabel } from '../config/bedTypes.js';
 import { bedMatchesRoomPref, roomTypeLabel } from '../config/roomTypes.js';   // Session 357c (Q3)
 import { notify } from '../components/notify.js';
@@ -250,6 +251,7 @@ window.loadAll = async function loadAll() {
   _doctors    = docRes.data || [];
   _opdDoctors = opdDocRes.data || [];
   await _loadForcedMarks(_admissions.map(a => a.id));   // Session 394 (§705, D10)
+  _dsFlag = await loadReleasedWithoutSummary(supabase, _admissions);   // Session 409h (U3): released without a signed summary
 
   // Session 294 -- refreshed on every loadAll(), not just at page init, so a
   // just-admitted PK Care Plan patient shows the 🌸 icon without a full page reload.
@@ -617,7 +619,7 @@ function renderTable(rows) {
         ${disOrdered ? `<div class="pt-meta" style="margin-top:3px">Discharge ordered ${_fmt(disOrdered)}</div>` : ''}
         ${needsCarePlan ? `<div style="font-size:9px;color:#c0392b;font-weight:700;margin-top:3px">⚠ No Care Plan</div>` : ''}
       </td>
-      <td>${_statusBadgeHtml(a)}${_forcedTagHtml(a.id)}</td>
+      <td>${_statusBadgeHtml(a)}${_forcedTagHtml(a.id)}${releasedWithoutSummaryTag(_dsFlag, a.id, 'status-badge status-forced')}</td>
       <td>
         <div class="row-actions">
           ${!isFinance ? `<button class="icon-btn" data-onclick="openNotesDrawer" data-onclick-a0="${a.id}" title="View details">&#128203;</button>` : ''}
@@ -3069,6 +3071,7 @@ window.finalForceStatus = async function() {
 
 // Session 394 (§705, D10): the "Status forced" tag (ipd_status_override_marks; the tag is information only -- the list shows without it)
 const _forcedMarks = new Map();
+let _dsFlag = null;   // Session 409h (U3)
 async function _loadForcedMarks(ids) {
   _forcedMarks.clear();
   for (let i = 0; i < ids.length; i += 500) {
@@ -3516,57 +3519,32 @@ if (_qAccountAdmId && _admissions.some(a => a.id === _qAccountAdmId)) {
 
 
 // ── §15d — Print Discharge Summary ───────────────────────────────────────────
+// Session 409h (§943-W2 item 5 / §968, owner 25 Dec 2026): the 🖨 button PRINTS the discharge summary -- it no longer edits it. The
+// summary is written in doctor.html and signed by the doctor (ONE source); this editor overwrote the summary columns, even of a SIGNED
+// summary (reproduced in S0-6), and the server now refuses that write. An unsigned draft prints watermarked "DRAFT -- NOT SIGNED" (U4);
+// with no summary at all the page says so and prints nothing.
 window.printDischargeSummary = async function(admId) {
-  const adm  = _admissions.find(a => a.id === admId);
+  const adm = _admissions.find(a => a.id === admId);
   if (!adm) return;
-  // Show Ayurvedic discharge fields modal before printing
-  document.getElementById('ds-modal-adm-id').value = admId;
-  document.getElementById('ds-modal-dx-ay').value     = adm.discharge_diagnosis_ayurveda || adm.diagnosis_primary || '';
-  document.getElementById('ds-modal-dx-icd').value    = adm.discharge_diagnosis_icd10 || '';
-  document.getElementById('ds-modal-meds').value      = adm.discharge_medications || '';
-  document.getElementById('ds-modal-pathya').value    = adm.discharge_pathya_apathya || '';
-  document.getElementById('ds-modal-pk').value        = adm.discharge_pk_procedures || '';
-  document.getElementById('ds-modal-fu-date').value   = adm.discharge_followup_date || '';
-  document.getElementById('ds-modal-condition').value = adm.discharge_condition || 'improved';
-  document.getElementById('ds-fields-modal').style.display = 'flex';
-};
-
-window.saveAndPrintDischarge = async function() {
-  const admId = document.getElementById('ds-modal-adm-id').value;
-  const adm   = _admissions.find(a => a.id === admId);
-  if (!adm) return;
-  // Save Ayurvedic fields back to ipd_admissions
-  const dsFields = {
-    discharge_diagnosis_ayurveda: document.getElementById('ds-modal-dx-ay').value.trim()||null,
-    discharge_diagnosis_icd10:    document.getElementById('ds-modal-dx-icd').value.trim()||null,
-    discharge_medications:        document.getElementById('ds-modal-meds').value.trim()||null,
-    discharge_pathya_apathya:     document.getElementById('ds-modal-pathya').value.trim()||null,
-    discharge_pk_procedures:      document.getElementById('ds-modal-pk').value.trim()||null,
-    discharge_followup_date:      document.getElementById('ds-modal-fu-date').value||null,
-    discharge_condition:          document.getElementById('ds-modal-condition').value||null,
-  };
-  const { error: dsErr } = await supabase.from('ipd_admissions').update(dsFields).eq('id', admId);
-  if (dsErr) { _alert('error', safeErrorMessage(dsErr, 'Could not save discharge details.')); return; }
-  // Session 298 -- the print reads the in-memory row; it used to print the stale copy
-  // (and loadAll() never even selected these columns), so none of the fields just typed
-  // above ever appeared on the printed summary.
-  Object.assign(adm, dsFields);
-  document.getElementById('ds-fields-modal').style.display = 'none';
+  const { summary } = await loadDischargeForPrint(supabase, admId);
+  if (!summary) {
+    _alert('error', 'There is no discharge summary for this admission yet. The doctor prepares and signs it in doctor.html (IPD -> the patient -> Discharge summary).');
+    return;
+  }
   const homeChart = await fetchSamsarjanaHomeChart(supabase, admId);
   await _printDischargeSummaryNow(admId, homeChart);
 };
-
-window.closeDsModal = function() { document.getElementById('ds-fields-modal').style.display = 'none'; };
 
 async function _printDischargeSummaryNow(admId, homeChart) {
   const adm  = _admissions.find(a => a.id === admId);
   if (!adm) return;
   // Session 338: a signed summary prints its signer's identity as stamped at signing; unsigned -> name only (as before)
   const signer = await loadDischargeSigner(supabase, admId);
+  const { summary, addenda } = await loadDischargeForPrint(supabase, admId);   // Session 409h: the summary row + its addenda (one source)
   const tenant = JSON.parse(sessionStorage.getItem('ayurxpert_tenant') || '{}');
   // Session 298 -- layout moved to js/modules/ipd/dischargePrint.js, shared with
   // doctor.html's discharge summary so both print the same document.
-  printDischargeHtml(buildDischargeSummaryHtml({ adm, admId, tenant, homeChart, esc: _esc, signer, signerName: adm.profiles?.full_name || myProfile?.full_name }));
+  printDischargeHtml(buildDischargeSummaryHtml({ adm, admId, tenant, homeChart, esc: _esc, signer, signerName: adm.profiles?.full_name || myProfile?.full_name, summary, addenda }));
 }
 
 // ── §18bb — Palha-Diet Indent ─────────────────────────────────────────────────

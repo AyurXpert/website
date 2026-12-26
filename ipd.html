@@ -1346,42 +1346,8 @@ body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--text-d
   </div>
 </div>
 
-<!-- NABH AAC.10 — Discharge Summary Ayurvedic Fields Modal -->
-<div id="ds-fields-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1600;align-items:center;justify-content:center">
-  <div style="background:#fff;border-radius:14px;padding:22px;max-width:560px;width:100%;margin:16px;max-height:90vh;overflow-y:auto">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-      <div><div style="font-weight:600;font-size:15px;color:var(--green-deep)">🖨 Discharge Summary</div>
-        <div style="font-size:11px;color:var(--text-muted)">NABH AAC.10 — Complete Ayurvedic fields before printing</div></div>
-      <button data-onclick="closeDsModal" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--text-muted)">&times;</button>
-    </div>
-    <input type="hidden" id="ds-modal-adm-id"/>
-    <div style="display:grid;gap:10px">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <div><label style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:3px;text-transform:uppercase">Final Ayurvedic Diagnosis</label>
-          <input id="ds-modal-dx-ay" type="text" placeholder="e.g. Vatakaphaja Amavata" style="width:100%;height:34px;border:1.5px solid var(--border);border-radius:7px;padding:0 10px;font-size:13px;font-family:inherit"/></div>
-        <div><label style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:3px;text-transform:uppercase">ICD-10 Code</label>
-          <input id="ds-modal-dx-icd" type="text" placeholder="e.g. M05" style="width:100%;height:34px;border:1.5px solid var(--border);border-radius:7px;padding:0 10px;font-size:13px;font-family:inherit"/></div>
-      </div>
-      <div><label style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:3px;text-transform:uppercase">Panchakarma / Procedures Done</label>
-        <textarea id="ds-modal-pk" placeholder="e.g. Abhyanga × 7 days, Basti (Anuvasana) × 5, Virechana on Day 8…" style="width:100%;height:52px;border:1.5px solid var(--border);border-radius:7px;padding:6px 10px;font-size:12px;font-family:inherit;resize:none"></textarea></div>
-      <div><label style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:3px;text-transform:uppercase">Medications on Discharge (with Anupana)</label>
-        <textarea id="ds-modal-meds" placeholder="1. Yogaraj Guggulu 2T BD — with warm water&#10;2. Dashamula Kashaya 60ml BD — before food&#10;3. Rasnasaptak Kwatha 60ml OD — with honey" style="width:100%;height:64px;border:1.5px solid var(--border);border-radius:7px;padding:6px 10px;font-size:12px;font-family:inherit;resize:none"></textarea></div>
-      <div><label style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:3px;text-transform:uppercase">Pathya (Do's) &amp; Apathya (Don'ts)</label>
-        <textarea id="ds-modal-pathya" placeholder="Pathya: warm, light food; avoid cold exposure; rest. Apathya: cold drinks, heavy meals, strenuous exercise for 2 weeks." style="width:100%;height:52px;border:1.5px solid var(--border);border-radius:7px;padding:6px 10px;font-size:12px;font-family:inherit;resize:none"></textarea></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <div><label style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:3px;text-transform:uppercase">Follow-up OPD Date</label>
-          <input id="ds-modal-fu-date" type="date" style="width:100%;height:34px;border:1.5px solid var(--border);border-radius:7px;padding:0 10px;font-size:13px;font-family:inherit"/></div>
-        <div><label style="font-size:11px;font-weight:600;color:var(--text-mid);display:block;margin-bottom:3px;text-transform:uppercase">Condition on Discharge</label>
-          <select id="ds-modal-condition" style="width:100%;height:34px;border:1.5px solid var(--border);border-radius:7px;padding:0 10px;font-size:13px;font-family:inherit">
-            <option value="improved">Improved</option><option value="cured">Cured</option>
-            <option value="unchanged">Unchanged</option><option value="deteriorated">Deteriorated</option>
-            <option value="lama">LAMA</option><option value="transferred">Transferred</option><option value="deceased">Deceased</option>
-          </select></div>
-      </div>
-      <button data-onclick="saveAndPrintDischarge" style="height:44px;background:var(--green-deep);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit">Save &amp; Print Discharge Summary 🖨</button>
-    </div>
-  </div>
-</div>
+<!-- Session 409h (§943-W2 item 5 / §968): the discharge-summary EDITOR that was here is removed -- it wrote the summary straight into the
+     admission row and overwrote even a SIGNED summary. The 🖨 button now prints the summary written and signed in doctor.html. -->
 
 </div><!-- /.d3-main -->
 </div><!-- /.d3-shell -->

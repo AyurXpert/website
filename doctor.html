@@ -1509,11 +1509,48 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
                 <div class="field"><label for="ds-course">Course in hospital</label><textarea id="ds-course" rows="5"></textarea></div>
                 <div class="field"><label for="ds-treatment">Treatment given (medicines &amp; Panchakarma)</label><textarea id="ds-treatment" rows="6"></textarea></div>
                 <div class="field"><label for="ds-inv">Investigations</label><textarea id="ds-inv" rows="4"></textarea></div>
-                <div class="field"><label for="ds-condition">Condition at discharge</label>
-                  <select id="ds-condition">
-                    <option value="improved">Improved</option><option value="cured">Cured</option>
-                    <option value="unchanged">Unchanged</option><option value="deteriorated">Deteriorated</option>
-                  </select></div>
+                <div id="ds-type-note" class="ipdws-muted" style="margin:4px 0 8px"></div>
+                <!-- Session 409h (ruling A): NO default -- the doctor chooses, or the summary does not sign -->
+                <div class="ipdws-grid" style="grid-template-columns:1fr 1fr" id="ds-discharge-fields">
+                  <div class="field"><label for="ds-condition">Condition at discharge <span class="req">*</span></label>
+                    <select id="ds-condition">
+                      <option value="">— choose —</option>
+                      <option value="improved">Improved</option><option value="cured">Cured</option>
+                      <option value="unchanged">Unchanged</option><option value="deteriorated">Deteriorated</option>
+                    </select></div>
+                  <div class="field"><label for="ds-ddate" id="ds-ddate-label">Discharge date <span class="req">*</span></label><input id="ds-ddate" type="date"/></div>
+                </div>
+                <!-- Session 409h (U1 / D9): the exit types -- shown only for the type the SERVER derives from the admission's exit -->
+                <fieldset id="ds-death-fields" hidden style="border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;margin:6px 0">
+                  <legend>Death summary (MCCD Form 4 -- the death register reads these)</legend>
+                  <div class="field" style="max-width:260px"><label for="ds-death-at">Date and time of death <span class="req">*</span></label><input id="ds-death-at" type="datetime-local"/></div>
+                  <div class="ipdws-grid" style="grid-template-columns:3fr 1fr">
+                    <div class="field"><label for="ds-cause-imm">(a) Immediate cause <span class="req">*</span></label><input id="ds-cause-imm" type="text"/></div>
+                    <div class="field"><label for="ds-cause-imm-int">Interval</label><input id="ds-cause-imm-int" type="text" placeholder="e.g. 2 hours"/></div>
+                    <div class="field"><label for="ds-cause-ant">(b) Antecedent cause</label><input id="ds-cause-ant" type="text"/></div>
+                    <div class="field"><label for="ds-cause-ant-int">Interval</label><input id="ds-cause-ant-int" type="text"/></div>
+                    <div class="field"><label for="ds-cause-und">(c) Underlying cause</label><input id="ds-cause-und" type="text"/></div>
+                    <div class="field"><label for="ds-cause-und-int">Interval</label><input id="ds-cause-und-int" type="text"/></div>
+                  </div>
+                  <div class="field"><label for="ds-other-cond">Other significant conditions</label><input id="ds-other-cond" type="text"/></div>
+                </fieldset>
+                <fieldset id="ds-lama-fields" hidden style="border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;margin:6px 0">
+                  <legend>Leaving against medical advice (LAMA)</legend>
+                  <div class="field"><label for="ds-lama-advised">What was advised <span class="req">*</span></label><textarea id="ds-lama-advised" rows="2"></textarea></div>
+                  <div class="field"><label for="ds-lama-refused">What the patient refused <span class="req">*</span></label><textarea id="ds-lama-refused" rows="2"></textarea></div>
+                  <label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="ds-lama-risks"/> The risks of leaving were explained <span class="req">*</span></label>
+                  <div class="ipdws-grid" style="grid-template-columns:2fr 1fr 2fr">
+                    <div class="field"><label for="ds-lama-name">Who was told <span class="req">*</span></label><input id="ds-lama-name" type="text"/></div>
+                    <div class="field"><label for="ds-lama-rel">Relation <span class="req">*</span></label><input id="ds-lama-rel" type="text"/></div>
+                    <div class="field"><label for="ds-lama-witness">Witness <span class="req">*</span></label><input id="ds-lama-witness" type="text"/></div>
+                  </div>
+                </fieldset>
+                <fieldset id="ds-transfer-fields" hidden style="border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;margin:6px 0">
+                  <legend>Transfer to another hospital</legend>
+                  <div class="field"><label for="ds-tr-hospital">Receiving hospital <span class="req">*</span></label><input id="ds-tr-hospital" type="text"/></div>
+                  <div class="field"><label for="ds-tr-reason">Reason for the transfer <span class="req">*</span></label><textarea id="ds-tr-reason" rows="2"></textarea></div>
+                  <div class="field"><label for="ds-tr-condition">Condition at transfer <span class="req">*</span></label><input id="ds-tr-condition" type="text"/></div>
+                </fieldset>
                 <div class="section-title" style="margin-top:6px">Take-home medicines <span class="section-sub">sent to the pharmacy when signed</span></div>
                 <div id="ds-med-rows"></div>
                 <button type="button" class="ordm-add" data-onclick="addDsMedRow">+ Add medicine</button>
@@ -1528,6 +1565,17 @@ body.final-mode .tab-body{padding-bottom:130px}   /* the banner's height on top 
                 </div>
               </div>
               <button type="button" class="ordm-add" id="ds-print-btn" style="margin-top:10px" hidden data-onclick="printDischargeFromRound">🖨 Print discharge summary</button>
+              <!-- Session 409h (§968): a SIGNED summary is never edited -- a correction is a signed addendum -->
+              <div id="ds-addenda" hidden style="margin-top:12px">
+                <div class="section-title" style="margin-top:6px">Addenda <span class="section-sub">signed corrections -- the summary itself is never changed</span></div>
+                <div id="ds-addenda-list" class="ipdws-muted"></div>
+                <div id="ds-addendum-form">
+                  <div class="field"><label for="ds-add-text">Addendum</label><textarea id="ds-add-text" rows="3" maxlength="4000"></textarea></div>
+                  <div class="field"><label for="ds-add-reason">Reason for the addendum</label><input id="ds-add-reason" type="text" maxlength="500"/></div>
+                  <div class="ipdws-err" id="ds-add-err" role="alert"></div>
+                  <button type="button" class="ipdws-save" id="ds-add-sign" data-onclick="signDischargeAddendum">✓ Sign addendum</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>

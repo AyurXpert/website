@@ -1092,13 +1092,25 @@ async function loadIPDPatients() {
     // Session 298 -- discharge-ordered patients stay on the list (with the existing
     // "Discharge ordered" chip) until the nurse locks charges, so the doctor can still
     // reopen the round to correct or print the discharge summary.
-    .in('status', ['admitted', 'clinically_discharged'])
+    // Session 409h (17g page half, owner 25 Dec 2026): past the lock (charges locked, billed, paid) an admission STAYS until its summary is
+    // signed -- the release needs the doctor's signature, and the one person who can sign must be able to find the record
+    .in('status', ['admitted', 'clinically_discharged', 'charges_locked', 'bill_generated', 'paid_cleared'])
     .order('admitted_at', { ascending: false });
   q = _ipdScope === 'dept' && deptIds.length ? q.in('department_id', deptIds) : q.eq('admitting_doctor_id', userId);
   const { data, error } = await q;
   if (_queueTab !== 'ipd') return;
   if (error) { list.innerHTML = `<div class="q-empty" style="color:#e74c3c">Error: ${_esc(safeErrorMessage(error, 'Could not load admitted patients.'))}</div>`; return; }
-  const rows = data || [];
+  // Session 409h (17g page half): keep a past-the-lock admission only while its summary is NOT signed (the server's answer)
+  const late = (data || []).filter(a => !['admitted', 'clinically_discharged'].includes(a.status));
+  let unsigned = new Set();
+  if (late.length) {
+    const { data: st, error: stErr } = await supabase.rpc('ipd_discharge_summary_states', { p_admission_ids: late.map(a => a.id) });
+    if (_queueTab !== 'ipd') return;
+    if (stErr) { list.innerHTML = `<div class="q-empty" style="color:#e74c3c">Error: ${_esc(safeErrorMessage(stErr, 'Could not read the discharge summaries.'))}</div>`; return; }
+    unsigned = new Set((st || []).filter(x => x.state !== 'signed').map(x => x.admission_id));
+  }
+  const rows = (data || []).filter(a => ['admitted', 'clinically_discharged'].includes(a.status) || unsigned.has(a.id));
+  rows.forEach(a => { a._dsUnsigned = unsigned.has(a.id); });
   if (_ipdScope === 'mine') document.getElementById('q-ipd-count').textContent = rows.length;
 
   const flags = await _loadIpdFlags(rows);
@@ -1190,6 +1202,7 @@ function _ipdCard(a, f) {
     chips.push(`<span class="ipd-flag pk">🌸 PK today: ${_esc(s.therapy_name || '')}${s.scheduled_time ? ' · ' + _esc(String(s.scheduled_time).slice(0, 5)) : ''} · ${_esc(_ipdNice(s.status))}${f.pk.length > 1 ? ` (+${f.pk.length - 1})` : ''}</span>`);
   }
   if (a.clinically_discharged_at || a.discharge_ordered_by) chips.push('<span class="ipd-flag dis">🏁 Discharge ordered</span>');
+  if (a._dsUnsigned) chips.push('<span class="ipd-flag dis">✍️ Summary not signed -- needed before release</span>');   // Session 409h (17g page half)
   else if (planned && day > planned) chips.push(`<span class="ipd-flag due">⏰ Planned ${_esc(String(planned))}-day stay over</span>`);
   else if (planned && day === planned) chips.push('<span class="ipd-flag due">⏰ Discharge due today</span>');
 

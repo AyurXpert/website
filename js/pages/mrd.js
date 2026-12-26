@@ -14,6 +14,7 @@ import { loadNamasteByCodes, namasteParts } from '../utils/namasteLabel.js';
 import { genderCode, genderLabel } from '../utils/gender.js';   // Session 371B
 import { fetchAllRows } from '../utils/fetchAllRows.js';   // D2a (§745): report reads past the API row cap
 import { isNonDiseaseCode, NON_DISEASE_LABEL } from '../config/healthyVisit.js';   // Session 807 (TODO §807)
+import { loadReleasedWithoutSummary, releasedWithoutSummaryTag } from '../modules/ipd/summaryFlag.js';   // Session 409h (U3)
 
 const ALLOWED = ['super_admin','dept_admin','mrd_staff'];
 await requireAuth(ALLOWED);
@@ -480,6 +481,7 @@ async function loadIPD() {
   if (error) { document.getElementById('ipd-tbody').innerHTML = '<tr><td colspan="10" class="empty">IPD module not available</td></tr>'; return; }
   _ipdData = data || [];
   await _loadForcedMarks(_ipdData.map(a => a.id));
+  _dsFlag = await loadReleasedWithoutSummary(supabase, _ipdData);   // Session 409h (U3): released without a signed summary
   filterIPD();
 }
 
@@ -517,7 +519,7 @@ window.filterIPD = function() {
       <td style="font-size:12px;max-width:180px;word-break:break-word">${_esc(a.diagnosis_primary||'—')}</td>
       <td style="font-size:12px">${exitDate ? _fmtD(exitDate) : '—'}</td>
       <td style="text-align:center;font-weight:500">${los}</td>
-      <td>${_ipdBadge(a)}${_forcedTag(a.id)}</td>
+      <td>${_ipdBadge(a)}${_forcedTag(a.id)}${releasedWithoutSummaryTag(_dsFlag, a.id, 'badge b-forced')}</td>
       <td>${a.status === 'paid_cleared' || (_isExit(a) && a.status === 'bill_generated')
         ? `<button class="btn-sm btn-green" data-onclick="releaseIpdRecord" data-onclick-a0="${a.id}" style="min-height:44px">Release</button>`
         : '—'}</td>
@@ -637,6 +639,7 @@ window.confirmReleaseRecord = async function() {
 // Session 394 (§705, D10): "Status forced" next to the status of an admission whose status the Super Admin forced (the server's
 // ipd_status_override_marks; who and why are shown on IPD, to the roles that may see them)
 let _forced = new Map();
+let _dsFlag = null;   // Session 409h (U3)
 async function _loadForcedMarks(ids) {
   _forced = new Map();
   for (let i = 0; i < ids.length; i += 500) {
